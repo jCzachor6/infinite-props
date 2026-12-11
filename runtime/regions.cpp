@@ -49,7 +49,8 @@ std::shared_ptr<const GeometryData> geometryRegions(Execution& ex,
     ResourceVector<u32,4> points(source->points.size(),kNoGeometryIndex,ResourceAllocator<u32,4>(ex.resources));
     ResourceVector<u32,4> edges(source->edges.size(),kNoGeometryIndex,ResourceAllocator<u32,4>(ex.resources));
     for(u32 i=0;i<source->regions.size();++i){ ex.work();
-        if(regions[i]==kNoGeometryIndex)continue;const auto& r=source->regions[i];rings[r.outer]=0;
+        if(regions[i]==kNoGeometryIndex)continue;
+        const auto& r=source->regions[i];rings[r.outer]=0;
         for(const auto h:source->regionHoles(i)){ ex.work(); rings[h]=0;}
     }
     GeometryBuilder builder(ex,GeometryOrigin::Offset,source);

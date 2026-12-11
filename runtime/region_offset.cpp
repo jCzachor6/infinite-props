@@ -271,7 +271,8 @@ struct Offset {
         Buffer<Segment,48> closed{ResourceAllocator<Segment,48>(ex.resources)};
         for(u32 i=begin;i<end;++i){
             ex.work();
-            if(segments[i].used)continue;const auto start=static_cast<u32>(closed.size());auto j=i;
+            if(segments[i].used)continue;
+            const auto start=static_cast<u32>(closed.size());auto j=i;
             do{ ex.work(); auto& s=segments[j];if(s.used)invalid(ex,"region offset has an ambiguous touching boundary");s.used=true;closed.push_back(s);j=s.next;}while(j!=i);
             // Remove exactly collinear forward vertices. Provenance changes
             // remain explicit, even along straight lines.
