@@ -54,7 +54,7 @@ TEST_CASE("a loop with br_if sums 1..1000 in exactly 1000 iterations") {
     op(0x13, 1); ci(1); op(0x20); op(0x14, 1);       // i += 1
     op(0x13, 1); ci(2); op(0x36); op(0x07, 0);       // br_if 0 when i <= 1000
     op(0x05);                        // end
-    for (const u16 local : {0, 1}) { // trace sum, then i
+    for (const u16 local : {u16{0}, u16{1}}) { // trace sum, then i
         op(0x13, local); op(0x4D); op(0x11, 0); op(0x93, 0);
     }
     op(0x09);                        // return
