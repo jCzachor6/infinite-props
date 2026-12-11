@@ -21,7 +21,9 @@ struct Shade {
     ResourceVector<u32,4> active;
     ResourceVector<u16,2> owners;
     ResourceVector<ShadePixel,32> row;
-    std::array<std::pair<u32,u32>,256> ranges{};
+    // Separate begin/end arrays: MSVC 14.52 /O2 loads a std::pair<u32,u32>
+    // as one 64-bit value and indexes `active` with all 64 bits of it.
+    std::array<u32,256> rangeBegin{},rangeEnd{};
     Shade(Execution& execution,f32 w,Vec2 light,Color hi,Color lo,f32 s)
         :ex(execution),width(w),strength(s),highlight(hi),shadow(lo),
          edges(ResourceAllocator<ShadeEdge,64>(ex.resources)),active(ResourceAllocator<u32,4>(ex.resources)),
@@ -50,7 +52,7 @@ struct Shade {
     }
     void sample(double px,double py,u16 region,ShadePixel& sum){
         double nearest=width*width;u32 winner=kNoGeometryIndex;
-        const auto [first,last]=ranges[region];
+        const u32 first=rangeBegin[region],last=rangeEnd[region];
         for(u32 k=first;k<last;++k){ ex.work(); const auto at=active[k];const auto& e=edges[at];
             if(px<static_cast<double>(e.lo.x)-width||px>static_cast<double>(e.hi.x)+width)continue;
             const double dx=static_cast<double>(e.b.x)-e.a.x,dy=static_cast<double>(e.b.y)-e.a.y;
@@ -118,7 +120,7 @@ RasterResult rasterRegionsCore(Execution& ex,const GeometryData& source,i32 inde
         intervals.clear();
         for(u32 i=first;i<last;++i){
             ex.work();
-            if(shade)shade->ranges[i]={static_cast<u32>(shade->active.size()),static_cast<u32>(shade->active.size())};
+            if(shade)shade->rangeBegin[i]=shade->rangeEnd[i]=static_cast<u32>(shade->active.size());
             const auto b=bounds[i-first];if(py<b.lo.y||py>=b.hi.y)continue;
             crossings.clear();const auto& region=source.regions[i];
             const auto ring=[&](u32 indexOfRing){
@@ -146,7 +148,7 @@ RasterResult rasterRegionsCore(Execution& ex,const GeometryData& source,i32 inde
                     if(shade)shade->interval(start,x,i,left,scale.x);else intervals.push_back({start,x});}
             }
             if(winding!=0)invalid(ex,"region raster scanline is not closed");
-            if(shade)shade->ranges[i].second=static_cast<u32>(shade->active.size());
+            if(shade)shade->rangeEnd[i]=static_cast<u32>(shade->active.size());
         }
         if(shade){
             for(u32 x=0;x<width;++x){ ex.work(); for(u32 sx=0;sx<4;++sx){ ex.work(); const auto owner=shade->owners[static_cast<std::size_t>(x)*4+sx];
