@@ -107,11 +107,41 @@ Json surfaceMethods(std::string_view wanted) {
 }
 
 // Normal maps (spec normal maps v1.1): additive to the schema-6 export.
+// Material maps (spec/material-maps.md): the image kinds after the normal map.
+Json materialMaps() {
+    Json kinds = Json::array();
+    for (u32 kind = static_cast<u32>(AuxImageKind::Roughness); kind <= kAuxImageKinds; ++kind) {
+        const AuxImageKindInfo& info = *auxImageKindInfo(kind);
+        const Color background = info.background;
+        const bool value = info.holds == AuxImageHolds::Value, colour = info.holds == AuxImageHolds::Colour;
+        kinds.push_back(Json::object({
+            {"name", info.name}, {"image_kind", kind},
+            {"background_rgba", Json::array({background.r, background.g, background.b, background.a})},
+            {"published", value ? "composite_red_in_rgb" : colour ? "composite_rgb" : "composite_direction"},
+            {"encoding", colour ? "colour_like_main_image" : "linear"}}));
+    }
+    Json order = Json::array();
+    std::string syntax;
+    for (u32 kind = 1; kind <= kAuxImageKinds; ++kind) {
+        order.push_back(auxImageKindName(kind));
+        if (kind > 1) syntax += std::string(kind > 2 ? "|" : "") + auxImageKindName(kind);
+    }
+    return Json::object({
+        {"kinds", kinds},
+        {"output_syntax", "output <" + syntax + "> <name>"}, {"output_keyword", "contextual"},
+        {"output_storage", "layer_resource_export_with_image_kind"}, {"outputs_per_asset", "one_per_kind"},
+        {"output_value", "colour_layer_checked_at_write"}, {"list_outputs", false},
+        {"part_read", "layer_in_caller_coordinates"},
+        {"publication", "root_slot_painted_source_over_on_background_after_success"},
+        {"publication_order", order}, {"published_alpha", 255}});
+}
+
 Json normalMaps() {
     const auto* kernel = findOpcode(Opcode::SurfaceNormal);
     return Json::object({
         {"output_syntax", "output normal <name>"}, {"output_keyword", "contextual"},
-        {"output_storage", "flagged_layer_resource_export"}, {"outputs_per_asset", 1},
+        {"output_storage", "layer_resource_export_with_image_kind"}, {"image_kind", static_cast<u32>(AuxImageKind::Normal)},
+        {"outputs_per_asset", 1},
         {"output_value", "direction_layer_checked_at_write"}, {"list_outputs", false},
         {"part_read", "layer_in_caller_coordinates"},
         {"publication", "root_slot_painted_source_over_on_flat_after_success"},
@@ -480,6 +510,7 @@ Json sourceRules() {
         {"maximum_slots", kMaxConstPoolEntries}, {"slot_bytes", 64},
         {"section_id", static_cast<u32>(SectionId::ResourceExports)}});
     rules["normal_maps"] = normalMaps();
+    rules["material_maps"] = materialMaps();
     rules["named_seeds"] = namedSeeds();
     rules["masks"] = Json::object({
         {"from_syntax", "mask.from(image)"}, {"clip_syntax", "clip(mask) { <statements> }"},

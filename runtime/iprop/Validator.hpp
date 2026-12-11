@@ -5,20 +5,23 @@
 #include "iprop/Format.hpp"
 #include "iprop/Meta.hpp"
 #include "iprop/Collections.hpp"
+#include "iprop/NormalMap.hpp"
 
 #include <span>
 #include <vector>
 
 namespace iprop {
 
-// Record flags (formerly a reserved zero field). A normal output is a layer
-// slot whose value must be a direction layer; the root's is published.
-inline constexpr u16 kResourceExportNormal = 1u << 0;
+// The image kind of a record (u16 at offset 10): 0 for an ordinary slot, else
+// an AuxImageKind. An image slot is a layer slot: a normal output's value must
+// be a direction layer, a material map's a colour layer. The root's image
+// slots are published beside the image.
 struct ResourceExport {
     u32 owner = kRootParent;
     u32 nameIndex = 0;
     TypeDescriptor type;
-    bool normal = false;
+    u32 image = 0;
+    bool normal() const { return image == static_cast<u32>(AuxImageKind::Normal); }
 };
 
 // A fully parsed file. The LoadedFile OWNS its byte buffer: every span

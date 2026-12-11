@@ -2360,7 +2360,7 @@
         },
         "normal_maps": {
           "type": "object",
-          "description": "Optional normal-map rules: the normal output, direction captures, the height conversion and color.normal. Additive to schema 6.",
+          "description": "Optional normal-map rules: the normal output, direction captures, the height conversion and color.normal.",
           "properties": {
             "output_syntax": {
               "const": "output normal <name>",
@@ -2371,8 +2371,12 @@
               "description": "`normal` is read as an output kind only after `output`; it is not a reserved word."
             },
             "output_storage": {
-              "const": "flagged_layer_resource_export",
-              "description": "A layer record of the resource-export table carrying flag bit 0."
+              "const": "layer_resource_export_with_image_kind",
+              "description": "A layer record of the resource-export table whose image kind is the normal map."
+            },
+            "image_kind": {
+              "const": 1,
+              "description": "Image kind of a normal output's record, equal to the C API's IPROP_AUX_IMAGE_NORMAL."
             },
             "outputs_per_asset": {
               "const": 1,
@@ -2720,6 +2724,7 @@
             "output_syntax",
             "output_keyword",
             "output_storage",
+            "image_kind",
             "outputs_per_asset",
             "output_value",
             "list_outputs",
@@ -2773,6 +2778,136 @@
             "effects"
           ],
           "additionalProperties": true
+        },
+        "material_maps": {
+          "type": "object",
+          "description": "Optional material-map rules: roughness, metallic, ambient occlusion and emission outputs published beside the image.",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "The material map kinds in image-kind order.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "enum": [
+                      "roughness",
+                      "metallic",
+                      "ao",
+                      "emission"
+                    ],
+                    "description": "Source spelling of the kind after `output`."
+                  },
+                  "image_kind": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 5,
+                    "description": "Image kind of the record and the C API's IPROP_AUX_IMAGE_* tag."
+                  },
+                  "background_rgba": {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "description": "What the map holds where its layer paints nothing: the value that changes nothing."
+                  },
+                  "published": {
+                    "enum": [
+                      "composite_red_in_rgb",
+                      "composite_rgb"
+                    ],
+                    "description": "Whether the map repeats the composite's red channel in R, G and B or keeps its colour."
+                  },
+                  "encoding": {
+                    "enum": [
+                      "linear",
+                      "colour_like_main_image"
+                    ],
+                    "description": "Linear data for the scalar maps; emission is encoded like the main image's colours."
+                  }
+                },
+                "required": [
+                  "name",
+                  "image_kind",
+                  "background_rgba",
+                  "published",
+                  "encoding"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "output_syntax": {
+              "const": "output <roughness|metallic|ao|emission> <name>",
+              "description": "Declaration of a material map output."
+            },
+            "output_keyword": {
+              "const": "contextual",
+              "description": "The kind names are read as output kinds only after `output`; none is a reserved word."
+            },
+            "output_storage": {
+              "const": "layer_resource_export_with_image_kind",
+              "description": "A layer record of the resource-export table whose image kind is the map's."
+            },
+            "outputs_per_asset": {
+              "const": "one_per_kind",
+              "description": "An asset declares at most one map of each kind."
+            },
+            "output_value": {
+              "const": "colour_layer_checked_at_write",
+              "description": "A write requires a colour layer and traps on a direction layer; the check is not static."
+            },
+            "list_outputs": {
+              "const": false,
+              "description": "Material map outputs are singular."
+            },
+            "part_read": {
+              "const": "layer_in_caller_coordinates",
+              "description": "A parent reads a direct child's map as a layer in its own coordinates."
+            },
+            "publication": {
+              "const": "root_slot_painted_source_over_on_background_after_success",
+              "description": "After a successful run each of the root's map slots is painted once, source-over, onto its background."
+            },
+            "publication_order": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "enum": [
+                  "normal",
+                  "roughness",
+                  "metallic",
+                  "ao",
+                  "emission"
+                ]
+              },
+              "description": "The order of a result's images: the normal map first, then the material maps by kind."
+            },
+            "published_alpha": {
+              "const": 255,
+              "description": "Alpha of every pixel of a published material map."
+            }
+          },
+          "required": [
+            "kinds",
+            "output_syntax",
+            "output_keyword",
+            "output_storage",
+            "outputs_per_asset",
+            "output_value",
+            "list_outputs",
+            "part_read",
+            "publication",
+            "publication_order",
+            "published_alpha"
+          ],
+          "additionalProperties": false
         },
         "masks": {
           "type": "object",

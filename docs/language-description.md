@@ -270,6 +270,14 @@ builtins like any other callable; it has no opcode because it expands to
 existing instructions. Whether a layer holds directions is not a type and is
 therefore absent from `types`.
 
+The optional `source_rules.material_maps` policy describes the
+[material map contract](../spec/material-maps.md): the contextual
+`output roughness|metallic|ao|emission` declarations, the image kind of each
+record and of each host image, one record of a kind per owner, the colour
+layer checked at write, each kind's background and encoding, publication in
+kind order and alpha 255. `normal_maps.image_kind` is the normal map's image
+kind, 1.
+
 `source_rules.named_seeds`, required from schema 7, describes the
 [named seeds contract](../spec/named-seeds.md): the source type `seed`
 (32 bits in `i32` slots, never a wire type), `seed.initial()` and its

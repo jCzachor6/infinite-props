@@ -73,6 +73,12 @@ if lit.normal:
     lit.normal.to_pillow().save("stone-normal.png")
 ```
 
+The [material maps](../../docs/language/material-maps.md#the-maps) of a prop come through the same list, after any normal
+map and in kind order. `image.image_of(ImageKind.ROUGHNESS)` returns the image
+of a kind, or `None`. Every map is linear data except emission, the colour of
+the glow in sRGB like the main image; a map that holds one value keeps it in
+R, G and B. Alpha is 255 in every map.
+
 `to_pillow()` copies top-left RGBA bytes and interprets stored channels as
 straight RGBA for presentation. Raw data retains the runtime's legacy
 destination alpha tag, as described in the shared guide.
@@ -90,7 +96,9 @@ iprop-python stone.iprop stone.png --normal-output stone-normal.png --derive-nor
 
 `--normal-output` also saves the normal map and fails before writing anything
 when the prop publishes none; `--derive-normal` asks the runtime to derive
-one. The JSON gains an `images` list only when an image was published.
+one. `--roughness-output` and the option of every other map
+(`--<kind>-output`) save the material maps the same way. The JSON gains an
+`images` list only when an image was published.
 
 ## Verify
 

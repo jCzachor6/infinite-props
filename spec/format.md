@@ -9,7 +9,7 @@ with this file they form one contract. Source syntax is defined by the
 
 The format is **unversioned**: the four header bytes after the magic are
 reserved and MUST be zero, in plain files and compressed envelopes alike.
-Instructions, descriptors, output kinds, capture modes and export flags are
+Instructions, descriptors, output kinds, capture modes and image kinds are
 identified only by their documented values, and a reader rejects every value
 it does not define (§14).
 
@@ -109,7 +109,8 @@ below define the remaining instructions, descriptors and rules completely:
 | [Regions](regions.md) | Offsets, filtering, provenance, adjacency, rasterization, gaps and bevels. |
 | [Parts](parts.md) | Dynamic parts, immutable appearance, D4 placement and part snapshots (output kind 3). |
 | [Named seeds](named-seeds.md) | The initial seed of a call, `seed.initial` and the `.fork` derivation. |
-| [Normal maps](normal-maps.md) | Direction encoding, direction captures, `surface.normal`, the normal-output flag, publication and the derived normal map. |
+| [Normal maps](normal-maps.md) | Direction encoding, direction captures, `surface.normal`, normal outputs, publication and the derived normal map. |
+| [Material maps](material-maps.md) | Roughness, metallic, ambient occlusion and emission outputs, their image kinds, backgrounds and publication. |
 | [Cancellation](cancellation.md) | How a host cancels a generation and how often the runtime polls. |
 
 Materials are a source-only construct ([materials](../docs/language/materials.md)):
@@ -157,7 +158,7 @@ Immediately after the header: `section count` entries of 12 bytes each:
 | 7 | collections | Immutable list constants (§23) |
 | 8 | samplers | Captured sampler constants (§26) |
 | 9 | distributions | Weighted/density point pools (§27–§28) |
-| 10 | resource exports | Internal mask/layer slots, normal-output flags and function owners (§32) |
+| 10 | resource exports | Internal mask/layer slots, their image kinds and function owners (§32) |
 | 11 | steppers | Captured stepper constants (§34) |
 
 - `meta`, `const`, `code` are REQUIRED, in any order.
@@ -1906,7 +1907,7 @@ acyclic and obey the owner tree when section 5 is present; resource exports
 also enforce §32's function ownership. All unused constant entries are checked.
 
 A reader rejects every value it does not define: an unknown instruction, type
-descriptor, output kind, layer capture mode or resource-export flag fails
+descriptor, output kind, layer capture mode or resource-export image kind fails
 loading or validation even when no reachable instruction uses it. There is no
 version field that selects another rule set.
 
@@ -3099,17 +3100,20 @@ repeat export_count:
   u32 owner                         // part index, or 0xffffffff for root
   u32 name_string_index
   u16 type_descriptor_index         // mask (13) or layer (12)
-  u16 flags                         // bit 0: normal output; other bits zero
+  u16 image_kind                    // 0: none; 1: normal; 2-5: material maps
 u32 function_count                  // exactly the Code function count
 repeat function_count:
   u32 function_owner                // same owner encoding
 ```
 
 A zero `export_count` is valid only in a program that declares part outputs
-(kind 3), which need the function-owner table ([parts](parts.md)). Flag bit 0
-marks a normal output: its descriptor must be `layer`, each owner has at most
-one, and only a direction layer may be written to it
-([normal maps](normal-maps.md#normal-outputs)). Other flag bits MUST be zero.
+(kind 3), which need the function-owner table ([parts](parts.md)). A nonzero
+image kind marks an image output: 1 a normal output
+([normal maps](normal-maps.md#normal-outputs)), 2–5 a roughness, metallic,
+ambient occlusion or emission map ([material maps](material-maps.md)). Its
+descriptor must be `layer` and each owner has at most one record of each
+kind. Only a direction layer may be written to a normal output and only a
+colour layer to a material map. Any other image kind fails loading.
 
 Owners and string/type indices must be in range. Resource and geometry names
 must be unique within each owner. Type descriptors are retained for unused
@@ -3152,8 +3156,9 @@ Success and traps clear remaining generation handles, with no cross-generation
 resources or seed-dependent cache. The 64 MiB data cap and the combined
 32 scope limit apply.
 
-IPA represents records in table order as `export: mask|layer|normal name root|index`,
-where `normal` is a layer record with flag bit 0, and function ownership as
+IPA represents records in table order as
+`export: mask|layer|normal|roughness|metallic|ao|emission name root|index`, where
+an image kind names a layer record with that image kind, and function ownership as
 `owner: function_name root|index`. IPDIS preserves
 these declarations, including part/helper owners; numeric opcode operands
 retain resource-table indices through assembly, debug stripping and compression.

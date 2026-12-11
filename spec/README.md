@@ -16,6 +16,7 @@ host sees. Each topic document defines its instructions and rules completely.
 | [Parts](parts.md) | Dynamic parts and typed part exports |
 | [Named seeds](named-seeds.md) | The `seed` type, `seed.initial` and `.fork` |
 | [Normal maps](normal-maps.md) | Direction encoding and captures, orientation-aware paint, publication and the derived fallback |
+| [Material maps](material-maps.md) | Material map outputs, their image kinds, backgrounds, publication and host results |
 | [Cancellation](cancellation.md) | How a host stops a generation |
 
 The binary format has no version field. Product and source language are

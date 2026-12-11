@@ -183,6 +183,35 @@ def read_named_seeds(value, rules):
             'seed' in rules['types']['helper_value_returns'], 'seed storage')
 
 
+MATERIAL_MAPS = {
+    'output_syntax': 'output <roughness|metallic|ao|emission> <name>', 'output_keyword': 'contextual',
+    'output_storage': 'layer_resource_export_with_image_kind', 'outputs_per_asset': 'one_per_kind',
+    'output_value': 'colour_layer_checked_at_write', 'list_outputs': False,
+    'part_read': 'layer_in_caller_coordinates',
+    'publication': 'root_slot_painted_source_over_on_background_after_success',
+    'publication_order': ['normal', 'roughness', 'metallic', 'ao', 'emission'],
+    'published_alpha': 255,
+    'kinds': [
+        {'name': 'roughness', 'image_kind': 2, 'background_rgba': [255, 255, 255, 255],
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'metallic', 'image_kind': 3, 'background_rgba': [0, 0, 0, 255],
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'ao', 'image_kind': 4, 'background_rgba': [255, 255, 255, 255],
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'emission', 'image_kind': 5, 'background_rgba': [0, 0, 0, 255],
+         'published': 'composite_rgb', 'encoding': 'colour_like_main_image'}]}
+
+
+def read_material_maps(rules):
+    """Material maps (spec/material-maps.md): the published policy, exactly."""
+    maps = obj(rules['material_maps'], list(MATERIAL_MAPS), 'material map policy')
+    for key, wanted in MATERIAL_MAPS.items():
+        require(json.dumps(maps[key], sort_keys=True) == json.dumps(wanted, sort_keys=True) and
+                type(maps[key]) is type(wanted), 'material map policy ' + key)
+    require(not {kind['name'] for kind in MATERIAL_MAPS['kinds']} & set(rules.get('reserved_keywords', [])),
+            'material map keywords are contextual')
+
+
 def read_language(value):
     obj(value, ['schema_version', 'product_version', 'builtins', 'language_version',
                 'c_api_version', 'abi_version', 'source_rules', 'effect_rules', 'call_rules'], 'language')
@@ -420,10 +449,12 @@ def read_language(value):
         paint = next((b for b in value['builtins'] if b['name'] == 'surface.paint'), None)
         require(paint is not None and all(o['effects']['rng'] == 'none' and o['effects']['writes_canvas'] and
             'unassigned_handle' in o['effects']['may_trap'] and not o['constant_evaluable'] for o in paint['overloads']), 'surface paint effects')
+    if 'material_maps' in rules:  # reduced fixtures omit it
+        read_material_maps(rules)
     if 'normal_maps' in rules:
         normal = rules['normal_maps']
         expected = {'output_syntax': 'output normal <name>', 'output_keyword': 'contextual',
-            'output_storage': 'flagged_layer_resource_export', 'outputs_per_asset': 1,
+            'output_storage': 'layer_resource_export_with_image_kind', 'image_kind': 1, 'outputs_per_asset': 1,
             'output_value': 'direction_layer_checked_at_write', 'list_outputs': False,
             'part_read': 'layer_in_caller_coordinates',
             'publication': 'root_slot_painted_source_over_on_flat_after_success',

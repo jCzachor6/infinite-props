@@ -6,6 +6,27 @@ Product/source, website, Unity/Python packages: **2.0.0**. C API **0.8**,
 ABI/SONAME **0.6**; binary format remains unversioned. Language-description
 schema **8**.
 
+### Added
+
+- **Material maps.** A draw asset can publish material maps beside its image
+  for engines that light it: `output roughness name`, `output metallic name`,
+  `output ao name` and `output emission name`, each assigned a colour layer.
+  Roughness, metallic and AO publish the red channel of what the layer paints
+  as one linear value in R, G and B; emission keeps the colour. Where the
+  layer paints nothing a map holds the value that changes nothing (fully
+  rough, not metal, unoccluded, dark). A part's map is read as
+  `alias.outputs.name`; only the root's maps reach the host. See
+  [material maps](docs/language/material-maps.md) and the
+  [contract](spec/material-maps.md).
+- **One image-kind field.** The `u16` at offset 10 of a resource-export record
+  is the record's image kind, the same number as the C API's
+  `IPROP_AUX_IMAGE_*` tag: 1 normal, 2 roughness, 3 metallic, 4 AO and
+  5 emission. A 1.1 normal-map program keeps its bytes.
+  `IPROP_CAP_MATERIAL_MAPS` (bit 23) advertises the kinds; no structure or
+  entry point changes. Every binding names the kinds and finds an image by
+  kind, and `ipgen --roughness-output` (and the option of every other map),
+  `ipsheet --image roughness`, `ipa` and `ipdis` handle them.
+
 ### Removed
 
 - The VS Code extension (`editor/`). The compiler's own checks, formatter and

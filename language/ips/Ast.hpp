@@ -317,12 +317,30 @@ struct Stmt
 
 enum class InputType { Color, F32, U32, I32 };
 
-// Resource exports are source-level outputs, separate from the frozen host enum.
-// A normal output is a layer export whose value is a direction layer; the
-// root's is published to the host as the normal image.
-enum class OutputKind { Point, Rect, Circle, Mask, Layer, Part, Normal };
+// Resource exports are source-level outputs, separate from the host output
+// kinds. A normal output is a layer export whose value is a direction layer,
+// a material map one whose value is a colour layer; the root's are published
+// to the host as images beside the main one.
+enum class OutputKind { Point, Rect, Circle, Mask, Layer, Part, Normal, Roughness, Metallic, Ao, Emission };
+// The image outputs end the enumeration, in image-kind order: the word after
+// `output` of each, whose position + 1 is its image kind (the record's image
+// kind and the C API's tag).
+inline constexpr const char* kImageOutputWords[] = {"normal", "roughness", "metallic", "ao", "emission"};
+inline constexpr unsigned kImageOutputs = sizeof(kImageOutputWords) / sizeof(kImageOutputWords[0]);
+// The image kind of an image output, or 0.
+constexpr unsigned imageKindOf(OutputKind kind) {
+    const auto k = static_cast<unsigned>(kind), first = static_cast<unsigned>(OutputKind::Normal);
+    return k >= first && k - first < kImageOutputs ? k - first + 1 : 0;
+}
+// The image output of an image kind from 1 to kImageOutputs.
+constexpr OutputKind imageOutputKind(unsigned image) {
+    return static_cast<OutputKind>(static_cast<unsigned>(OutputKind::Normal) + image - 1);
+}
+static_assert(imageKindOf(OutputKind::Emission) == kImageOutputs, "every image output has a word");
+// An output that publishes an image of the root: normal or a material map.
+constexpr bool isImageOutput(OutputKind kind) { return imageKindOf(kind) != 0; }
 constexpr bool isResourceOutput(OutputKind kind) {
-    return kind == OutputKind::Mask || kind == OutputKind::Layer || kind == OutputKind::Normal;
+    return kind == OutputKind::Mask || kind == OutputKind::Layer || isImageOutput(kind);
 }
 
 // `input color palette = #808d74`

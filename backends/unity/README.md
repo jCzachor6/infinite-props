@@ -86,6 +86,12 @@ on every supported editor version; on Unity 6 the texture can instead be passed
 to `Sprite.Create` as a secondary texture. Destroy the texture when the sprite
 no longer needs it.
 
+The [material maps](../../docs/language/material-maps.md#the-maps) of a prop come through the same list, after any normal
+map and in kind order. `image.Image(ImageKind.Roughness)` returns the image of
+a kind, or null. Every map is linear data, and `ToTexture2D()` uploads it like
+the normal map, except emission, the colour of the glow, which uploads as sRGB
+like the main image. A map that holds one value keeps it in R, G and B.
+
 `InputValue.Float`, `.UInt` and `.Int` preserve explicit binary input types.
 Generate on worker threads if needed; create Unity objects on the main thread.
 Dispose programs (SafeHandle also provides a finalization fallback). Returned

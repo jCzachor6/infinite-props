@@ -136,20 +136,21 @@ re-orients them as above.
 
 ## Normal outputs
 
-The `u16` at offset 10 of a resource-export record is a **flags** field.
-Bit 0 marks a normal output; other bits must be zero.
-A flagged record's type descriptor must be `layer`, and an owner has at most
-one flagged record. Violations fail loading with `InvalidMetadata`.
+The `u16` at offset 10 of a resource-export record is its **image kind**
+([format](format.md#32-internal-resource-exports)). Kind 1 marks a normal
+output; kinds 2–5 are the [material maps](material-maps.md). A normal record's
+type descriptor must be `layer`, and an owner has at most one. Violations
+fail loading with `InvalidMetadata`.
 
-`out.layer` and `part.get.layer` address a flagged slot as any layer slot.
-Writing a layer whose buffer is not a direction buffer to a flagged slot
+`out.layer` and `part.get.layer` address a normal slot as any layer slot.
+Writing a layer whose buffer is not a direction buffer to a normal slot
 traps with `InvalidOutput` (`normal output needs a direction layer`) after
 the handle checks. Mapping, ownership and the part-output register are those
 of any other layer slot.
 
 ### Publication
 
-When execution completes successfully and the root's flagged slot holds a
+When execution completes successfully and the root's normal slot holds a
 value, the runtime publishes one **auxiliary image** of kind normal, named by
 the record. It has the root canvas's dimensions and starts as
 `(128, 128, 255, 255)` in every pixel. The slot's layer is painted onto it

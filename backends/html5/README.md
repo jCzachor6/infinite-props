@@ -100,10 +100,10 @@ uniforms])`.
 [normal map](../../docs/native-bindings.md#normal-maps-and-other-auxiliary-images)
 among them, or `null`. Each entry is `{index, kind, source, name, width,
 height, rowStride, pixelFormat, alphaMode, storageOrigin, data}` with an owned
-`Uint8Array`; `kind` is `iprop.IMAGE_NORMAL` and `source` is
-`iprop.SOURCE_AUTHORED` or `iprop.SOURCE_DERIVED`. Pass `deriveNormal: true`
-to derive one for a prop that publishes none, or `{depth, rounding, detail}`
-to set its parameters (zero keeps a default):
+`Uint8Array`; `kind` is `iprop.IMAGE_NORMAL` or a material map kind (below)
+and `source` is `iprop.SOURCE_AUTHORED` or `iprop.SOURCE_DERIVED`. Pass
+`deriveNormal: true` to derive one for a prop that publishes none, or
+`{depth, rounding, detail}` to set its parameters (zero keeps a default):
 
 ```js
 const lit = iprop.generate(bytes, { seed: 26, deriveNormal: true });
@@ -114,6 +114,15 @@ if (lit.normal) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lit.normal.width, lit.n
 The raw module function takes the request as a seventh argument:
 `generate(fileBytes, seed, sizeX, sizeY, uniforms, execution, deriveNormal)`,
 where `execution` is `null` or `{signal, cancelFlag}`.
+
+A prop that declares [material maps](../../docs/language/material-maps.md#the-maps) publishes them after its normal map, in
+kind order, each with its kind constant (`iprop.IMAGE_ROUGHNESS` and so on).
+Every map is linear data except emission, the colour of the glow, encoded like
+`data` (sRGB); a map that holds one value keeps it in R, G and B:
+
+```js
+const gloss = result.images.find(image => image.kind === iprop.IMAGE_ROUGHNESS); // undefined without one
+```
 
 Two inputs cancel a generation: `signal`, any object with a boolean `aborted`
 such as an `AbortSignal`, and `cancelFlag`, an `Int32Array` over a

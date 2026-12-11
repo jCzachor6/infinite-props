@@ -53,6 +53,7 @@ add_executable(iprop_tests
     compiler/vector_overloads_test.cpp
     compiler/palettes_test.cpp
     compiler/materials_test.cpp
+    compiler/material_maps_test.cpp
     compiler/drawing_test.cpp
     compiler/color_channels_test.cpp
     compiler/random_ranges_test.cpp
@@ -267,6 +268,8 @@ if(IPROP_NODE_EXECUTABLE)
     add_test(NAME normal_maps COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/normal-map-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:execution_limits_probe>")
+    add_test(NAME material_maps COMMAND ${IPROP_NODE_EXECUTABLE}
+        "${CMAKE_SOURCE_DIR}/backends/html5/test/material-map-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME noise COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/noise-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME compatibility_v08 COMMAND ${IPROP_NODE_EXECUTABLE}

@@ -15,6 +15,14 @@
 namespace iprop {
 namespace {
 
+// The material map kinds, as `--image` takes them: "roughness, ... or emission".
+std::string materialMapNames() {
+    std::string names;
+    for (u32 kind = 2; kind <= kAuxImageKinds; ++kind)
+        names += std::string(kind == 2 ? "" : kind == kAuxImageKinds ? " or " : ", ") + auxImageKindName(kind);
+    return names;
+}
+
 bool parseU32(const std::string& text, u32& out) {
     if (text.empty()) {
         return false;
@@ -42,9 +50,11 @@ int ipsheetMain(int argc, char* argv[]) {
     u32 columns = 0; // 0 = seed count
     u32 firstSeed = 0;
     std::vector<std::pair<std::string, std::string>> overrides;
-    // What each cell shows: the image, its normal image, or the image lit
-    // from the upper left through the normal image (a review preview).
-    enum class Shown { Colour, Normal, Lit } shown = Shown::Colour;
+    // What each cell shows: the image, its normal image, the image lit from
+    // the upper left through the normal image (a review preview), or one
+    // material map.
+    enum class Shown { Colour, Normal, Lit, Map } shown = Shown::Colour;
+    u32 mapKind = 0;
     bool deriveNormal = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -64,7 +74,8 @@ int ipsheetMain(int argc, char* argv[]) {
                       << "  --columns N    grid columns (default: the seed count)\n"
                       << "  --uniform NAME=VALUE  fixed input override (repeatable)\n"
                       << "  --image KIND   color (default), normal or lit: the image, its normal\n"
-                      << "                 image, or the image lit from the upper left (a preview)\n"
+                      << "                 image, or the image lit from the upper left (a preview);\n"
+                      << "                 or a material map: " << materialMapNames() << "\n"
                       << "  --derive-normal  derive a normal image when the program publishes none\n"
                       << "  -o PATH        output PNG (default: sheet.png)\n";
             return 0;
@@ -97,7 +108,12 @@ int ipsheetMain(int argc, char* argv[]) {
             else if (kind == "normal") shown = Shown::Normal;
             else if (kind == "lit") shown = Shown::Lit;
             else {
-                std::cerr << "ipsheet: bad --image (expected color, normal or lit)\n";
+                mapKind = 0;
+                for (u32 k = 2; k <= kAuxImageKinds; ++k) if (kind == auxImageKindName(k)) mapKind = k;
+                if (mapKind) shown = Shown::Map;
+            }
+            if (kind != "color" && kind != "normal" && kind != "lit" && !mapKind) {
+                std::cerr << "ipsheet: bad --image (expected color, normal, lit or a material map: " << materialMapNames() << ")\n";
                 return 1;
             }
         } else if (arg == "--derive-normal") {
@@ -183,8 +199,16 @@ int ipsheetMain(int argc, char* argv[]) {
             const GenerationResult generated = shown == Shown::Colour ? GenerationResult{} : vm.takeResult();
             const Canvas& canvas = shown == Shown::Colour ? vm.canvas() : generated.image;
             const Canvas* normal = nullptr;
-            for (const auto& image : generated.images) if (image.kind == AuxImageKind::Normal && !normal) normal = &image.image;
-            if (shown != Shown::Colour && !normal) {
+            const Canvas* map = nullptr;
+            for (const auto& image : generated.images) {
+                if (image.kind == AuxImageKind::Normal && !normal) normal = &image.image;
+                if (static_cast<u32>(image.kind) == mapKind && !map) map = &image.image;
+            }
+            if (shown == Shown::Map && !map) {
+                std::cerr << "ipsheet: no " << auxImageKindName(mapKind) << " image: the program publishes none\n";
+                return 1;
+            }
+            if ((shown == Shown::Normal || shown == Shown::Lit) && !normal) {
                 std::cerr << "ipsheet: no normal image: the program publishes none; --derive-normal derives one\n";
                 return 1;
             }
@@ -195,6 +219,7 @@ int ipsheetMain(int argc, char* argv[]) {
                 for (u32 x = 0; x < canvas.width; ++x) {
                     Color pixel = canvas.at(x, y);
                     if (shown == Shown::Normal) pixel = normal->at(x, y);
+                    else if (shown == Shown::Map) pixel = map->at(x, y);
                     else if (shown == Shown::Lit) {
                         // A fixed light from the upper left: ambient plus a
                         // Lambert term. A preview, not part of any contract.

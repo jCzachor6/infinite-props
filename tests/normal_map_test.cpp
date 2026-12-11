@@ -426,7 +426,7 @@ TEST_CASE("normal exports and new aux values survive tools and reject malformed 
         "local.get 1\nconst.f32 2.0\nconst.f32 0.0\nsurface.normal\ndrop\n"));
     const auto file = loadFile(bytes);
     REQUIRE(file.resourceExports.size() == 1);
-    CHECK(file.resourceExports[0].normal);
+    CHECK(file.resourceExports[0].normal());
     CHECK(file.resourceExports[0].type == ValueType::Layer);
     const auto text = disassemble(bytes);
     CHECK(text.find("export: normal relief root") != std::string::npos);
@@ -438,12 +438,13 @@ TEST_CASE("normal exports and new aux values survive tools and reject malformed 
     CHECK(failure(bytes) == ErrorReason::RuntimeViolation);
 
     const auto record = file.layout.find(SectionId::ResourceExports)->offset + 4;
-    for (const u16 flags : {u16{2}, u16{3}, u16{0x8000}, u16{0xffff}}) {
-        auto bad = bytes; patch16(bad, record + 10, flags);
+    // The u16 at offset 10 is the image kind: unknown kinds never load.
+    for (const u16 kind : {static_cast<u16>(kAuxImageKinds + 1), u16{0x100}, u16{0x8000}, u16{0xffff}}) {
+        auto bad = bytes; patch16(bad, record + 10, kind);
         CHECK_THROWS_AS(loadFile(bad), FormatError);
     }
     auto plain = bytes; patch16(plain, record + 10, 0);
-    CHECK_FALSE(loadFile(plain).resourceExports[0].normal);
+    CHECK(loadFile(plain).resourceExports[0].image == 0);
 
     // A normal output is a layer, and an owner has one.
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: layer\nexport: normal a root\nexport: normal b root\n"

@@ -81,25 +81,29 @@ part kind/count with zero float leaves; full snapshots/resources use this gate.
 
 ## Normal maps and other auxiliary images
 
-A generation can publish images beside the main one. The first kind is the
-normal map of a prop that declares `output normal`
-([authoring](language/relief.md), [C API](c-api-aux-images.md)). Every binding
-exposes the full list, a convenience for the normal map and the opt-in request
-for a derived one; a result without auxiliary images has an empty list.
+A generation can publish images beside the main one: the normal map of a prop
+that declares `output normal` ([authoring](language/relief.md),
+[C API](c-api-aux-images.md)), then its
+[material maps](language/material-maps.md). Every binding exposes the full
+list, a lookup by kind, a convenience for the normal map and the opt-in
+request for a derived one; a result without auxiliary images has an empty
+list.
 
-| Host | All images | Normal map | Derive one | Declared by the program |
-| --- | --- | --- | --- | --- |
-| Python | `image.images` | `image.normal` | `generate(derive_normal=True)` or a `DerivedNormal` | `program.images` |
-| Swift | `image.images` | `image.normal` | `generate(deriveNormal: DerivedNormal())` | `program.images` |
-| C#/Unity | `image.Images` | `image.Normal` | `Generate(deriveNormal: new DerivedNormal())` | `program.Images` |
-| Kotlin/Android | `image.images` | `image.normal` | `generate(deriveNormal = DerivedNormal())` | `program.images` |
-| HTML5/WASM | `result.images` | `result.normal` | `generate(bytes, {deriveNormal: true})` | — |
-| Godot | `asset.images` | `asset.normal_image` | `asset.derive_normal = true` | `asset.declared_images` |
-| SFML | `copyResult(result).images` | `copyResult(result).normal()` | `generate(..., &request)` | `declaredImages(program)` |
+| Host | All images | Normal map | Image of a kind | Derive one | Declared by the program |
+| --- | --- | --- | --- | --- | --- |
+| Python | `image.images` | `image.normal` | `image.image_of(ImageKind.ROUGHNESS)` | `generate(derive_normal=True)` or a `DerivedNormal` | `program.images` |
+| Swift | `image.images` | `image.normal` | `image.image(.roughness)` | `generate(deriveNormal: DerivedNormal())` | `program.images` |
+| C#/Unity | `image.Images` | `image.Normal` | `image.Image(ImageKind.Roughness)` | `Generate(deriveNormal: new DerivedNormal())` | `program.Images` |
+| Kotlin/Android | `image.images` | `image.normal` | `image.image(ImageKind.ROUGHNESS)` | `generate(deriveNormal = DerivedNormal())` | `program.images` |
+| HTML5/WASM | `result.images` | `result.normal` | `result.images.find(i => i.kind === iprop.IMAGE_ROUGHNESS)` | `generate(bytes, {deriveNormal: true})` | — |
+| Godot | `asset.images` | `asset.normal_image` | `asset.get_image(IpropAsset.IMAGE_ROUGHNESS)` | `asset.derive_normal = true` | `asset.declared_images` |
+| SFML | `copyResult(result).images` | `copyResult(result).normal()` | `copyResult(result).image(IPROP_AUX_IMAGE_ROUGHNESS)` | `generate(..., &request)` | `declaredImages(program)` |
 
-Each image carries its kind (1 = normal), its source (1 = authored by the
-program, 2 = derived by the runtime), its name and owned top-left RGBA8 bytes
-of the main image's size. An authored image always wins over a request, so one
+Each image carries its kind (1 = normal, then the material maps, numbered as
+in the [C API](c-api-aux-images.md#reading-a-material-map)), its source
+(1 = authored by the program, 2 = derived by the runtime), its name and owned
+top-left RGBA8 bytes of the main image's size. A result lists its images in
+kind order. An authored image always wins over a request, so one
 code path serves both kinds of program. A kind or source a wrapper does not
 know is skipped, never an error.
 
@@ -111,6 +115,11 @@ coverage is the main image's alpha. Green-up is the convention of Godot's
 `CanvasTexture.normal_texture` and of Unity's normal maps, so neither needs a
 channel flip: Unity flips only the row order on upload, as for the main image,
 which leaves "up on the displayed sprite" unchanged.
+
+Material maps are linear data too, except emission, a colour encoded like the
+main image (sRGB); a map that holds one value keeps it in R, G and B. Their
+contents, backgrounds and the channels engines read are listed with the
+[C API](c-api-aux-images.md#reading-a-material-map).
 
 | Host | Presentation helper |
 | --- | --- |

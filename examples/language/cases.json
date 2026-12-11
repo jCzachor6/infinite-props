@@ -181,6 +181,9 @@
     {"file": "errors/normal-direction.ips", "expect": "compile-error", "message": "color.normal needs a finite nonzero direction with z > 0"},
     {"file": "errors/normal-encoding.ips", "expect": "compile-error", "message": "a layer takes either 'alpha' or 'encoding', not both"},
     {"file": "traps/normal-colour-layer.ips", "expect": "trap", "message": "normal output needs a direction layer"},
-    {"file": "traps/normal-smoothing.ips", "expect": "trap", "message": "normal smoothing must be finite and in 0..64"}
+    {"file": "traps/normal-smoothing.ips", "expect": "trap", "message": "normal smoothing must be finite and in 0..64"},
+    {"file": "material-maps.ips", "expect": "pass"},
+    {"file": "errors/material-map-twice.ips", "expect": "compile-error", "message": "an asset declares at most one roughness map"},
+    {"file": "traps/material-map-direction.ips", "expect": "trap", "message": "emission output needs a colour layer, not a direction layer"}
   ]
 }

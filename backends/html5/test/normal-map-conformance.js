@@ -309,7 +309,8 @@ function run(iprop, tool, directory, options = {}) {
     }
     // Export records: unknown flag bits, a flagged mask and two flagged layers of one owner.
     const flagged = (data, index, flags) => { const copy = Buffer.from(data); copy.writeUInt16LE(flags, sections(copy).get(10) + 4 + index * 12 + 10); return copy; };
-    for (const flags of [2, 3, 0x8000, 0xffff]) reject(flagged(wire, 0, flags), /unknown resource export flags/);
+    // The u16 at offset 10 is the record's image kind; 2-5 are material maps.
+    for (const kind of [13, 0x100, 0x8000, 0xffff]) reject(flagged(wire, 0, kind), /unknown resource export image kind/);
     assert.deepEqual(generate(flagged(wire, 0, 0)).images, [], "without the flag the slot is an ordinary layer export");
     const mixed = compile("asset t{size 1x1 output mask region output layer plain output normal relief draw{}}", ["--no-opt", "--no-compress"]);
     reject(flagged(mixed, 0, 1), /a normal output must be a layer export/);

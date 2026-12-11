@@ -37,6 +37,11 @@ Successful jobs also retain downloadable builds for 14 days:
   The Android job cross-compiles all three ABI slices, checks ELF alignment
   and runs the production JNI/Bitmap paths on an API 35 emulator.
 
+[Material maps](language/material-maps.md) are covered like normal maps: by
+the unit tests (`[material-maps]`), the C API tests (`capi_material_maps_*`),
+`material_maps` and the native/WASM runner, the binding tests over the shared
+`binding-maps` fixture and the pixel corpus, which every binding replays.
+
 The native matrix installs/tests the Python image package and exercises the
 production Unity C# binding against the built C library. Both macOS runners
 additionally build the Apple XCFramework and run Swift/CGImage/SpriteKit/Metal

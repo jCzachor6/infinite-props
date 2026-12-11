@@ -273,7 +273,7 @@ ips::ValueType Emitter::emitPartRead(const ips::Expr& expr) {
         ins(Opcode::PartGetMask, 0, resource());
         return ips::ValueType::Mask;
     case ips::OutputKind::Layer:
-    case ips::OutputKind::Normal:
+    default: // an image output is a layer slot
         ins(Opcode::PartGetLayer, 0, resource());
         return ips::ValueType::Layer;
     case ips::OutputKind::Point:

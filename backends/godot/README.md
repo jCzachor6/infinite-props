@@ -103,6 +103,13 @@ templates are not included in the native package.
   lit.diffuse_texture = ImageTexture.create_from_image(image)
   lit.normal_texture = ImageTexture.create_from_image(asset.normal_image)
   ```
+- **Material maps** — `images` and `declared_images` also list the
+  [material maps](../../docs/language/material-maps.md#the-maps) of a prop that declares them, after its normal map and in kind
+  order, each with its kind constant (`IMAGE_ROUGHNESS` and so on).
+  `get_image(kind)` returns the latest generation's image of a kind, or null.
+  Every map is linear data except emission, the colour of the glow, encoded
+  like the main image (sRGB); a map that holds one value keeps it in R, G and
+  B. Alpha is 255.
 - **`IpropSprite2D` (Sprite2D)** — holds an `IpropAsset` plus
   `seed` and declared inputs; `refresh()` regenerates the
   `ImageTexture`. When the generation publishes a normal map the texture is a

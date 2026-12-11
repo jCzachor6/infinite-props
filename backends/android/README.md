@@ -62,8 +62,14 @@ retains the runtime's legacy alpha tag.
 published with the image, or `null`; `image.images` lists every auxiliary
 image and `program.images` what the program declares. Pass
 `deriveNormal = DerivedNormal()` to derive one for a prop that publishes none.
-`AuxiliaryImage.toBitmap()` keeps the exact bytes for a texture upload; they
-are data, so upload them without an sRGB conversion.
+`AuxiliaryImage.toBitmap()` keeps the exact bytes for a texture upload; a
+normal map is data, so upload it without an sRGB conversion.
+
+The [material maps](../../docs/language/material-maps.md#the-maps) of a prop come in the same list, after the normal map and
+in kind order: `image.image(ImageKind.ROUGHNESS)` finds one, or `null`. Every
+map is linear data, uploaded like a normal map, except emission, the colour of
+the glow, encoded like the main image (sRGB); a map that holds one value keeps
+it in R, G and B.
 
 ```kotlin
 val lit = program.generate(seed = 7u, deriveNormal = DerivedNormal())

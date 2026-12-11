@@ -409,10 +409,19 @@ OutputDecl ParserImpl::parseOutput() {
     case TokenKind::KeywordMask: outputKind = OutputKind::Mask; break;
     case TokenKind::KeywordLayer: outputKind = OutputKind::Layer; break;
     default:
-        // `part` and `normal` are contextual: neither is a reserved word.
+        // `part`, `normal` and the material maps are contextual: none is a
+        // reserved word.
+        unsigned image = 0;
+        for (unsigned i = 0; i < kImageOutputs && kind() == TokenKind::Identifier; ++i)
+            if (tokens_[pos_].text == kImageOutputWords[i]) image = i + 1;
         if (kind() == TokenKind::Identifier && tokens_[pos_].text == "part") outputKind = OutputKind::Part;
-        else if (kind() == TokenKind::Identifier && tokens_[pos_].text == "normal") outputKind = OutputKind::Normal;
-        else failExpected("an output kind (point, rect, circle, mask, layer, normal or list part)");
+        else if (image) outputKind = imageOutputKind(image);
+        else {
+            std::string expected = "an output kind (point, rect, circle, mask, layer";
+            for (const char* word : kImageOutputWords) expected += std::string(", ") + word;
+            expected += " or list part)";
+            failExpected(expected.c_str());
+        }
     }
     if (isList && isResourceOutput(outputKind)) failHere("resource exports cannot be lists");
     if (!isList && outputKind == OutputKind::Part) failHere("part outputs must be lists");

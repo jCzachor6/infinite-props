@@ -38,7 +38,9 @@ struct DerivedNormal {
 
 // An owned image published beside the main one. A normal image stores one
 // direction per pixel: R is x rightward, G is y upward, B is z toward the
-// viewer, each byte b decoding as b / 127.5 - 1. Alpha is 255 everywhere.
+// viewer, each byte b decoding as b / 127.5 - 1. A roughness, metallic or AO
+// map holds one linear value in R, G and B; an emission map holds the colour
+// of the glow, encoded like the main image (sRGB). Alpha is 255 everywhere.
 using AuxiliaryImage = backend::AuxImage;
 
 struct DeclaredImage {
@@ -156,7 +158,8 @@ inline std::vector<AuxiliaryImage> copyImages(const iprop_result* result) {
     return images;
 }
 
-// The auxiliary images a program can publish: the normal output of its root.
+// The auxiliary images a program can publish: the image outputs of its root
+// (a normal map and material maps), in kind order.
 inline std::vector<DeclaredImage> declaredImages(const iprop_program* program) {
     std::uint32_t count = 0;
     if (iprop_program_aux_image_count(program, &count, nullptr) != IPROP_EX_OK) {
@@ -186,6 +189,10 @@ struct GeneratedResult {
     std::vector<AuxiliaryImage> images;
     // The normal image published with this result, authored or derived.
     const AuxiliaryImage* normal() const { return backend::normalImage(images); }
+    // The image of a kind published with this result, or null:
+    // IPROP_AUX_IMAGE_NORMAL or a material map (IPROP_AUX_IMAGE_ROUGHNESS,
+    // _METALLIC, _AO, _EMISSION). Images are listed in that order.
+    const AuxiliaryImage* image(iprop_aux_image_kind kind) const { return backend::findAuxImage(images, kind); }
 };
 
 // Optional complete owned handoff for engine integration. Image-only viewers

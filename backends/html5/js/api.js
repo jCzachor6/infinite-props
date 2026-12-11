@@ -15,7 +15,10 @@
 // cancels a generation while it runs.
 // `images` lists the images published beside the main one and `normal` is the
 // normal map among them, or null. `deriveNormal: true` asks the runtime to
-// derive one for a prop that publishes none.
+// derive one for a prop that publishes none. Material maps follow the normal
+// map in kind order (IMAGE_ROUGHNESS, IMAGE_METALLIC, IMAGE_AO,
+// IMAGE_EMISSION); find one with
+// `result.images.find(image => image.kind === iprop.IMAGE_ROUGHNESS)`.
 
 (function (root, factory) {
     if (typeof module === "object" && module.exports) {
@@ -26,7 +29,9 @@
         root.Iprop = factory(root.createIpropModule);
     }
 })(typeof self !== "undefined" ? self : this, function (createModule) {
-    // Auxiliary image tags of the C API.
+    // Auxiliary image tags of the C API. The image kinds are numbered from 1
+    // in this order and exported as IMAGE_<NAME>.
+    const IMAGE_KINDS = ["NORMAL", "ROUGHNESS", "METALLIC", "AO", "EMISSION"];
     const NORMAL = 1, AUTHORED = 1, DERIVED = 2;
 
     function create(wasmUrl) {
@@ -80,8 +85,10 @@
                         new ImageData(clamped, result.width, result.height), 0, 0);
                 }
 
-                return { generate: generate, drawToCanvas: drawToCanvas,
-                    IMAGE_NORMAL: NORMAL, SOURCE_AUTHORED: AUTHORED, SOURCE_DERIVED: DERIVED };
+                const api = { generate: generate, drawToCanvas: drawToCanvas,
+                    SOURCE_AUTHORED: AUTHORED, SOURCE_DERIVED: DERIVED };
+                IMAGE_KINDS.forEach(function (name, i) { api["IMAGE_" + name] = i + 1; });
+                return api;
             });
     }
 

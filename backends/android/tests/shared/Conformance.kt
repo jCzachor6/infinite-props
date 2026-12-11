@@ -72,7 +72,55 @@ fun verifyBindings(load: (String) -> ByteArray) {
     }
     println("Kotlin/JNI cancellation: PASS active cancellation, deferred token close and recovery")
     verifyNormalMaps(load)
+    verifyMaterialMaps(load)
 
+}
+
+/** Every image kind in tag order (its C tag is its position + 1): the kind,
+ * its name, which names the CLI oracle, and its output in binding-maps.ips. */
+private val imageKinds = listOf(
+    Triple(ImageKind.NORMAL, "normal", "relief"),
+    Triple(ImageKind.ROUGHNESS, "roughness", "gloss"),
+    Triple(ImageKind.METALLIC, "metallic", "metal"),
+    Triple(ImageKind.AO, "ao", "shade"),
+    Triple(ImageKind.EMISSION, "emission", "glow"))
+
+/** Material maps (spec/material-maps.md) against the CLI-rendered shared fixture. */
+fun verifyMaterialMaps(load: (String) -> ByteArray) {
+    val kinds = imageKinds.map { it.first }
+    // The list covers every kind, in tag order.
+    check(kinds == ImageKind.entries) { "imageKinds must list every ImageKind in order" }
+    Program(load("binding-maps.iprop")).use { program ->
+        // Declared out of order in the source; listed by kind.
+        check(program.images == imageKinds.mapIndexed { i, (kind, _, output) -> DeclaredImage(i.toUInt(), kind, output) })
+        val result = program.generate(5u)
+        check(result.rgba.contentEquals(load("binding-maps.rgba"))) { "CLI RGBA oracle mismatch with material maps" }
+        check(result.images.map { it.kind } == kinds && result.normal === result.images[0])
+        for ((i, entry) in imageKinds.withIndex()) {
+            val (kind, name, output) = entry
+            val image = result.image(kind)!!
+            check(image.index == i.toUInt() && image.source == ImageSource.AUTHORED && image.name == output)
+            check(image.width == 8u && image.height == 4u && image.rowStride == 32uL && image.alphaMode == 2u)
+            check(image.pixelFormat == result.pixelFormat && image.storageOrigin == result.storageOrigin)
+            check(image.rgba.contentEquals(load("binding-maps.$name.rgba"))) { "CLI $name map oracle mismatch" }
+            check((3 until image.rgba.size step 4).all { image.rgba[it] == (-1).toByte() }) { "$name map alpha" }
+        }
+        // The seed moves one roughness pixel; the other images stay.
+        val moved = program.generate(6u)
+        for (kind in kinds) {
+            val same = moved.image(kind)!!.rgba.contentEquals(result.image(kind)!!.rgba)
+            check(same == (kind != ImageKind.ROUGHNESS)) { "seed 6 and the $kind map" }
+        }
+        // An authored normal map wins over a derive request; the maps stay.
+        val requested = program.generate(5u, deriveNormal = DerivedNormal()).images
+        check(requested.map { it.kind to it.source } == result.images.map { it.kind to it.source })
+        check(requested.indices.all { requested[it].rgba.contentEquals(result.images[it].rgba) })
+    }
+    Program(load("bindings.iprop")).use { program ->
+        val plain = program.generate(5u)
+        check(program.images.isEmpty() && plain.images.isEmpty() && kinds.all { plain.image(it) == null })
+    }
+    println("Kotlin/JNI material maps: PASS every map against the CLI in kind order and declarations")
 }
 
 /** Auxiliary images against the CLI-rendered shared fixtures. */

@@ -117,6 +117,12 @@ selecting the defaults. `--normal` fails before writing when there is none.
 An `sf::Texture` is linear unless `setSrgb(true)` is called, so `uploadTexture`
 keeps the stored bytes for a lighting shader.
 
+A prop that declares [material maps](../../docs/language/material-maps.md#the-maps) publishes them after its normal map, in
+kind order, and `copyResult(result).image(IPROP_AUX_IMAGE_ROUGHNESS)` returns
+the image of a kind, or null. Every map is linear data except emission, the
+colour of the glow, encoded like the main image (sRGB); a map that holds one
+value keeps it in R, G and B.
+
 The adapter opts into typed generation and cancellation through C API 0.8
 (ABI 0.6). Image-only viewers
 can continue using `queryImage` without copying the resource payload. The

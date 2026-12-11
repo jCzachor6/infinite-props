@@ -15,6 +15,7 @@ static class Conformance
         PartOutputConformance.Run(path);
         ExecutionControls(path);
         NormalMaps(path);
+        MaterialMaps(path);
         if (args.Length > 1) InfiniteProps.Tests.PixelCorpus.Run(args[1]);
         var program = new Program(File.ReadAllBytes(Path.Combine(path, "bindings.iprop")));
         Require(program.Metadata.Width == 8 && program.Metadata.Height == 4 && program.Metadata.OriginX == 2, "metadata");
@@ -114,6 +115,62 @@ static class Conformance
             Require(program.Generate(5).Normal == null, "recovery after argument errors");
         }
         Console.WriteLine("Production C# normal maps: PASS authored and derived images against the CLI, declarations and argument errors");
+    }
+    // Every image of the shared binding-maps fixture, in kind order: the kind,
+    // its name (in the oracle file names) and the fixture's output name. A new
+    // kind is one entry here and one name in ImageKind.
+    static readonly (ImageKind Kind, string Name, string Output)[] MapImages = {
+        (ImageKind.Normal, "normal", "relief"),
+        (ImageKind.Roughness, "roughness", "gloss"),
+        (ImageKind.Metallic, "metallic", "metal"),
+        (ImageKind.Ao, "ao", "shade"),
+        (ImageKind.Emission, "emission", "glow"),
+    };
+    // Material maps (spec/material-maps.md) against the CLI-rendered shared fixture.
+    static void MaterialMaps(string path)
+    {
+        Func<string, byte[]> load = name => File.ReadAllBytes(Path.Combine(path, name));
+        Require(Enum.GetValues(typeof(ImageKind)).Cast<ImageKind>().SequenceEqual(MapImages.Select(entry => entry.Kind)) &&
+            MapImages.Select(entry => (uint)entry.Kind).SequenceEqual(Enumerable.Range(1, MapImages.Length).Select(number => (uint)number)), "kind values");
+        using (var program = new Program(load("binding-maps.iprop")))
+        {
+            // Declared out of order in the source; listed by kind.
+            Require(program.Images.Select(image => (image.Index, image.Kind, image.Name)).SequenceEqual(
+                MapImages.Select((entry, i) => ((uint)i, entry.Kind, entry.Output))), "declared images");
+            var result = program.Generate(5);
+            Require(result.Rgba.SequenceEqual(load("binding-maps.rgba")), "native RGBA oracle with material maps");
+            Require(result.Images.Count == MapImages.Length, "every image published");
+            for (int i = 0; i < MapImages.Length; ++i)
+            {
+                var image = result.Images[i];
+                var entry = MapImages[i];
+                Require(image.Index == i && image.Kind == entry.Kind && image.Source == ImageSource.Authored && image.Name == entry.Output, "tags of " + entry.Name);
+                Require(image.Width == 8 && image.Height == 4 && image.RowStride == 32 && image.AlphaMode == 2 &&
+                    image.PixelFormat == result.PixelFormat && image.StorageOrigin == result.StorageOrigin, "layout of " + entry.Name);
+                Require(image.Rgba.SequenceEqual(load("binding-maps." + entry.Name + ".rgba")), "native oracle of " + entry.Name);
+                Require(Enumerable.Range(0, image.Rgba.Length / 4).All(p => image.Rgba[p * 4 + 3] == 255), "opaque " + entry.Name);
+                Require(ReferenceEquals(result.Image(entry.Kind), image), "lookup of " + entry.Name);
+            }
+            Require(ReferenceEquals(result.Normal, result.Images[0]), "the normal map comes first");
+            // The seed moves one roughness pixel; every other image stays.
+            var moved = program.Generate(6);
+            foreach (var entry in MapImages)
+                Require(moved.Image(entry.Kind).Rgba.SequenceEqual(result.Image(entry.Kind).Rgba) == (entry.Kind != ImageKind.Roughness),
+                    "seed-dependent roughness only: " + entry.Name);
+            // An authored normal map wins over a derive request; the maps stay.
+            var requested = program.Generate(5, deriveNormal: new DerivedNormal());
+            Require(requested.Images.Count == MapImages.Length && Enumerable.Range(0, MapImages.Length).All(i => requested.Images[i].Kind == MapImages[i].Kind &&
+                requested.Images[i].Source == ImageSource.Authored && requested.Images[i].Rgba.SequenceEqual(result.Images[i].Rgba)), "authored wins, maps stay");
+        }
+        using (var program = new Program(load("bindings.iprop")))
+        {
+            Require(program.Images.Count == 0 && program.Generate(5).Images.Count == 0, "no material map");
+            // A derived normal map is the only image such a program gets.
+            var derived = program.Generate(5, deriveNormal: new DerivedNormal());
+            Require(derived.Images.Count == 1 && derived.Normal != null && MapImages.Skip(1).All(entry => derived.Image(entry.Kind) == null),
+                "a derived normal map only");
+        }
+        Console.WriteLine("Production C# material maps: PASS every image against the CLI in kind order, declarations, lookup by kind and a program without maps");
     }
     static void ExecutionControls(string path)
     {
