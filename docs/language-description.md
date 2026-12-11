@@ -25,10 +25,15 @@ The C versions describe the bundled contract without loading the C library;
 query a loaded library with `iprop_library_query` for its actual capabilities.
 See [the ABI policy](c-api-abi.md).
 
-Schema 6 describes the constant policy, parameterized lists, samplers/steppers,
-point distributions, surfaces, collection limits and receiver-first methods.
-Source language 0.8 adds the optional `materials` object without changing
-schema 4. See [0.8 migration](language/migration-v0.8.md).
+The description covers the constant policy, parameterized lists,
+samplers/steppers, point distributions, surfaces, collection limits,
+receiver-first methods, materials, geometry handles, named seeds and normal
+maps.
+
+Release preflight and package manifests (`release.json`) use the same names as
+strings: `product_version`, `language_version`, `c_api_version` and
+`c_abi_soversion`. Packaging and documentation builds reject a compiler whose
+export differs from the versions in the source tree.
 
 ## Migrating schema 7 to 8
 
@@ -41,34 +46,6 @@ Require schema 8. It describes no fuel: `random_range.with.fuel`,
 `preflight` is `shared_arena_before_filter`. `effect_rules.resource_traps`
 lists `call_depth_limit`, `stream_stack_limit`, `generation_data_limit` and
 `cancelled`. Everything else in schema 7 is unchanged.
-
-## Migrating schema 6 to 7
-
-Require schema 7 and add `seed` to value-type readers and renderers. It
-appears in signatures (`seed.initial` returns one, `int` takes one) and in the
-storable, helper parameter and helper result arrays, never among variadic
-choice types. Accept the effect `read_initial`, the optional parameter field
-`"role": "seed"` (on `i32` parameters that also take a seed) and
-`effect_rules.seed_initial`, and read the required `source_rules.named_seeds`.
-Everything else in schema 6 is unchanged.
-
-## Migrating schemas 4 and 5 to 6
-
-Require schema 6 and add `diagram2d`, `contours2d`, `regions2d`, `part2d` and
-`parts2d` to value-type readers and renderers. These names appear in storable,
-helper and variadic choice type arrays. They denote opaque immutable generation
-resources, and cannot be host inputs, constants, palette elements or generic
-list/sampler/stepper elements. Read optional `source_rules.geometry_handles`
-for descriptor codes and limits. Keep product, language, C API/ABI and diagnostic
-version handling independent; existing binary type/opcode IDs remain unchanged.
-All older description protocol versions are rejected by the current reader.
-
-Release preflight and package manifests (`release.json`) use the same names as
-strings: `product_version`, `language_version`, `c_api_version` and
-`c_abi_soversion`. Packaging and documentation builds reject a compiler whose
-export differs from the versions in the source tree. A release requires the
-frozen format specification of its product line (`spec/iprop-v1.1.md` for
-1.1.x, frozen with product 1.1.0).
 
 ## Source rules
 
@@ -286,7 +263,7 @@ Family names used as numeric for-loop bounds retain the following block
 as their loop body; nested argument expressions may still construct literals.
 
 The optional `source_rules.normal_maps` policy describes the implemented
-[normal map contract](../spec/normal-maps-v1.1.md). It is additive: an export
+[normal map contract](../spec/normal-maps.md). It is additive: an export
 without it describes a compiler that publishes no normal images, and readers
 of schema 6 that do not know it ignore it. `color.normal` appears among the
 builtins like any other callable; it has no opcode because it expands to
@@ -294,7 +271,7 @@ existing instructions. Whether a layer holds directions is not a type and is
 therefore absent from `types`.
 
 `source_rules.named_seeds`, required from schema 7, describes the
-[named seeds contract](../spec/named-seeds-v1.1.md): the source type `seed`
+[named seeds contract](../spec/named-seeds.md): the source type `seed`
 (32 bits in `i32` slots, never a wire type), `seed.initial()` and its
 `read_initial` effect, the `.fork` receivers, keys, domain tags and formulas,
 and where seeds may and may not appear. `seed.initial` and `int(seed)` are

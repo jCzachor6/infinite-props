@@ -130,6 +130,11 @@ can exceed a resource limit or encounter invalid data.
 
 <!-- example: ../../examples/language/errors/compound-local.ips -->
 
+A builtin's former spelling does not compile; its diagnostic names the current
+one.
+
+<!-- example: ../../examples/language/errors/renamed-builtin.ips -->
+
 ## Cancellation
 
 A loop need not be statically bounded, and nothing limits how long a program
@@ -141,7 +146,7 @@ Canvas dimensions are limited to 16384 per side in the reference runtime.
 Hosts may impose smaller limits on dimensions or total pixel counts.
 Binary pools/indices, function nesting, stream stacks
 and structured outputs also have bounds; see
-[validation and resource limits](../../spec/iprop-v0.8.md#14-validation-and-limits).
+[validation and resource limits](../../spec/format.md#14-validation-and-limits).
 Compressed v0.7 files bound both encoded and decoded size to 64 MiB.
 Host-specific limits and invalid input values can reject an
 invocation before draw starts.

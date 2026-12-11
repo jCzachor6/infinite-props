@@ -5,9 +5,10 @@ cancelling it, and a program that never ends runs until it is cancelled. A
 cancellation token is one-way and cooperative, not a reusable interrupt or a
 wall-clock guarantee.
 
-The runtime checks for cancellation at most 1024 logical work steps apart,
-also inside long operations, and bulk copies use at most 32 KiB per chunk.
-Allocation, scheduling and cleanup are outside a hard latency guarantee.
+The runtime checks for cancellation about every 1024 logical work steps,
+also inside long operations, and bulk copies use at most 32 KiB per chunk;
+the [cancellation contract](../spec/cancellation.md#polling) states exactly
+when. Allocation, scheduling and cleanup are outside a hard latency guarantee.
 Successful image/output/RNG results are deterministic; cancellation instead
 fails the generation with reason 3016 (cancelled). No partial result is
 published. Retained previous results remain valid. Memory is bounded by the

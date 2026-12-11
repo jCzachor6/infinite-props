@@ -34,6 +34,14 @@ schema **8**.
 - **Bounds that fuel used to provide.** A list output charges 32 bytes per
   element to the 64 MiB generation arena, and `stream.push` traps with a stack
   limit error when a frame already holds 512 saved streams.
+- **One current specification.** [`spec/`](spec/README.md) states the contract
+  without history: `format.md` for the container and the VM, and one document
+  per topic. The versioned baseline, extensions, deltas, fuel tariff and
+  verification archives are gone; a release needs no specification file of its
+  own. One guide, [migrating from 1.1 to 2.0](docs/language/migration.md),
+  replaces the five older ones. Test fixtures, conformance scripts and test
+  names lose their version numbers (`tests/fixtures/regions.json`, ctest
+  `regions`).
 
 ## v1.1.0 — 2026-11-15
 
@@ -41,8 +49,8 @@ Product/source and editor, website, Unity/Python packages: **1.1.0**.
 C API **0.7**, ABI/SONAME **0.5**; binary format remains unversioned.
 Language-description schema **7**. Nothing is renamed or removed: 1.0 sources
 compile to the same bytes, and existing `.iprop` files keep their image,
-outputs, RNG, fuel and work. See [1.0 to 1.1 migration](docs/language/migration-v1.1.md)
-and the [frozen contract set](spec/iprop-v1.1.md). Release/tag publication is separate.
+outputs, RNG, fuel and work. See [1.0 to 1.1 migration](https://github.com/jCzachor6/infinite-props/blob/v1.1.0/docs/language/migration-v1.1.md)
+and the [frozen contract set](https://github.com/jCzachor6/infinite-props/blob/v1.1.0/spec/iprop-v1.1.md). Release/tag publication is separate.
 
 ### Normal maps for lit sprites (additive)
 
@@ -50,8 +58,8 @@ A prop can publish a normal map beside its image, generated from the same seed
 with the same guarantee: every backend returns the same bytes. Existing sources
 compile to identical bytecode and existing programs keep their image, outputs,
 RNG, fuel and work. See [relief and normal maps](docs/language/relief.md), the
-[1.0 to 1.1 migration](docs/language/migration-v1.1.md) and the
-[contract](spec/normal-maps-v1.1.md).
+[1.0 to 1.1 migration](https://github.com/jCzachor6/infinite-props/blob/v1.1.0/docs/language/migration-v1.1.md) and the
+[contract](https://github.com/jCzachor6/infinite-props/blob/v1.1.0/spec/normal-maps-v1.1.md).
 
 - **Language.** `output normal name` declares the map. `mask.normal(depth,
   smoothing)` and `layer.normal(depth, smoothing)` turn a height into round
@@ -93,7 +101,7 @@ RNG, fuel and work. See [relief and normal maps](docs/language/relief.md), the
 source, which keeps its values when draws are added elsewhere. Existing
 sources compile to identical bytecode and existing programs keep their image,
 outputs, RNG, fuel and work. See [named seeds](docs/language/random.md#named-seeds)
-and the [contract](spec/named-seeds-v1.1.md).
+and the [contract](https://github.com/jCzachor6/infinite-props/blob/v1.1.0/spec/named-seeds-v1.1.md).
 
 - **Language.** `seed.initial()` reads the seed the running asset or part call
   started with; draws and `stream.push` never change it. `x.fork("name")` and
@@ -137,15 +145,15 @@ and the [contract](spec/named-seeds-v1.1.md).
 
 Product/source and editor, website, Unity/Python packages: **1.0.0**.
 C API **0.6**, ABI/SONAME **0.5**; binary format remains unversioned.
-See [0.9 to 1.0 migration](docs/language/migration-v1.0.md) and the
-[frozen contract set](spec/iprop-v1.0.md). Release/tag publication is separate.
+See [0.9 to 1.0 migration](https://github.com/jCzachor6/infinite-props/blob/v1.0.0/docs/language/migration-v1.0.md) and the
+[frozen contract set](https://github.com/jCzachor6/infinite-props/blob/v1.0.0/spec/iprop-v1.0.md). Release/tag publication is separate.
 
 ### Language 1.0: one spelling and one rule (breaking for sources)
 
 The VM, the binary format and the fuel tariff are unchanged: existing `.iprop`
 files run as before, and a migrated source compiles to the bytecode it produced
 before. Nothing is aliased; an old spelling is a compile error that names its
-replacement. See [0.9 to 1.0 migration](docs/language/migration-v1.0.md).
+replacement. See [0.9 to 1.0 migration](https://github.com/jCzachor6/infinite-props/blob/v1.0.0/docs/language/migration-v1.0.md).
 
 - **Renamed builtins.** `noise` is `noise.value`, `fault` is `noise.fault`,
   `warp` is `noise.warp`, `fold` and `polar` are `vec2.fold` and `vec2.polar`,
@@ -247,8 +255,8 @@ replacement. See [0.9 to 1.0 migration](docs/language/migration-v1.0.md).
 
 Product/source and editor, website, Unity/Python packages: **0.9.0**.
 C API **0.6**, ABI/SONAME **0.5**; binary format remains unversioned.
-See [0.8 to 0.9 migration](docs/language/migration-v0.9.md) and the
-[frozen contract set](spec/iprop-v0.9.md). Release/tag publication is separate.
+See [0.8 to 0.9 migration](https://github.com/jCzachor6/infinite-props/blob/v0.9.0/docs/language/migration-v0.9.md) and the
+[frozen contract set](https://github.com/jCzachor6/infinite-props/blob/v0.9.0/spec/iprop-v0.9.md). Release/tag publication is separate.
 
 - Configurable scalar noise and direct warped noise masks; bounded Voronoi,
   contours with holes, region offsets, gaps, bevels and rasterization.
@@ -272,8 +280,8 @@ See [0.8 to 0.9 migration](docs/language/migration-v0.9.md) and the
 Product, editor, website, Unity and Python packages: **0.8.0**. Source
 language: **0.8.0**. The unversioned binary format, C API **0.4** and
 ABI / SONAME **0.5** remain unchanged. Existing 0.7 binaries do not need
-recompilation. See the [0.7 to 0.8 migration guide](docs/language/migration-v0.8.md)
-and [release preparation guide](docs/release-v0.8.md).
+recompilation. See the [0.7 to 0.8 migration guide](https://github.com/jCzachor6/infinite-props/blob/v0.8.0/docs/language/migration-v0.8.md)
+and [release preparation guide](https://github.com/jCzachor6/infinite-props/blob/v0.8.0/docs/release-v0.8.md).
 
 ### Language: materials
 
@@ -287,7 +295,7 @@ and [release preparation guide](docs/release-v0.8.md).
   Each definition is a distinct helper parameter type (`m: forest.Bark`);
   instances are immutable and cannot be host inputs. See the
   [materials handbook chapter](docs/language/materials.md) and the
-  [0.8 materials contract](spec/materials-0.8.md).
+  [0.8 materials contract](https://github.com/jCzachor6/infinite-props/blob/v0.8.0/spec/materials-0.8.md).
 - Material replacement preserves the old value while evaluating overrides;
   lowering retains nominal types and read-only bindings, keeps generated
   names private, and preserves the library's builtin resolution. Material
@@ -397,7 +405,7 @@ and binary format are unchanged.
 ## v0.7.1 — 2026-10-15
 
 Product/editor/website version: 0.7.1. Source language 0.7, the frozen
-[0.7 specification](spec/iprop-v0.7.md), C API 0.4 and ABI line 0.5 are
+[0.7 specification](https://github.com/jCzachor6/infinite-props/blob/v0.7.1/spec/iprop-v0.7.md), C API 0.4 and ABI line 0.5 are
 unchanged.
 
 - The compiler and assembler default fuel budget rises from 2,000,000 to
@@ -408,9 +416,9 @@ unchanged.
 ## v0.7.0 — 2026-10-15
 
 Product/editor/website version: 0.7.0. Source language: 0.7. The binary format
-is unversioned and specified by the frozen [0.7 specification](spec/iprop-v0.7.md).
+is unversioned and specified by the frozen [0.7 specification](https://github.com/jCzachor6/infinite-props/blob/v0.7.0/spec/iprop-v0.7.md).
 C API: 0.4, on ABI line / SONAME 0.5. Migration:
-[from 0.6](docs/language/migration-v0.7.md).
+[from 0.6](https://github.com/jCzachor6/infinite-props/blob/v0.7.0/docs/language/migration-v0.7.md).
 
 - Exact integer bounds, stable vector normalization and typed asset constants.
 - Immutable lists with distinct/sort, captured samplers, sampling palettes,
@@ -423,7 +431,7 @@ C API: 0.4, on ABI line / SONAME 0.5. Migration:
   describes explicit asset inputs; documentation manifest schema 3 drops
   `format_version`.
 - Reserved source keywords require renaming before recompilation. See
-  [migration from 0.6](docs/language/migration-v0.7.md).
+  [migration from 0.6](https://github.com/jCzachor6/infinite-props/blob/v0.7.0/docs/language/migration-v0.7.md).
 - Compiler: statically known invalid values are reported by the checker in
   source order with `IPS-CONST-003`; pure traps in unreached code stay runtime
   traps; nesting past 32 surface scopes and unstorable slots are located

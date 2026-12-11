@@ -18,8 +18,8 @@ integers beyond f32 precision are needed.
 ## noise.value
 <!-- builtin: noise.value -->
 
-Frozen value noise over the lattice, with interpolation defined by
-[the original noise contract](../../spec/iprop-v0.8.md#124-noisex-y-seed).
+Value noise over the lattice, with interpolation defined by
+[the noise contract](../../spec/format.md#124-noisex-y-seed).
 
 ## noise.fault
 <!-- builtin: noise.fault -->
@@ -90,9 +90,9 @@ sampled on that path. `noise.warp` samples them even with zero amount, so a
 coordinate outside their domain traps there.
 
 `noise.cell2`, `noise.cell_id` and `noise.warp_vec` also accept `p: vec2`.
-All new overloads are available in asset constants. Their exact arithmetic,
+These overloads are available in asset constants. Their exact arithmetic,
 domains and reference vectors are in the
-[0.9 noise contract](../../spec/noise-v0.9.md).
+[noise contract](../../spec/noise.md).
 
 <!-- example: ../../examples/language/noise-extensions.ips -->
 
@@ -127,7 +127,7 @@ all warp samples. Parameters and all performed sample domains are checked.
 Use the result with `surface.paint`, `clip`, mask algebra, morphology, blur,
 helpers and mask outputs. It retains off-target coverage and raster scale.
 It uses explicit seed, preserves RNG, and cannot be an asset constant.
-The [mask contract](../../spec/noise-mask-v0.9.md) fixes rounding, domains,
+The [mask contract](../../spec/noise.md#3-noise-masks) fixes rounding, domains,
 resource charging and reference vectors.
 
 <!-- example: ../../examples/language/noise-mask.ips -->
@@ -147,10 +147,10 @@ traps with `cell index is not representable as f32`.
 Applies the pinned ordered Bayer threshold to `t` at integer pixel x/y.
 The vector form converts `p.x`, `p.y` with `int()` first.
 It returns floating coverage. Matrix indexing and threshold comparisons are
-specified in [dither](../../spec/iprop-v0.8.md#1213-the-dither-the-fold-and-the-polar).
+specified in [dither](../../spec/format.md#1213-the-dither-the-fold-and-the-polar).
 
 The complete algorithms and domain checks are in
-[noise v2](../../spec/iprop-v0.8.md#1210-the-noise-v2).
+[gradient and cellular noise](../../spec/format.md#1210-gradient-and-cellular-noise).
 This example deliberately traps on a nonfinite derived coordinate:
 
 <!-- example: ../../examples/language/traps/noise-domain.ips -->

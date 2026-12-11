@@ -122,7 +122,6 @@ commit. Every manual CI run exercises this collection gate as well.
 - An existing tag identifying the checked-out commit, present in `main` history.
 - Matching product, website, lockfile, Unity package and Python package versions.
 - A dated changelog heading: `## vX.Y.Z — YYYY-MM-DD`.
-- A format specification whose status is frozen rather than a draft/candidate.
 
 It then calls the complete CI workflow on that exact tagged commit. After
 the build, tests, archive extraction and collection succeed, the publish job
@@ -146,9 +145,9 @@ git tag -a vX.Y.Z -m "Release X.Y.Z"
 git push origin vX.Y.Z
 ```
 
-Replace X.Y.Z with the finalized release version. Product 0.7.0 has a dated
-changelog and a frozen 0.7 specification; later releases finalize the changelog
-date and freeze the matching specification before creating a release tag. A manual CI run on `develop` retains and validates
+Replace X.Y.Z with the finalized release version and date its changelog
+heading before creating the tag; `spec/` always describes the current
+contract and needs no release step. A manual CI run on `develop` retains and validates
 candidate packages without publishing a GitHub Release.
 
 Local diagnostic commands:

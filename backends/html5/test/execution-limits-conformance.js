@@ -7,7 +7,7 @@ const {Worker} = require("node:worker_threads");
 const {decodePng}=require("./png.js");
 const {instructions}=require("./harness.js");
 const repo = path.resolve(__dirname, "../../..");
-const cases = JSON.parse(fs.readFileSync(path.join(repo,"backends/test/execution-limits-v0.9.json"))).cases;
+const cases = JSON.parse(fs.readFileSync(path.join(repo,"backends/test/execution-limits.json"))).cases;
 function hash(bytes) {
     let result = 14695981039346656037n;
     for (const byte of bytes) result = BigInt.asUintN(64,(result ^ BigInt(byte))*1099511628211n);

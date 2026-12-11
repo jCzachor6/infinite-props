@@ -3,13 +3,13 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const {execFileSync,spawnSync}=require("node:child_process");
 const {decodePng}=require("./png.js");
 const {replaceFloatConstants}=require("./vector-conformance.js"),reference=require("./noise-mask-reference.js");
-const B=require("./noise-v09-reference.js").bits,repo=path.resolve(__dirname,"../../..");
+const B=require("./noise-reference.js").bits,repo=path.resolve(__dirname,"../../..");
 const {instructions,outputBits}=require("./harness.js");
 const numeric=n=>Number.isInteger(n)?n+".0":Math.fround(n).toPrecision(9);
 const vector=p=>"{"+p.map(numeric).join(",")+"}";
 const pin=r=>({...r,coverage:Buffer.from(r.coverage).toString("hex"),visible:Buffer.from(r.visible).toString("hex")});
 function run(iprop,tool,directory){
-    const cases=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/noise-mask-v0.9.json"))).cases;
+    const cases=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/noise-mask.json"))).cases;
     const base=path.join(directory,"noise-mask-v09");let generations=0,pins=0,traps=0,rejections=0,compilerErrors=0;
     function compile(source,flags=[]){
         fs.writeFileSync(base+".ips",source);

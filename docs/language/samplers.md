@@ -76,7 +76,7 @@ collections and additional part canvases. A description costs a fixed 256
 accounted bytes; each list uses its existing 128-byte header and 64-byte slots.
 Copies and helper transfers charge the original allocation once. Empty batches
 and constant descriptions draw nothing from the RNG. A memory failure publishes
-no partially built list or successful generation result. See the [format contract](../../spec/iprop-v0.8.md).
+no partially built list or successful generation result. See the [format contract](../../spec/format.md).
 
 Serialized const descriptions share the same arena budget. A first read charges
 each retained description once; repeated reads and aliases share its handle.

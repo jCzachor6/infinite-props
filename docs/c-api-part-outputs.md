@@ -80,5 +80,5 @@ executes the whole generation and emits the PNG/ordinary outputs with
 `part_outputs_omitted: true`; it does not serialize part resources. There is no new generated-result serialization.
 
 The normative program/ownership/quota rules are in the
-[part export contract](../spec/part-exports-v0.9.md). All seven maintained bindings expose typed results; an older binding must
+[part export contract](../spec/parts.md#2-part-exports). All seven maintained bindings expose typed results; an older binding must
 propagate unsupported errors. See [execution controls](execution-limits.md).

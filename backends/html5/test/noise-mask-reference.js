@@ -2,7 +2,7 @@
 
 // Independent binary32 raster/threshold model. Scalar references use their
 // independent formulas; Worley sorts all candidates, never calls the VM.
-const scalar=require("./noise-v09-reference.js"),f=Math.fround;
+const scalar=require("./noise-reference.js"),f=Math.fround;
 const add=(a,b)=>f(a+b),sub=(a,b)=>f(a-b),mul=(a,b)=>f(a*b),div=(a,b)=>f(a/b);
 function valueNoise(x,y,seed){
     const ix=Math.floor(x),iy=Math.floor(y),u0=sub(x,f(ix)),v0=sub(y,f(iy));

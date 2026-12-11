@@ -1,5 +1,5 @@
 "use strict";
-// Normal maps (spec/normal-maps-v1.1.md): the frozen independent vectors, then
+// Normal maps (spec/normal-maps.md): the frozen independent vectors, then
 // native and WASM agreement on both images and the image list.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
@@ -21,7 +21,7 @@ function hash(bytes) {
 }
 
 function run(iprop, tool, directory, options = {}) {
-    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/normal-map-v1.1.json"), "utf8"));
+    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/normal-map.json"), "utf8"));
     assert.deepEqual(reference.fixture(), frozen, "the reference reproduces every frozen vector");
     const base = path.join(directory, "normal-map");
     let generations = 0, pins = 0, traps = 0, rejections = 0, compilerErrors = 0, probePairs = 0;

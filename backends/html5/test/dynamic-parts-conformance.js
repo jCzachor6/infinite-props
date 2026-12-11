@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {execFileSync,spawnSync}=require('node:child_process'),{decodePng}=require('./png.js');
 const ref=require('../../../tests/reference/dynamic-parts-reference.js');
 const {instructions,outputBits}=require("./harness.js");
-const repo=path.resolve(__dirname,'../../..'),fixture=path.join(repo,'tests/fixtures/dynamic-parts-v0.9.json');
+const repo=path.resolve(__dirname,'../../..'),fixture=path.join(repo,'tests/fixtures/dynamic-parts.json');
 const params=[[0,0,0],[90,0,0],[180,0,0],[270,0,0],[0,1,0],[0,0,1],[90,0,1],[90,1,0]];
 const opcodes=[0x18,0x19,0x1a,0x1b,0x1c,0x1d,0x1e,0x1f,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x67,0x68];
 const arities=[2,1,1,1,1,2,1,1,1,1,1,5,2,2,1,1];

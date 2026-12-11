@@ -26,7 +26,7 @@ zero. Integers beyond binary32 precision can round.
 Returns an `i32`, rounding to the nearest integer with halfway values away
 from zero, then applying saturated truncation. NaN becomes zero; infinities
 saturate. An i32 argument widens to f32 before rounding. See the
-[rounding contract](../../spec/iprop-v0.8.md#94-float).
+[rounding contract](../../spec/format.md#94-float).
 
 ## sqrt
 <!-- builtin: sqrt -->
@@ -39,7 +39,7 @@ preserved according to the floating contract.
 
 Pinned sine approximation, with angle in radians. Exact range reduction,
 nonfinite behavior and polynomial evaluation are specified in
-[trigonometry](../../spec/iprop-v0.8.md#127-trigonometry).
+[trigonometry](../../spec/format.md#127-trigonometry).
 
 ## cos
 <!-- builtin: cos -->
@@ -84,7 +84,7 @@ zero succeeds negative zero.
 
 Pinned floating exponentiation. Zero, negative bases, integer/noninteger
 exponents, NaN and infinity cases follow
-[the math contract](../../spec/iprop-v0.8.md#128-the-math-package).
+[the math contract](../../spec/format.md#128-the-math-package).
 
 ## exp
 <!-- builtin: exp -->
@@ -131,7 +131,7 @@ Clamped quintic smootherstep, also used by gradient noise's fade function.
 
 Maps `t` between two edges through clamped smooth interpolation. Exact
 equal-edge and reversed-edge behavior follows
-[the curve toolkit](../../spec/iprop-v0.8.md#1214-the-curve-toolkit).
+[the curve toolkit](../../spec/format.md#1214-the-curve-toolkit).
 
 ## remap
 <!-- builtin: remap -->
@@ -146,5 +146,11 @@ Bounds a value between the two supplied limits, ordering them first, so reversed
 or equal bounds are valid. All three integer arguments select exact signed
 `i32`; any `f32` argument selects the existing floating operations. Parameter
 names are `x`, `min`, `max`. Floating NaN and signed-zero behavior is unchanged.
-See [0.7 migration](migration-v0.7.md#keep-integer-and-floating-locals-consistent)
-for assignments to existing f32 locals.
+
+A local keeps the type of its first assignment, so `x = 1.0; x = min(1, 2)`
+fails: the result is `i32`. Write `x = float(min(1, 2))` or `x = min(1, 2.0)`,
+and the same for `max` and `clamp`. The formatter inserts no casts.
+
+<!-- example: ../../examples/language/errors/integer-min-f32.ips -->
+<!-- example: ../../examples/language/errors/integer-max-f32.ips -->
+<!-- example: ../../examples/language/errors/integer-clamp-f32.ips -->

@@ -87,7 +87,7 @@ description and point distribution once. Copies and subsequent reads share
 those allocations. The constant retention rules match samplers.
 
 A memory or quantile error publishes no partial list or successful
-generation result. See [the format contract](../../spec/iprop-v0.8.md).
+generation result. See [the format contract](../../spec/format.md).
 
 ## Executable examples
 

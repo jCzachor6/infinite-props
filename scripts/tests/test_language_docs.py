@@ -119,7 +119,7 @@ class DocumentationTest(unittest.TestCase):
             "third_party/zlib-LICENSE.txt": "License\n",
             "LICENSE": "License\n",
             "README.md": "# SDK\n",
-            "spec/iprop-v0.4.md": "# Format\n",
+            "spec/format.md": "# Format\n",
             "CHANGELOG.md": "# Changelog\n\n## v0.4.0\n\nRelease notes.\n",
             "cmake/ipropConfig.cmake.in": "@PACKAGE_INIT@\n",
             "cmake/ipropc.pc.in": "Name: iprop\n",
@@ -128,7 +128,7 @@ class DocumentationTest(unittest.TestCase):
             files[f"backends/{backend}/README.md"] = "# Backend\n"
         for name in ("bindings.ips", "binding-trap.ips", "binding-unicode.ips", "binding-normal.ips", "execution-slow.ips", "prepare-bindings.py",
                      "result_fixture.py", "check-python.py", "check-csharp.py", "python-asan.supp",
-                     "part_bindings.py", "part-bindings-v0.9.json", "check-part-outputs.py"):
+                     "part_bindings.py", "part-bindings.json", "check-part-outputs.py"):
             files[f"backends/test/{name}"] = "\n"
         for name, content in files.items():
             file = self.root / name
@@ -162,7 +162,7 @@ class DocumentationTest(unittest.TestCase):
         installed = prefix / "share/iprop"
         docs.verify(installed, "0.4.0")
         for name in ("backends/ResultQueries.hpp", "backends/sfml/src/Host.hpp", "backends/sfml/src/Render.hpp",
-                     "backends/test/part_bindings.py", "backends/test/part-bindings-v0.9.json"):
+                     "backends/test/part_bindings.py", "backends/test/part-bindings.json"):
             self.assertEqual((installed / name).read_bytes(), (self.output / name).read_bytes())
         self.assertEqual((installed / "CHANGELOG.md").read_bytes(),
                          (self.output / "CHANGELOG.md").read_bytes())

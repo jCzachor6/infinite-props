@@ -33,7 +33,7 @@ The source-rule capabilities describe materials, geometry handles, direct noise
 masks, Voronoi, contours, regions, gaps/bevels, dynamic parts and typed exports.
 Known optional fields are validated when present. Signatures/effects remain
 registry-generated; [descriptive rules](language-description.md) define each
-capability and [0.9 migration](language/migration-v0.9.md) explains the boundaries.
+capability and [geometry and parts](language/geometry.md#pick-the-smallest-pipeline) explains the boundaries.
 
 Documentation manifest schema 3 replaces schema 2, which also required
 `format_version` before the file format became unversioned. It requires four

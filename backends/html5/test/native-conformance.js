@@ -137,7 +137,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
     let listMethodEvidence = {};
     let samplerEvidence = {};
     let stepperEvidence = {};
-    let blurEvidence = {}, compatibilityV08 = {}, noiseV09 = {}, noiseMaskV09 = {}, geometryV09 = {}, voronoiV09 = {}, contoursV09 = {}, regionsV09 = {}, gapBevelV09 = {}, dynamicPartsV09 = {}, partExportsV09 = {}, normalMaps = {}, namedSeeds = {};
+    let blurEvidence = {}, compatibilityV08 = {}, noise = {}, noiseMasks = {}, geometry = {}, voronoi = {}, contours = {}, regions = {}, gapBevel = {}, dynamicParts = {}, partExports = {}, normalMaps = {}, namedSeeds = {};
     let samplingPaletteEvidence = {}, pointDistributionEvidence = {}, densityEvidence = {}, surfaceEvidence = {}, sourceOverEvidence = {}, maskEvidence = {}, resourceExportEvidence = {};
     const failures = [];
     const declaredInputs = require("./declared-input-conformance.js").run(iprop, tool, temporary);
@@ -470,15 +470,15 @@ function run(iprop, toolsDir, geometryProbes = {}) {
         blurEvidence = require("./blur-conformance.js").run(iprop, tool, temporary);
         resourceExportEvidence = require("./resource-export-conformance.js").run(iprop, tool, temporary);
         compatibilityV08 = require("./compat-v08-conformance.js").run(iprop, tool, temporary);
-        noiseV09 = require("./noise-v09-conformance.js").run(iprop, tool, temporary);
-        noiseMaskV09 = require("./noise-mask-conformance.js").run(iprop, tool, temporary);
-        geometryV09 = require("./geometry-v09-conformance.js").run(iprop, tool, temporary, geometryProbes);
-        voronoiV09 = require("./voronoi-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.voronoiWasm});
-        contoursV09 = require("./contours-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.contoursWasm});
-        regionsV09 = require("./regions-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.regionsWasm});
-        gapBevelV09 = require("./gap-bevel-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.gapBevelWasm});
-        dynamicPartsV09 = require("./dynamic-parts-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.dynamicPartsWasm});
-        partExportsV09 = require("./part-exports-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.partExportsWasm});
+        noise = require("./noise-conformance.js").run(iprop, tool, temporary);
+        noiseMasks = require("./noise-mask-conformance.js").run(iprop, tool, temporary);
+        geometry = require("./geometry-conformance.js").run(iprop, tool, temporary, geometryProbes);
+        voronoi = require("./voronoi-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.voronoiWasm});
+        contours = require("./contours-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.contoursWasm});
+        regions = require("./regions-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.regionsWasm});
+        gapBevel = require("./gap-bevel-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.gapBevelWasm});
+        dynamicParts = require("./dynamic-parts-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.dynamicPartsWasm});
+        partExports = require("./part-exports-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.partExportsWasm});
         normalMaps = require("./normal-map-conformance.js").run(iprop, tool, temporary);
         namedSeeds = require("./named-seeds-conformance.js").run(iprop, tool, temporary);
     } finally {
@@ -486,7 +486,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
     }
     return { passed: failures.length === 0, failures, declaredInputs, comparisons, trapComparisons, vectorComparisons,
         vectorOverloads, colorComparisons, mathComparisons, constantComparisons, constantOverloads, collections: collectionEvidence, listMethods: listMethodEvidence,
-        samplers: samplerEvidence, steppers: stepperEvidence, samplingPalettes: samplingPaletteEvidence, pointDistributions: pointDistributionEvidence, density: densityEvidence, surfaces: surfaceEvidence, sourceOver: sourceOverEvidence, masks: maskEvidence, blur: blurEvidence, resourceExports: resourceExportEvidence, compatibilityV08, noiseV09, noiseMaskV09, geometryV09, voronoiV09, contoursV09, regionsV09, gapBevelV09, dynamicPartsV09, partExportsV09, normalMaps, namedSeeds };
+        samplers: samplerEvidence, steppers: stepperEvidence, samplingPalettes: samplingPaletteEvidence, pointDistributions: pointDistributionEvidence, density: densityEvidence, surfaces: surfaceEvidence, sourceOver: sourceOverEvidence, masks: maskEvidence, blur: blurEvidence, resourceExports: resourceExportEvidence, compatibilityV08, noise, noiseMasks, geometry, voronoi, contours, regions, gapBevel, dynamicParts, partExports, normalMaps, namedSeeds };
 }
 
 module.exports = { run, checkImage, nativeOutputs, wasmOutputs, wasmOutputBits };

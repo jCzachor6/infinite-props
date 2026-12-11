@@ -269,7 +269,7 @@ but not mask/layer slots. Existing geometry tags and ABI layouts stay unchanged.
 Internal slots reserve 64 bytes each; views share buffers without scanning.
 Reads/writes draw no RNG. The last handle frees
 its surface; generation cleanup clears remaining handles. A
-[dynamic part snapshot](../../spec/part-exports-v0.9.md) can retain buffers
+[dynamic part snapshot](../../spec/parts.md#2-part-exports) can retain buffers
 after generation; ordinary IPS handles cannot cross generations.
 
 <!-- example: ../../examples/language/errors/export-type.ips -->

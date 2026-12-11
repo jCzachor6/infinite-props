@@ -298,7 +298,7 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
       OPTIMIZER_TESTS: compiler_optimization_acceptance|language_llm_reference
       DIAGNOSTICS_TESTS: compiler_diagnostic_failures|smoke|capi_generate_ex_errors
-      PARTS_TESTS: dynamic_parts_v09|regions_v09|gap_bevel_v09
+      PARTS_TESTS: dynamic_parts|regions|gap_bevel
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup

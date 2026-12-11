@@ -32,7 +32,7 @@ stream. Equal bounds still draw. Reversed, NaN or infinite bounds trap;
 constants fail compilation at the range, as in `3 to 1`. Bounds are never
 swapped. Integer rejection sampling gives equal probabilities across the
 full `i32` range. Rounded floats stay in bounds.
-See [random ranges](../../spec/iprop-v0.8.md#18-uniform-random-ranges).
+See [random ranges](../../spec/format.md#18-uniform-random-ranges).
 
 `to` binds below arithmetic/shifts/bitwise operators and above comparisons:
 `base - 2 to base + 2` draws around `base`; `(0 to 100) < 10` compares a draw.
@@ -111,7 +111,7 @@ both endpoints remain possible through their half intervals.
 Evaluate lower, upper, distribution, then one stream step. Constructors check
 parameters even if unused; unset distributions trap on draw. Always-invalid
 constants such as `gaussian(0.0, -1.0)` fail compilation; see the
-[specification](../../spec/iprop-v0.8.md#19-analytic-distributions).
+[specification](../../spec/format.md#19-analytic-distributions).
 `gaussian`, `triangular` and `beta` are builtin names, unavailable to helpers.
 
 <!-- example: ../../examples/language/distributions.ips -->
@@ -160,7 +160,7 @@ including forward numeric const references. Invalid static descriptions reject
 before an artifact is written; invalid runtime operands trap at construction,
 even if unused. `weighted` is a reserved word: it only starts this literal
 and cannot name a helper or a local.
-See the [format and numerical contract](../../spec/iprop-v0.8.md#27-point-distributions-and-weighted-draws).
+See the [format and numerical contract](../../spec/format.md#27-point-distributions-and-weighted-draws).
 
 <!-- example: ../../examples/language/weighted.ips -->
 
@@ -204,7 +204,7 @@ Equal-bound support checks use no segment scan. The shared 64 MiB quota counts
 each retained point buffer once. Invalid static data reject before artifacts;
 invalid runtime snapshots trap when constructed, even unused. `density` is a
 reserved word, like `weighted`. Existing family and weighted kernels stay frozen. See the
-[pinned density contract](../../spec/iprop-v0.8.md#28-density-distributions-and-pinned-integration).
+[pinned density contract](../../spec/format.md#28-density-distributions-and-pinned-integration).
 
 <!-- example: ../../examples/language/point-distributions.ips -->
 
@@ -280,7 +280,7 @@ unnormalized, while compiling; an index key hashes its two's-complement bits at
 run time. Both lower to existing instructions. Changing a key, or rewriting
 `hash(start ^ 0x6e1d3b07)` as a fork, changes the derived seed and so the
 picture. `fork` and `initial` are not reserved. See the
-[named seeds contract](../../spec/named-seeds-v1.1.md).
+[named seeds contract](../../spec/named-seeds.md).
 
 <!-- example: ../../examples/language/named-seeds.ips -->
 
@@ -299,7 +299,7 @@ compile-time constant.
 <!-- builtin: unit -->
 
 Consumes one stream draw and returns an `f32` in `[0, 1)`. The frozen stream
-advance and conversion are specified in [RNG](../../spec/iprop-v0.8.md#122-stream-advance-rngunit).
+advance and conversion are specified in [RNG](../../spec/format.md#122-stream-advance-rngunit).
 
 ## range
 <!-- builtin: range -->

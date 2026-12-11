@@ -43,7 +43,7 @@ enum class OutputKind : u8 {
 };
 
 // Opcodes (spec §9). Values are part of the frozen format contract: they
-// MUST NOT change. Each value below matches spec/iprop-v0.1.md §9 exactly.
+// MUST NOT change. Each value below matches spec/format.md §9 exactly.
 enum class Opcode : u8 {
     // Control (§9.1)
     Nop = 0x00,

@@ -182,14 +182,13 @@ def resources(root):
     files += list((root / "examples/language").rglob("*.ips"))
     files += list((root / "examples/recipes").glob("*.ips")) + [root / "examples/recipes/README.md"]
     files += list((root / "spec").glob("*.md"))
-    # Authored extension contracts link their versioned verification reports.
-    files += list((root / "spec/verification").glob("*.json"))
-    files += list((root / "tests/fixtures").glob("contours-v0.9.json"))
-    files += list((root / "tests/fixtures").glob("regions-v0.9.json"))
-    files += list((root / "tests/fixtures").glob("gap-bevel-v0.9.json"))
-    files += list((root / "tests/fixtures").glob("dynamic-parts-v0.9.json"))
+    files += list((root / "tests/fixtures").glob("contours.json"))
+    files += list((root / "tests/fixtures").glob("regions.json"))
+    files += list((root / "tests/fixtures").glob("gap-bevel.json"))
+    files += list((root / "tests/fixtures").glob("dynamic-parts.json"))
+    files += list((root / "tests/fixtures").glob("dynamic-parts-*.ips"))
     files += list((root / "tests/fixtures").glob("part-exports-*.ips"))
-    files += list((root / "tests/fixtures").glob("part-exports-v0.9.json"))
+    files += list((root / "tests/fixtures").glob("part-exports.json"))
     files += list((root / "backends/capi/test").glob("part-output-*.ips"))
     files += list((root / "tests/reference").glob("dynamic-parts-reference.js"))
     files += [p for p in (root / "docs").glob("*.md") if not p.name.startswith("language-v")]
@@ -213,7 +212,7 @@ def resources(root):
                   and not any(part.endswith(".egg-info") for part in p.parts)
                   and p.name != "local.properties"
                   and (p.suffix in suffixes or p.name in {"LICENSE", "CMakeLists.txt"})]
-    files += [root / "backends/test" / name for name in ("bindings.ips", "binding-trap.ips", "binding-unicode.ips", "binding-normal.ips", "execution-slow.ips", "prepare-bindings.py", "result_fixture.py", "check-python.py", "check-csharp.py", "python-asan.supp", "part_bindings.py", "part-bindings-v0.9.json", "check-part-outputs.py")
+    files += [root / "backends/test" / name for name in ("bindings.ips", "binding-trap.ips", "binding-unicode.ips", "binding-normal.ips", "execution-slow.ips", "prepare-bindings.py", "result_fixture.py", "check-python.py", "check-csharp.py", "python-asan.supp", "part_bindings.py", "part-bindings.json", "check-part-outputs.py")
               if (root / "backends/test" / name).is_file()]
     files += [p for p in (root / "website/README.md",) if p.is_file()]
     files += list((root / "examples/c").glob("*.c"))

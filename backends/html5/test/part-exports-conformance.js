@@ -6,7 +6,7 @@ const {observe:observeBinding}=require('./part-binding-observation.js');
 const {canonical,instructions,sections}=require("./harness.js");
 const repo=path.resolve(__dirname,'../../..');
 const params=[[0,0,0],[90,0,0],[180,0,0],[270,0,0],[0,1,0],[0,0,1],[90,0,1],[90,1,0]];
-const fixtures=path.join(repo,'tests/fixtures'),pins=JSON.parse(fs.readFileSync(path.join(fixtures,'part-exports-v0.9.json')));
+const fixtures=path.join(repo,'tests/fixtures'),pins=JSON.parse(fs.readFileSync(path.join(fixtures,'part-exports.json')));
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 const digest=record=>sha(JSON.stringify(canonical(record)));
 const transform=k=>`rot=${params[k][0]}, mirror_x=${params[k][1]}, mirror_y=${params[k][2]}`;
@@ -14,7 +14,7 @@ function sharedBindingCases(iprop,tool,directory) {
     const {python}=require('./oracle.js');
     execFileSync(python,[path.join(repo,'backends/test/part_bindings.py'),path.dirname(tool('ipc')),directory],{stdio:'pipe'});
     const cases=JSON.parse(fs.readFileSync(path.join(directory,'part-bindings.json')));
-    const reference=JSON.parse(fs.readFileSync(path.join(repo,'backends/test/part-bindings-v0.9.json'))).cases;
+    const reference=JSON.parse(fs.readFileSync(path.join(repo,'backends/test/part-bindings.json'))).cases;
     assert.equal(cases.length,23);assert.equal(reference.length,cases.length);
     for(const [index,item] of cases.entries()) {
         const folder=path.join(directory,item.directory),bytes=fs.readFileSync(path.join(folder,'root.iprop'));

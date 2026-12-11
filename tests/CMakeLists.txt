@@ -236,39 +236,39 @@ iprop_warnings(compiler_diagnostic_failure_probe)
 
 find_program(IPROP_NODE_EXECUTABLE NAMES node)
 if(IPROP_NODE_EXECUTABLE)
-    add_test(NAME execution_limits_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME execution_limits COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/execution-limits-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:execution_limits_probe>")
-    add_test(NAME part_exports_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME part_exports COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/part-exports-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:part_exports_probe>")
-    add_test(NAME dynamic_parts_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME dynamic_parts COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/dynamic-parts-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:dynamic_parts_probe>")
-    add_test(NAME gap_bevel_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME gap_bevel COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/gap-bevel-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:gap_bevel_probe>")
-    add_test(NAME regions_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME regions COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/regions-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:regions_probe>")
-    add_test(NAME contours_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME contours COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/contours-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:contours_probe>")
-    add_test(NAME voronoi_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME voronoi COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/voronoi-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:voronoi_probe>")
-    add_test(NAME geometry_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
-        "${CMAKE_SOURCE_DIR}/backends/html5/test/geometry-v09-conformance.js" "$<TARGET_FILE_DIR:ipc>"
+    add_test(NAME geometry COMMAND ${IPROP_NODE_EXECUTABLE}
+        "${CMAKE_SOURCE_DIR}/backends/html5/test/geometry-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:geometry_representation_probe>")
-    add_test(NAME noise_mask_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME noise_mask COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/noise-mask-conformance.js" "$<TARGET_FILE_DIR:ipc>")
-    add_test(NAME named_seeds_v11 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME named_seeds COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/named-seeds-conformance.js" "$<TARGET_FILE_DIR:ipc>")
-    add_test(NAME normal_maps_v11 COMMAND ${IPROP_NODE_EXECUTABLE}
+    add_test(NAME normal_maps COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/normal-map-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:execution_limits_probe>")
-    add_test(NAME noise_v09 COMMAND ${IPROP_NODE_EXECUTABLE}
-        "${CMAKE_SOURCE_DIR}/backends/html5/test/noise-v09-conformance.js" "$<TARGET_FILE_DIR:ipc>")
+    add_test(NAME noise COMMAND ${IPROP_NODE_EXECUTABLE}
+        "${CMAKE_SOURCE_DIR}/backends/html5/test/noise-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME compatibility_v08 COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/compat-v08-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME compiler_output_defaults COMMAND ${CMAKE_COMMAND} -E env

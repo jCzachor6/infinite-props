@@ -5,13 +5,13 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-REFERENCE = Path(__file__).with_name('part-bindings-v0.9.json')
+REFERENCE = Path(__file__).with_name('part-bindings.json')
 D4 = [(0, 0, 0), (90, 0, 0), (180, 0, 0), (270, 0, 0),
       (0, 1, 0), (0, 0, 1), (90, 0, 1), (90, 1, 0)]
 
 
 def scenes():
-    pins = json.loads((ROOT / 'tests/fixtures/part-exports-v0.9.json').read_text())
+    pins = json.loads((ROOT / 'tests/fixtures/part-exports.json').read_text())
     cases = [dict(name=p['name'], source=(ROOT / p['source']).read_text(),
                   seed=p['seed'], size=p['size'], pin=p['semantic_sha256']) for p in pins['cases']]
     nested = (ROOT / 'tests/fixtures/part-exports-nested.ips').read_text()

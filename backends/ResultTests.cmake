@@ -41,7 +41,7 @@ if(NOT TARGET backend_part_fixtures)
             $<TARGET_FILE_DIR:ipc> ${CMAKE_BINARY_DIR}/binding-fixtures
         DEPENDS ipc ${part_sources}
             ${CMAKE_CURRENT_LIST_DIR}/test/part_bindings.py
-            ${CMAKE_CURRENT_LIST_DIR}/test/part-bindings-v0.9.json
-            ${CMAKE_SOURCE_DIR}/tests/fixtures/part-exports-v0.9.json)
+            ${CMAKE_CURRENT_LIST_DIR}/test/part-bindings.json
+            ${CMAKE_SOURCE_DIR}/tests/fixtures/part-exports.json)
     add_custom_target(backend_part_fixtures DEPENDS ${part_fixtures})
 endif()

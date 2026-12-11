@@ -3,7 +3,7 @@
 A generation can publish images beside the main one. The first kind is the
 **normal map** of a prop whose root asset declares `output normal`; see
 [relief and normal maps](language/relief.md) for authoring and the
-[normal map contract](../spec/normal-maps-v1.1.md) for the exact bytes.
+[normal map contract](../spec/normal-maps.md) for the exact bytes.
 `IPROP_CAP_AUX_IMAGES` (bit 21) advertises the queries and
 `IPROP_CAP_DERIVED_NORMAL` (bit 22) the derived fallback.
 

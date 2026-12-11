@@ -118,7 +118,7 @@ before allocation or rasterization.
 List transformations share an unchanged result buffer. A changed result charges
 only its 128-byte header and 64 bytes per retained element; description buffers
 remain shared. Element comparisons are specified in
-[the format contract](../../spec/iprop-v0.8.md#33-list-transformations).
+[the format contract](../../spec/format.md#33-list-transformations).
 Repeated transformations remain subject to the generation arena.
 
 A list used only to compute a scalar

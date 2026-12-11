@@ -118,40 +118,40 @@ async function main() {
         console.log("native/WASM 0.8 compatibility: PASS (" + native.compatibilityV08.generations +
             " frozen/reference generations; " + native.compatibilityV08.traps + " matching traps; " +
             native.compatibilityV08.compilerErrors + " constant diagnostics)");
-        console.log("native/WASM 0.9 noise: PASS (" + native.noiseV09.vectors + " independent vectors; " +
-            native.noiseV09.generations + " exact generations; " + native.noiseV09.traps + " matching traps; " +
-            native.noiseV09.compilerErrors + " constant diagnostics; " + native.noiseV09.rejections + " bytecode rejections)");
-        console.log("native/WASM 0.9 noise masks: PASS (" + native.noiseMaskV09.vectors + " independent A8 images; " +
-            native.noiseMaskV09.generations + " exact generations; " + native.noiseMaskV09.traps + " matching traps; " +
-            native.noiseMaskV09.rejections + " bytecode rejections)");
-        console.log("native/WASM 0.9 geometry: PASS (" + native.geometryV09.types + " distinct handles; " +
-            native.geometryV09.vectors + " independent topology/metadata vectors; " + native.geometryV09.generations +
-            " exact generations; " + native.geometryV09.traps + " matching traps; " + native.geometryV09.rejections + " bytecode rejections; core probes native=" +
-            native.geometryV09.nativeRepresentation + ", WASM=" + native.geometryV09.wasmRepresentation + ")");
-        console.log("native/WASM 0.9 contours: PASS (" + native.contoursV09.vectors + " reference vectors; " +
-            native.contoursV09.generations + " exact generations; " + native.contoursV09.traps + " matching traps; " +
-            native.contoursV09.rejections + " bytecode rejections; complete-topology probes native=" +
-            native.contoursV09.nativeRepresentation + ", WASM=" + native.contoursV09.wasmRepresentation + ")");
-        console.log("native/WASM 0.9 Voronoi: PASS (" + native.voronoiV09.vectors + " reference vectors; " +
-            native.voronoiV09.generations + " exact generations; " + native.voronoiV09.traps + " matching traps; " +
-            native.voronoiV09.rejections + " bytecode rejections; complete-topology probes native=" +
-            native.voronoiV09.nativeRepresentation + ", WASM=" + native.voronoiV09.wasmRepresentation + ")");
-        console.log("native/WASM 0.9 regions: PASS (" + native.regionsV09.vectors + " vectors; " +
-            native.regionsV09.generations + " exact generations; " + native.regionsV09.traps + " matching traps; " +
-            native.regionsV09.rejections + " bytecode rejections; complete-topology probes native=" +
-            native.regionsV09.nativeRepresentation + ", WASM=" + native.regionsV09.wasmRepresentation + ")");
-        console.log("native/WASM 0.9 gaps/bevels: PASS (" + native.gapBevelV09.vectors + " vectors; " +
-            native.gapBevelV09.generations + " exact generations; " + native.gapBevelV09.traps + " matching traps; " +
-            native.gapBevelV09.rejections + " bytecode rejections; complete-topology probes native=" +
-            native.gapBevelV09.nativeRepresentation + ", WASM=" + native.gapBevelV09.wasmRepresentation + ")");
-        console.log("native/WASM 0.9 dynamic parts: PASS (" + native.dynamicPartsV09.vectors + " vectors; " +
-            native.dynamicPartsV09.generations + " exact generations; " + native.dynamicPartsV09.traps + " matching traps; " +
-            native.dynamicPartsV09.rejections + " bytecode rejections; core native=" + native.dynamicPartsV09.internalNative +
-            ", WASM=" + native.dynamicPartsV09.internalWasm + ")");
-        console.log("native/WASM 0.9 part exports: PASS (" + native.partExportsV09.generations + " full typed generations; " +
-            native.partExportsV09.nativeWasmPairs + " complete pairs; " + native.partExportsV09.traps + " traps; " +
-            native.partExportsV09.rejections + " bytecode rejections; checked C API=" + native.partExportsV09.checkedCapi +
-            "; core native=" + native.partExportsV09.internalNative + ", WASM=" + native.partExportsV09.internalWasm + ")");
+        console.log("native/WASM noise: PASS (" + native.noise.vectors + " independent vectors; " +
+            native.noise.generations + " exact generations; " + native.noise.traps + " matching traps; " +
+            native.noise.compilerErrors + " constant diagnostics; " + native.noise.rejections + " bytecode rejections)");
+        console.log("native/WASM noise masks: PASS (" + native.noiseMasks.vectors + " independent A8 images; " +
+            native.noiseMasks.generations + " exact generations; " + native.noiseMasks.traps + " matching traps; " +
+            native.noiseMasks.rejections + " bytecode rejections)");
+        console.log("native/WASM geometry: PASS (" + native.geometry.types + " distinct handles; " +
+            native.geometry.vectors + " independent topology/metadata vectors; " + native.geometry.generations +
+            " exact generations; " + native.geometry.traps + " matching traps; " + native.geometry.rejections + " bytecode rejections; core probes native=" +
+            native.geometry.nativeRepresentation + ", WASM=" + native.geometry.wasmRepresentation + ")");
+        console.log("native/WASM contours: PASS (" + native.contours.vectors + " reference vectors; " +
+            native.contours.generations + " exact generations; " + native.contours.traps + " matching traps; " +
+            native.contours.rejections + " bytecode rejections; complete-topology probes native=" +
+            native.contours.nativeRepresentation + ", WASM=" + native.contours.wasmRepresentation + ")");
+        console.log("native/WASM Voronoi: PASS (" + native.voronoi.vectors + " reference vectors; " +
+            native.voronoi.generations + " exact generations; " + native.voronoi.traps + " matching traps; " +
+            native.voronoi.rejections + " bytecode rejections; complete-topology probes native=" +
+            native.voronoi.nativeRepresentation + ", WASM=" + native.voronoi.wasmRepresentation + ")");
+        console.log("native/WASM regions: PASS (" + native.regions.vectors + " vectors; " +
+            native.regions.generations + " exact generations; " + native.regions.traps + " matching traps; " +
+            native.regions.rejections + " bytecode rejections; complete-topology probes native=" +
+            native.regions.nativeRepresentation + ", WASM=" + native.regions.wasmRepresentation + ")");
+        console.log("native/WASM gaps/bevels: PASS (" + native.gapBevel.vectors + " vectors; " +
+            native.gapBevel.generations + " exact generations; " + native.gapBevel.traps + " matching traps; " +
+            native.gapBevel.rejections + " bytecode rejections; complete-topology probes native=" +
+            native.gapBevel.nativeRepresentation + ", WASM=" + native.gapBevel.wasmRepresentation + ")");
+        console.log("native/WASM dynamic parts: PASS (" + native.dynamicParts.vectors + " vectors; " +
+            native.dynamicParts.generations + " exact generations; " + native.dynamicParts.traps + " matching traps; " +
+            native.dynamicParts.rejections + " bytecode rejections; core native=" + native.dynamicParts.internalNative +
+            ", WASM=" + native.dynamicParts.internalWasm + ")");
+        console.log("native/WASM part exports: PASS (" + native.partExports.generations + " full typed generations; " +
+            native.partExports.nativeWasmPairs + " complete pairs; " + native.partExports.traps + " traps; " +
+            native.partExports.rejections + " bytecode rejections; checked C API=" + native.partExports.checkedCapi +
+            "; core native=" + native.partExports.internalNative + ", WASM=" + native.partExports.internalWasm + ")");
         console.log("native/WASM normal maps: PASS (" + native.normalMaps.vectors + " independent vectors; " +
             native.normalMaps.generations + " exact generations; " + native.normalMaps.probePairs + " public C entry comparisons; " +
             native.normalMaps.orientations + " part orientations; " + native.normalMaps.traps + " matching traps; " +
@@ -159,7 +159,7 @@ async function main() {
         console.log("native/WASM named seeds: PASS (" + native.namedSeeds.vectors + " independent vectors; " +
             native.namedSeeds.checked + " exact seeds; " + native.namedSeeds.generations + " exact generations; " +
             native.namedSeeds.rejections + " bytecode rejections)");
-        console.log("public WASM shared part fixtures: PASS (" + native.partExportsV09.sharedBindingScenes + " complete C++/C scenes and independent lifetime)");
+        console.log("public WASM shared part fixtures: PASS (" + native.partExports.sharedBindingScenes + " complete C++/C scenes and independent lifetime)");
         console.log("native/WASM cancellation: PASS (" + cancellation.pipelines + " pipelines; " + cancellation.nativePairs +
             " exact C/WASM pixel and output pairs; " + cancellation.cancellations + " cancelled; worker cancellation inside noise.mask)");
         if (publishCorpus) publishCorpus();

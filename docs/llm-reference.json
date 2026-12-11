@@ -267,13 +267,14 @@
     {
       "id": "procedural",
       "title": "Geometry, masks and typed parts",
-      "chapter": "migration-v0.9.md",
+      "chapter": "geometry.md",
       "parts": [
         {
           "heading": "Pick the smallest pipeline"
         },
         {
-          "heading": "Handle ownership and placement"
+          "heading": "Geometry handles",
+          "paragraphs": 4
         },
         {
           "heading": "Programs and generated results"

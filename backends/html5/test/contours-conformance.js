@@ -4,7 +4,7 @@ const {execFileSync,spawnSync}=require("node:child_process");
 const {decodePng}=require("./png.js");
 const reference=require("../../../tests/reference/contours-reference.js");
 const {outputBits}=require("./harness.js");
-const fixture=path.resolve(__dirname,"../../../tests/fixtures/contours-v0.9.json");
+const fixture=path.resolve(__dirname,"../../../tests/fixtures/contours.json");
 const digest=d=>crypto.createHash("sha256").update(JSON.stringify(d)).digest("hex");
 function argumentsOf(c,occupied=0){return [c.pixels[0].length,c.pixels.length,Buffer.from(c.pixels.flat()).toString("hex"),
     ...[c.threshold??.5,c.simplify||0,c.minArea||0].map(reference.bits),c.connectivity||0,...(c.scale||[1,1]).map(reference.bits),c.d4||0,

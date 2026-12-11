@@ -25,7 +25,6 @@ from language_fixture import LANGUAGE, VERSION_FILES, fixture as language_fixtur
 
 VERSION = "0.4.0"
 HEADER = VERSION_FILES["backends/capi/iprop.h"].encode()
-FROZEN_SPEC = "# `.iprop` Format and Virtual Machine — Specification v{0}\n\n**Status:** Frozen v{0} contract.\n"
 REPORTS = ["reports-native-Linux-X64", "reports-native-macOS-ARM64", "reports-native-macOS-X64",
            "reports-native-Windows-X64", "reports-wasm", "reports-native-backends", "reports-sanitizers"]
 
@@ -47,7 +46,6 @@ def repository(root):
         "website/package.json": '{"version":"0.4.0"}',
         "website/package-lock.json": '{"version":"0.4.0","packages":{"":{"version":"0.4.0"}}}',
         "CHANGELOG.md": "# Changelog\n\n## v0.4.0 — 2026-01-01\n\nRelease notes.\n",
-        "spec/iprop-v0.4.md": FROZEN_SPEC.format("0.4"),
         **VERSION_FILES,
     }.items():
         target = root / file
@@ -168,18 +166,15 @@ class ReleaseGatesTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'version differs from CMake'):
                     metadata(root)
 
-    def test_candidate_changelog_or_specification_cannot_be_published(self):
-        for file, text, message in (("CHANGELOG.md", "## v0.4.0 — release candidate\n\nNotes.\n", "Date the changelog"),
-                                    ("spec/iprop-v0.4.md", FROZEN_SPEC.format("0.4").replace("Frozen v0.4 contract", "release candidate; semantics frozen"),
-                                     "Freeze the format")):
-            with self.subTest(file=file), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary) / "repo"
-                repository(root)
-                (root / file).write_text(text, encoding="utf-8")
-                with self.assertRaisesRegex(RuntimeError, message):
-                    metadata(root, "v0.4.0", publishing=True)
+    def test_candidate_changelog_cannot_be_published(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "repo"
+            repository(root)
+            (root / "CHANGELOG.md").write_text("## v0.4.0 — release candidate\n\nNotes.\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Date the changelog"):
+                metadata(root, "v0.4.0", publishing=True)
 
-    def test_release_freezes_the_specification_of_its_product_line(self):
+    def test_release_metadata_follows_the_version_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "repo"
             repository(root)
@@ -194,13 +189,7 @@ class ReleaseGatesTest(unittest.TestCase):
                 "backends/capi/iprop.h": "#define IPROP_API_VERSION_MAJOR 0\n#define IPROP_API_VERSION_MINOR 3\n",
             }.items():
                 (root / file).write_text(text, encoding="utf-8")
-            # The format is unversioned: the specification follows the product line.
-            with self.assertRaisesRegex(RuntimeError, "Missing the format specification spec/iprop-v0.5.md"):
-                metadata(root, "v0.5.0", publishing=True)
-            (root / "spec/iprop-v0.5.md").write_text(FROZEN_SPEC.format("0.4"), encoding="utf-8")
-            with self.assertRaisesRegex(RuntimeError, "does not specify product line 0.5"):
-                metadata(root, "v0.5.0", publishing=True)
-            (root / "spec/iprop-v0.5.md").write_text(FROZEN_SPEC.format("0.5"), encoding="utf-8")
+            # The format is unversioned: a release needs no specification file of its own.
             release = metadata(root, "v0.5.0", publishing=True)
             self.assertNotIn("format_version", release)
             self.assertEqual({key: release[key] for key in ("product_version", "language_version",

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {execFileSync,spawnSync}=require('node:child_process'),{decodePng}=require('./png.js');
 const reference=require('../../../tests/reference/gap-bevel-reference.js');
 const {instructions,outputBits}=require("./harness.js");
-const fixture=path.resolve(__dirname,'../../../tests/fixtures/gap-bevel-v0.9.json');
+const fixture=path.resolve(__dirname,'../../../tests/fixtures/gap-bevel.json');
 const digest=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const numeric=n=>Math.fround(n).toString(),vector=p=>'{'+p.map(numeric).join(',')+'}';
 const color=p=>'#'+p.map(n=>n.toString(16).padStart(2,'0')).join('');

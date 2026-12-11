@@ -3,7 +3,7 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("nod
 const {execFileSync,spawnSync}=require("node:child_process");
 const reference=require("../../../tests/reference/voronoi-reference.js");
 const {outputBits,sections}=require("./harness.js");
-const repo=path.resolve(__dirname,"../../.."),fixturePath=path.join(repo,"tests/fixtures/voronoi-v0.9.json");
+const repo=path.resolve(__dirname,"../../.."),fixturePath=path.join(repo,"tests/fixtures/voronoi.json");
 const digest=v=>crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const vec=v=>"{"+v.join(",")+"}";
 function argumentsOf(c){

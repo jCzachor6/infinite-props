@@ -1,5 +1,5 @@
 "use strict";
-// Named seeds (spec/named-seeds-v1.1.md): the frozen independent vectors, then
+// Named seeds (spec/named-seeds.md): the frozen independent vectors, then
 // native and WASM agreement on every fork, on seed.initial() in the entry, in
 // helpers and in parts, and on validation of the new instruction.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
@@ -22,7 +22,7 @@ const seeds = slot => slot.values.map(point => (((fromBits(point.x) << 16) | fro
 const CONFIGURATIONS = [[], ["--no-opt"], ["--debug"], ["--no-compress"], ["--no-opt", "--debug", "--no-compress"]];
 
 function run(iprop, tool, directory) {
-    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/named-seeds-v1.1.json"), "utf8"));
+    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/named-seeds.json"), "utf8"));
     assert.deepEqual(reference.fixture(), frozen, "the reference reproduces every frozen vector");
     const base = path.join(directory, "named-seeds");
     let generations = 0, checked = 0, rejections = 0;

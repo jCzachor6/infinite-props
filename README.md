@@ -142,7 +142,7 @@ disassemble, render and compare seeds**.
 
 | Start here | Go deeper |
 | :--- | :--- |
-| [Language handbook](docs/language/index.md) | [Format and VM specification](spec/iprop-v1.1.md) |
+| [Language handbook](docs/language/index.md) | [Format and VM specification](spec/README.md) |
 | [Example recipes](examples/recipes/README.md) | [C API and ABI policy](docs/c-api-abi.md) |
 | [Compact LLM reference](docs/llm-reference.md) | [Export contracts](docs/export-contracts.md) |
 | [Building and installation](docs/building.md) | [CI and publication](docs/ci.md) |
@@ -151,7 +151,8 @@ disassemble, render and compare seeds**.
 **Product 2.0.0 · Source language 2.0.0.** Binary format remains unversioned;
 C API 0.8 uses ABI/SONAME 0.6. 2.0 removes fuel, the work limit and the
 deadline: a host stops a long generation by cancelling it. Sources compile
-unchanged and existing `.iprop` files keep their image, outputs and RNG.
+unchanged and existing `.iprop` files keep their image, outputs and RNG; see
+[migrating from 1.1 to 2.0](docs/language/migration.md).
 
 ## License
 

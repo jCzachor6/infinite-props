@@ -155,7 +155,7 @@ it to the host as a second image.
 Part snapshots retain geometry with holes, A8/RGBA, appearance, root placement,
 ID and append order. Empty slots are returned. All slots share a 256-snapshot
 limit; duplicate IDs are allowed. Typed C++/C results support these records;
-legacy float/JSON paths reject them. See the [part export contract](../../spec/part-exports-v0.9.md).
+legacy float/JSON paths reject them. See the [part export contract](../../spec/parts.md#2-part-exports).
 
 Numeric components widen to `f32`. Read and propagate scalar part outputs
 through [composition](composition.md); outputs themselves are write-only,
