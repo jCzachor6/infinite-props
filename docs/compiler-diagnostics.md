@@ -141,4 +141,4 @@ These are compile-time errors, unlike the registered
 [unmatched stream pop](../examples/language/traps/stream-pop.ips), which passes
 `--check` and traps only during generation. Signature `effects` in
 `--describe-language` describe intrinsic checks; an argument/helper may trap
-as well, and fuel/call-depth failures are execution-wide resource effects.
+as well, and cancellation/call-depth failures are execution-wide resource effects.

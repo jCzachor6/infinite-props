@@ -38,11 +38,9 @@ function checkLinks(directory) {
 async function main() {
     const pages = checkLinks(site);
     assert.equal(pages, 8);
-    const specs = fs.readdirSync(path.join(root, "spec")).filter(name => /^iprop-v.*\.md$/.test(name)).sort();
-    const productLine = JSON.parse(fs.readFileSync(path.join(root, "website/package.json"), "utf8"))
-        .version.split(".").slice(0, 2).join(".");
-    assert.ok(specs.includes("iprop-v" + productLine + ".md"), "missing current product-line specification");
-    assert.deepEqual(fs.readdirSync(path.join(site, "spec")).filter(name => /^iprop-v.*\.md$/.test(name)).sort(), specs);
+    const specs = fs.readdirSync(path.join(root, "spec")).filter(name => name.endsWith(".md")).sort();
+    assert.ok(specs.includes("README.md"), "missing the specification index");
+    assert.deepEqual(fs.readdirSync(path.join(site, "spec")).filter(name => name.endsWith(".md")).sort(), specs);
     for (const spec of specs) {
         assert.deepEqual(fs.readFileSync(path.join(site, "spec", spec)), fs.readFileSync(path.join(root, "spec", spec)));
     }
@@ -62,7 +60,7 @@ async function main() {
     const docs = JSON.parse(fs.readFileSync(path.join(site, "docs/language-manifest.json"), "utf8"));
     assert.equal(docs.schema_version, 3);
     const catalogue = JSON.parse(fs.readFileSync(path.join(site, "docs/language.json"), "utf8"));
-    assert.equal(catalogue.schema_version, 7);
+    assert.equal(catalogue.schema_version, 8);
     assert.equal(catalogue.source_rules.asset_constants.evaluation, "compile_time");
     const version = JSON.parse(fs.readFileSync(path.join(root, "website/package.json"), "utf8")).version;
     assert.equal(docs.product_version, version);

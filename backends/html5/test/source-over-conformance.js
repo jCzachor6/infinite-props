@@ -23,7 +23,7 @@ function run(iprop,tool,directory) {
         assert.deepEqual(Buffer.from(wasm.data),Buffer.from(data),"source-over native/WASM RGBA");
         assert.deepEqual(outputBits(wasm),native.outputs,"source-over output bits/RNG");
         assert.deepEqual({x:wasm.width,y:wasm.height},native.size);++comparisons;
-        return {data:Buffer.from(data),outputs:native.outputs,fuel:native.fuel};
+        return {data:Buffer.from(data),outputs:native.outputs};
     }
     const panel=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/source-over-panels-v0.6.json"),"utf8"));
     // Independent rational RGBA plus preserved-tool RNG pins, in every compiler configuration.
@@ -42,9 +42,7 @@ function run(iprop,tool,directory) {
     }
     // All 65,536 alpha pairs, calculated separately with Python Fraction.
     const grid=compile("asset t{size 256x256 draw{layer image(alpha=surface.source_over){for y in 0..256{for x in 0..256{pixel(x,y,rgba(201,4,172,y))pixel(x,y,rgba(17,213,88,x))}}}surface.paint(image,blend=surface.source_over)}}",false,"-grid");
-    fs.writeFileSync(base+".ipa",execFileSync(tool("ipdis"),[grid],{encoding:"utf8"}).replace(/fuel=\d+/,"fuel=10000000"));
-    execFileSync(tool("ipa"),[base+".ipa","-o",base+"-grid-full.iprop"]);
-    assert.deepEqual(generate(base+"-grid-full.iprop").data,Buffer.from(require("./oracle.js").oracle("check_source_over_reference.py").rgba_base64,"base64"));++pins;
+    assert.deepEqual(generate(grid).data,Buffer.from(require("./oracle.js").oracle("check_source_over_reference.py").rgba_base64,"base64"));++pins;
 
     // Opaque stage-8 part pins freeze mapping, clipping, scales and raw outputs.
     // Applying half-alpha to those disjoint pixels gives the independent oracle.
@@ -78,22 +76,20 @@ function run(iprop,tool,directory) {
     ];
     for(const opt of [false,true])for(const body of cases)for(const seed of seeds)
         generate(compile("asset t{size 4x2 output point state mark(x:i32){pixel(x,0,#11223380)} early(){layer gone(alpha=surface.legacy){pixel(3,0,#fff)return;}}draw{"+body+"}}",opt),seed);
-    // Mode selection has no RNG or extra fuel. Primitives continue to share
+    // Mode selection has no RNG effect. Primitives continue to share
     // rasterization; fully opaque source writes match the frozen legacy path.
     const shapes="rect(0,0,2,2,#929ca8)line(2,0,4,2,1,#fff)oval(3,3,1,1,#c09060)poly(0,2,2,2,2,4, #929ca8)";
     for(const opt of [false,true]) {
         const legacy=generate(compile("asset t{size 5x5 draw{layer image(alpha=surface.legacy){"+shapes+"}surface.paint(image,blend=surface.legacy)}}",opt));
         const over=generate(compile("asset t{size 5x5 draw{layer image(alpha=surface.source_over){"+shapes+"}surface.paint(image,blend=surface.source_over)}}",opt));
-        assert.deepEqual(over,legacy,"opaque rasterization and mode fuel");
+        assert.deepEqual(over,legacy,"opaque rasterization and mode");
     }
     function trap(binary,message) {
         const png=base+"-trap.png",native=spawnSync(tool("ipgen"),[binary,"-o",png],{encoding:"utf8"});
         assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.match(native.stderr,message);assert.equal(fs.existsSync(png),false);
         assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);++traps;
     }
-    for(const opt of [false,true])for(const source of ["asset t{input i32 v=0 size 1x1 draw{layer image(alpha=surface.source_over){x=1/(v-v)}}}",
-        "asset t{size 2048x2048 draw{for i in 0..5{layer image(alpha=surface.source_over){}surface.paint(image,blend=surface.source_over)}}}"])
-        trap(compile(source,opt),/divide by zero|fuel exhausted/);
+    for(const opt of [false,true])trap(compile("asset t{input i32 v=0 size 1x1 draw{layer image(alpha=surface.source_over){x=1/(v-v)}}}",opt),/divide by zero/);
     function reject(data) {
         const binary=base+"-bad.iprop";fs.writeFileSync(binary,data);const native=spawnSync(tool("ipval"),[binary],{encoding:"utf8"});
         assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;

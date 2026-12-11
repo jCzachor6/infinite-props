@@ -65,7 +65,6 @@ func _init() -> void:
 	demand(plain.load_file(fixtures.path_join("bindings.iprop")) == OK, "load bindings")
 	demand(plain.declared_images.is_empty(), "no declared image")
 	var plain_image := plain.generate(5)
-	var plain_work: int = plain.work.used
 	demand(plain_image != null and plain.images.is_empty() and plain.normal_image == null, "derived images are opt-in")
 	var unlit := IpropSprite2D.new()
 	unlit.seed = 5
@@ -84,15 +83,7 @@ func _init() -> void:
 			continue
 		demand(plain.images[0].kind == IpropAsset.IMAGE_NORMAL and plain.images[0].source == IpropAsset.SOURCE_DERIVED and plain.images[0].name == "normal", "derived tags")
 		demand(derived.get_data() == FileAccess.get_file_as_bytes(fixtures.path_join(request[3] + ".normal.rgba")), "native derived normal oracle: " + request[3])
-		demand(derived_image.get_data() == plain_image.get_data() and plain.work.used > plain_work, "main image unchanged, work spent")
-	# The derivation runs under the generation's work budget.
-	plain.normal_depth = 0.0
-	plain.normal_rounding = 0.0
-	plain.normal_detail = 0.0
-	demand(plain.generate(5) != null, "derived defaults")
-	var used: int = plain.work.used
-	demand(plain.generate(5, 0, 0, {"work_limit": used}) != null and plain.work.remaining == 0, "exact work")
-	demand(plain.generate(5, 0, 0, {"work_limit": used - 1}) == null and plain.last_error.reason == 3015 and plain.last_error.stage == 4, "work limit during derivation")
+		demand(derived_image.get_data() == plain_image.get_data(), "main image unchanged")
 	# Out of range requests are argument errors and keep the previous images.
 	var kept: Image = plain.normal_image
 	for bad in [[-1.0, 0.0, 0.0], [INF, 0.0, 0.0], [0.0, 64.5, 0.0], [0.0, -0.5, 0.0], [0.0, 0.0, 1.5], [0.0, 0.0, NAN]]:
@@ -105,5 +96,5 @@ func _init() -> void:
 	demand(plain.generate(5) != null and plain.normal_image == null, "recovery without a request")
 
 	if failures == 0:
-		print("Godot normal maps: PASS authored and derived images against the CLI, declarations, lit sprite texture, work limits and argument errors")
+		print("Godot normal maps: PASS authored and derived images against the CLI, declarations, lit sprite texture and argument errors")
 	quit(1 if failures > 0 else 0)

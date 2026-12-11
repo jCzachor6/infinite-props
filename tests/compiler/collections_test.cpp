@@ -204,12 +204,12 @@ TEST_CASE("collection serialization preserves raw values and rejects malformed d
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: list<i32>\nfn draw ( ) -> ( ):\n const.i32 1\n list.begin 0\n dup\n drop\n list.end 0\n drop\n return\nendfn\n"),std::exception);
 }
 
-TEST_CASE("list builders share frozen storage and charge memory and fuel before allocation") {
+TEST_CASE("list builders share frozen storage and charge memory before allocation") {
     LoadedFile file;
     file.code.functions.push_back({});
     file.collections.types.push_back(ValueType::list(ValueType::I32));
     detail::Execution ex(file);
-    ex.frames.push_back({});ex.fuel=100;
+    ex.frames.push_back({});
     ex.push(i32{2});REQUIRE(detail::stepCollections(ex,{Opcode::ListBegin,0,0}));
     const auto allocated=ex.resources.bytes;
     const auto mutableData=std::get<ListBuilder>(ex.peek()).data;
@@ -220,7 +220,6 @@ TEST_CASE("list builders share frozen storage and charge memory and fuel before 
     CHECK(frozen.data.get()==&mutableData->list);
     const auto copy=frozen;
     CHECK(copy.data.get()==frozen.data.get());CHECK(ex.resources.bytes==allocated);
-    CHECK(ex.fuel==98);
     Function helper;
     helper.params={ValueType::list(ValueType::I32)};
     helper.results=helper.params;
@@ -234,15 +233,13 @@ TEST_CASE("list builders share frozen storage and charge memory and fuel before 
     ex.push(i32{0});REQUIRE(detail::stepCollections(ex,{Opcode::ListBegin,0,0}));
     REQUIRE(detail::stepCollections(ex,{Opcode::ListEnd,0,0}));
     CHECK(ex.resources.bytes==allocated+ResourceArena::listBytes(0));
-    detail::Execution limited(file);limited.frames.push_back({});limited.fuel=1;limited.push(i32{2});
-    CHECK_THROWS_AS(detail::stepCollections(limited,{Opcode::ListBegin,0,0}),Trap);
-    CHECK(limited.resources.bytes==0);
-    limited.fuel=100;limited.resources.bytes=kMaxGenerationData;limited.push(i32{2});
+    detail::Execution limited(file);limited.frames.push_back({});
+    limited.resources.bytes=kMaxGenerationData;limited.push(i32{2});
     CHECK_THROWS_AS(detail::stepCollections(limited,{Opcode::ListBegin,0,0}),Trap);
     CHECK(limited.resources.lists.empty());
 }
 
-TEST_CASE("list polygon raster fuel and part canvas quota use the shared resource contract") {
+TEST_CASE("list polygon raster and part canvas quota use the shared resource contract") {
     LoadedFile file;file.code.functions.push_back({});
     const std::vector<Vec2> points{{3,4},{18,2},{25,15},{8,20}};
     auto data=std::make_shared<ListData>();data->type=ValueType::list(ValueType::Vec2);
@@ -250,19 +247,19 @@ TEST_CASE("list polygon raster fuel and part canvas quota use the shared resourc
     for(const auto scale:std::vector<Vec2>{{1,1},{0.5f,2.f}}) {
         detail::Execution legacy(file), list(file);
         for(auto* ex:{&legacy,&list}) {
-            ex->frames.push_back({});ex->target=RenderTarget::create(32,24,scale);ex->fuel=100000;
+            ex->frames.push_back({});ex->target=RenderTarget::create(32,24,scale);
         }
         for(const auto point:points){legacy.push(point.x);legacy.push(point.y);}
         legacy.push(Color{146,156,168,255});
         list.push(ListValue{data->type,data});list.push(Color{146,156,168,255});
         REQUIRE(detail::stepCanvas(legacy,{Opcode::Poly,0,4}));
         REQUIRE(detail::stepCanvas(list,{Opcode::PolyList,0,0}));
-        CHECK(legacy.canvas().pixels==list.canvas().pixels);CHECK(legacy.fuel==list.fuel);
+        CHECK(legacy.canvas().pixels==list.canvas().pixels);
     }
     Function part;part.params={ValueType::I32,ValueType::I32};file.code.functions.push_back(part);
     Part declaration;declaration.functionIndex=1;declaration.sizeX=1024;declaration.sizeY=1024;
     file.code.parts.push_back(declaration);
-    detail::Execution ex(file);ex.frames.push_back({});ex.target=RenderTarget::create(1,1,{1,1});ex.fuel=10000000;
+    detail::Execution ex(file);ex.frames.push_back({});ex.target=RenderTarget::create(1,1,{1,1});
     ex.resources.bytes=kMaxGenerationData-1024u*1024u*4u+1u;
     for(const auto value:{0,0,0}) ex.push(i32{value});
     ex.push(0.f);ex.push(0.f);

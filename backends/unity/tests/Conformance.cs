@@ -25,7 +25,7 @@ static class Conformance
         Require(result.Rgba.SequenceEqual(File.ReadAllBytes(Path.Combine(path, "bindings.rgba"))), "native RGBA oracle");
         Require(result.FindOutput("anchor").Values.Select(BitConverter.SingleToInt32Bits).SequenceEqual(new[] { unchecked((int)0x80000000), unchecked((int)0xc0e00000) }), "signed zero and signed input");
         Require(result.FindOutput("marks").Count == 2 && result.FindOutput("unset").Count == 0, "lists and unset slots");
-        Require(result.Statistics.FuelBudget - result.Statistics.FuelRemaining == result.Statistics.FuelUsed && result.Statistics.ImageByteCount == 128, "statistics");
+        Require(result.Statistics.ImageByteCount == 128, "statistics");
         Require(!program.Generate().Rgba.SequenceEqual(result.Rgba), "parameters reset each call");
         Require(program.Generate(width: 16, height: 8).Rgba.Length == 512, "size override");
         foreach (var item in new[] { ("missing", InputValue.UInt(0), 4005u), ("tint", InputValue.Float(1), 4004u) })
@@ -102,14 +102,9 @@ static class Conformance
                 Require(normal.Kind == ImageKind.Normal && normal.Source == ImageSource.Derived && normal.Name == "normal", "derived tags");
                 Require(normal.Rgba.SequenceEqual(load(item.Item2 + ".normal.rgba")), "native derived normal oracle: " + item.Item2);
                 Require(normal.Width == 8 && normal.Height == 4 && normal.AlphaMode == 2, "derived layout");
-                // The request leaves the main image and fuel alone and spends work.
-                Require(result.Rgba.SequenceEqual(plain.Rgba) && result.Statistics.FuelUsed == plain.Statistics.FuelUsed, "main image unchanged");
-                Require(result.Statistics.WorkUsed > plain.Statistics.WorkUsed, "derivation spends work");
+                // The request leaves the main image alone.
+                Require(result.Rgba.SequenceEqual(plain.Rgba), "main image unchanged");
             }
-            ulong used = program.Generate(5, deriveNormal: new DerivedNormal()).Statistics.WorkUsed;
-            Require(program.Generate(5, limits: new ExecutionLimits(used), deriveNormal: new DerivedNormal()).Statistics.WorkRemaining == 0, "exact work");
-            try { program.Generate(5, limits: new ExecutionLimits(used - 1), deriveNormal: new DerivedNormal()); throw new Exception("work limit was ignored"); }
-            catch (IpropException failure) { Require(failure.Reason == 3015 && failure.Stage == 4, "work limit during derivation"); }
             foreach (var request in new[] { new DerivedNormal(depth: -1), new DerivedNormal(depth: float.PositiveInfinity), new DerivedNormal(rounding: 64.5f),
                                             new DerivedNormal(rounding: -0.5f), new DerivedNormal(detail: 1.5f), new DerivedNormal(detail: float.NaN) })
             {
@@ -118,7 +113,7 @@ static class Conformance
             }
             Require(program.Generate(5).Normal == null, "recovery after argument errors");
         }
-        Console.WriteLine("Production C# normal maps: PASS authored and derived images against the CLI, declarations, work limits and argument errors");
+        Console.WriteLine("Production C# normal maps: PASS authored and derived images against the CLI, declarations and argument errors");
     }
     static void ExecutionControls(string path)
     {
@@ -126,7 +121,7 @@ static class Conformance
         using (var cancel = new CancellationTokenSource())
         {
             cancel.CancelAfter(10);
-            try { program.Generate(limits: new ExecutionLimits(1000000000, cancellation: cancel.Token)); throw new Exception("active cancellation was ignored"); }
+            try { program.Generate(limits: new ExecutionLimits(cancellation: cancel.Token)); throw new Exception("active cancellation was ignored"); }
             catch (IpropException failure)
             {
                 Require(failure.Reason == 3016 && failure.Stage == 4 && (failure.LocationFlags & 4) != 0, "cancel inside native scan");
@@ -139,7 +134,7 @@ static class Conformance
             }
             Require(program.Generate(inputs: new Dictionary<string, InputValue> { ["enabled"] = InputValue.Int(0) }).Width == 1, "recovery after cancel");
         }
-        Console.WriteLine("Production C# execution limits: PASS 23 exact typed budgets, deadline, concurrent cancellation and recovery");
+        Console.WriteLine("Production C# cancellation: PASS concurrent cancellation and recovery");
     }
 
 }

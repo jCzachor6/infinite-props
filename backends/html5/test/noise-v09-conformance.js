@@ -106,10 +106,10 @@ function run(iprop,tool,directory) {
     }
     // Exact encodings exercise signed zero, subnormals and raw NaN payloads
     // without relying on IPS literal spelling or JavaScript NaN conversion.
-    function raw(v,fuel=1000000) {
+    function raw(v) {
         const floats=[],args=argumentsOf(v).map(([kind,value])=>kind==="i32"?`const.i32 ${value}\n`:
             `const.f32 ${100+floats.push(value)-1}\n`).join("");
-        const bytes=assemble(`meta: size=1x1 fuel=${fuel}\nfn draw ( ) -> ( ):\n${args}${mnemonics[v.op]}\ndrop\nendfn\n`);
+        const bytes=assemble(`meta: size=1x1\nfn draw ( ) -> ( ):\n${args}${mnemonics[v.op]}\ndrop\nendfn\n`);
         replaceFloatConstants(bytes,floats);return bytes;
     }
     const B=reference.bits, coordinate=/noise coordinate out of range/;
@@ -133,14 +133,9 @@ function run(iprop,tool,directory) {
                     {...good.warp_vec,amount:0x7f7fffff}])reject(raw(v),coordinate);
     for(const bad of [0x7fc01234,0x7f800000,0xff800000,B(2147483648)])
         reject(raw({...good.warp_vec,x:bad,amount:0}),coordinate);
-    // Exact fuel threshold includes argument instructions and dropping result.
-    const fuelCases=[[good.cell2,25],[good.cell_id,25],[good.warp_vec,8],
-        [{...good.warp_vec,amount:0},1],[good.fbm,8],[{...good.fbm,gain:0},8],
-        [{...good.fbm,octaves:-3},1],[{...good.fbm,octaves:9},8]];
-    for(const [v,cost] of fuelCases) {
-        const exact=argumentsOf(v).length+cost+1;
-        generate(raw(v,exact));reject(raw(v,exact-1),/fuel exhausted/);
-    }
+    // Raw encodings of valid calls: zero warp amount and gain, clamped octaves.
+    for(const v of [good.cell2,good.cell_id,good.warp_vec,{...good.warp_vec,amount:0},good.fbm,{...good.fbm,gain:0},
+        {...good.fbm,octaves:-3},{...good.fbm,octaves:9}])generate(raw(v));
     // Const diagnostics must agree with runtime, with optimization on and off.
     const invalidConstants=[
         ["f32","noise.cell2(16777215.0,0,7)",coordinate],

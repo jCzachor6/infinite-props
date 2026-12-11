@@ -491,7 +491,7 @@ void Planner::prepareFunctionBody(const std::string& name) {
     for (const auto& [expr, type] : typer_->expressions()) {
         PlannedExpression planned{type, std::nullopt};
         // Constant point literals are still emitted through their builder in
-        // runtime code, preserving operand effects, construction fuel and traps.
+        // runtime code, preserving operand effects and traps.
         if (Value value; constants.fold(*expr, value)) planned.constant = value;
         if (const auto* id = std::get_if<ips::Identifier>(expr))
             if (const auto found = assetConstants.find(id->name); found != assetConstants.end()) planned.constant = found->second;

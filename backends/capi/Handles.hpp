@@ -35,7 +35,7 @@ struct iprop_result {
         std::shared_ptr<const iprop::PartOutputData> data;
     };
     iprop::Canvas image;
-    // Images published beside the main one (API 0.7), in publication order.
+    // Images published beside the main one, in publication order.
     std::vector<iprop::AuxImage> images;
     std::vector<std::string> names;
     std::vector<float> packed;
@@ -44,9 +44,5 @@ struct iprop_result {
     // internal kind 3 is never exposed through the frozen legacy image view.
     std::vector<PartSlot> partSlots;
     uint32_t ownerCount = 1;
-    uint64_t fuelBudget = 0;
-    uint64_t fuelRemaining = 0;
-    uint64_t workBudget = 0;
-    uint64_t workRemaining = 0;
 };
 static_assert(sizeof(iprop::OutputPart) + sizeof(iprop_result::PartSlot) <= 128);

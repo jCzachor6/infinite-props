@@ -7,9 +7,8 @@ const {canonical,instructions,sections}=require("./harness.js");
 const repo=path.resolve(__dirname,'../../..');
 const params=[[0,0,0],[90,0,0],[180,0,0],[270,0,0],[0,1,0],[0,0,1],[90,0,1],[90,1,0]];
 const fixtures=path.join(repo,'tests/fixtures'),pins=JSON.parse(fs.readFileSync(path.join(fixtures,'part-exports-v0.9.json')));
-function semantic(record){const {fuel,...result}=record;return result;}
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
-const digest=record=>sha(JSON.stringify(canonical(semantic(record))));
+const digest=record=>sha(JSON.stringify(canonical(record)));
 const transform=k=>`rot=${params[k][0]}, mirror_x=${params[k][1]}, mirror_y=${params[k][2]}`;
 function sharedBindingCases(iprop,tool,directory) {
     const {python}=require('./oracle.js');
@@ -55,15 +54,14 @@ function run(iprop,tool,directory,probes={}) {
         fs.writeFileSync(program,bytes);const args=[program,String(seed),...size.map(String)];let result;
         if(hasNative){result=JSON.parse(execFileSync(native,args,{encoding:'utf8',maxBuffer:16*1024*1024}));records++;}
         if(hasWasm){const wasm=JSON.parse(execFileSync(process.execPath,[probes.wasm,...args],{encoding:'utf8',maxBuffer:16*1024*1024}));
-            if(result){assert.deepEqual(wasm,result,'complete native/WASM result incl. geometry, holes, rasters, mappings, IDs, owners, order, bits, RGBA and fuel');pairs++;}
+            if(result){assert.deepEqual(wasm,result,'complete native/WASM result incl. geometry, holes, rasters, mappings, IDs, owners, order, bits and RGBA');pairs++;}
             result=wasm;records++;}
         if(iprop){const value=iprop.generate(bytes,{seed,sizeX:size[0],sizeY:size[1]});const actual=observeBinding(value);
-            if(result){assert.deepEqual(actual,semantic(result),'public binding preserves every typed field/resource/image');
-                assert.deepEqual([value.fuel.budget,value.fuel.remaining],result.fuel,'public binding fuel');}
+            if(result)assert.deepEqual(actual,result,'public binding preserves every typed field/resource/image');
             const saved=JSON.stringify(actual);
             iprop.generate(bytes,{seed:seed^0xffffffff,sizeX:size[0],sizeY:size[1]});
             assert.equal(JSON.stringify(observeBinding(value)),saved,'old public result survives later generation and WASM memory growth');
-            if(!result)result={...actual,fuel:[value.fuel.budget,value.fuel.remaining]};
+            if(!result)result=actual;
             records++;publicBindingGenerations++;}
         assert(fs.readFileSync(program).equals(bytes),'generation never serializes/mutates the program');
         if(result)generations++;return result;
@@ -92,12 +90,11 @@ function run(iprop,tool,directory,probes={}) {
                 const bytes=compile(text,config);oldPaths(bytes);
                 const result=observe(bytes,pin.seed,pin.size);
                 if(result){assert.equal(result.outputs.length,pin.outputs);assert.equal(result.outputs.reduce((n,s)=>n+s.parts.length,0),pin.parts);
-                    assert.equal(result.resources.length,pin.resources);assert.equal(digest(result),pin.semantic_sha256,pin.name+' complete frozen semantic digest');
-                    if(config.opt)assert.equal(result.fuel[0]-result.fuel[1],pin.default_fuel_used,pin.name+' implementation fuel pin');pinned++;}
+                    assert.equal(result.resources.length,pin.resources);assert.equal(digest(result),pin.semantic_sha256,pin.name+' complete frozen semantic digest');pinned++;}
                 if(config.opt&&!config.debug&&!config.compressed)baseline={bytes,result};
                 if(!config.compressed) {
                     const restored=assemble(invoke('ipdis',[program]));const output=observe(restored,pin.seed,pin.size);
-                    if(result)assert.deepEqual(output,result,'IPA/IPDIS retains complete typed result and fuel');roundtrips++;
+                    if(result)assert.deepEqual(output,result,'IPA/IPDIS retains complete typed result');roundtrips++;
                 }
             }
             assert(baseline);fs.writeFileSync(program,baseline.bytes);
@@ -145,9 +142,6 @@ function run(iprop,tool,directory,probes={}) {
         reject(compile(`import child from "child.ips" asset t{size 2x2 output list part pieces draw{${baseBody}for i in 0..255{pieces=p}child.draw(7,at={0,0})}}`),/3000:/);
         const unassigned=assemble('meta: size=1x1\noutput: list part pieces\ntypes: part2d\nfn draw ( ) -> ( ):\nlocals: part2d\nlocal.get 0\nout.list.part pieces\nendfn\n');
         reject(unassigned,/3000:/);
-        const fuel=compile(fs.readFileSync(path.join(fixtures,'part-exports-order.ips'),'utf8'));
-        const fuelCopy=Buffer.from(fuel),cost=pins.cases.find(c=>c.source.endsWith('part-exports-order.ips')).default_fuel_used;
-        fuelCopy.writeBigUInt64LE(BigInt(cost-1),sections(fuel).get(1)+16);reject(fuelCopy,/3001:/);
 
         const plain=compile(fs.readFileSync(path.join(repo,'backends/capi/test/part-output-values.ips'),'utf8'),configs[0]);
         const meta=sections(plain).get(1),first=meta+36,code=instructions(plain),appends=code.filter(at=>plain[at]===0x69);

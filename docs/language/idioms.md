@@ -81,10 +81,10 @@ parameters: `paint(base: color, look: i32)`. Initialize a later `f32` with
 
 ## Paint runs, not pixels
 
-Instructions spend fuel (default budget: 25,000,000). Filling 64×64 costs
-about 4,200 as one `rect`, 9,600 as one `rect` per row, 71,000 as a `pixel`
-loop, or 84,000 with a helper per pixel. Compute each row's extent once and
-paint it with `rect`. Use `line`, `oval` and `poly` for outlines; pixel loops
+Every instruction takes time. Filling 64×64 with one `rect`, or one `rect`
+per row, is several times faster than a `pixel` loop, and a helper call per
+pixel doubles the loop's time. Compute each row's extent once and paint it
+with `rect`. Use `line`, `oval` and `poly` for outlines; pixel loops
 for small details.
 
 ## Make it look good
@@ -100,7 +100,7 @@ Compare twenty or more seeds side by side, at 3× zoom and at real size in place
 - Give looks ranges, `[#2a6a44 to #7ab23c]`; use `weighted` for rare looks
   (1 seed in 16 or 100).
 - Keep pixels crisp: one world scale, integer zoom, 90° turns.
-- Measure heavy seeds with `ipgen`; many props multiply fuel use.
+- Time heavy seeds; many props multiply generation time.
 - Return colliders, anchors, masses and mount points alongside pixels.
 
 ## Before and after
@@ -129,9 +129,9 @@ Draw the color as one gradient: `c = #2878b4 to #5ac8ff`.
 <!-- example: ../../examples/language/style/pixel-loop.ips -->
 
 <!-- llm: skip -->
-The per-pixel loop spends about 43,000 fuel. Painting one `rect` per row from
-the row's extent, `half = sqrt(r * r - dy * dy)`, draws the same disc for
-about 2,200.
+Painting one `rect` per row from the row's extent,
+`half = sqrt(r * r - dy * dy)`, draws the same disc about ten times faster
+than the per-pixel loop.
 
 <!-- example: ../../examples/language/style/input-variety.ips -->
 

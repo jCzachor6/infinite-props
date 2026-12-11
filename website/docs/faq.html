@@ -30,9 +30,9 @@ controls. <code>v</code> and <code>a</code> are ordinary names.</p>
 
 <h2 id="vm">Why a bytecode VM instead of shipping code?</h2>
 <p>Bytecode is small, self-contained, portable and safe. Hosts validate a file before running it, the
-instruction set pins every operation and a fuel budget guarantees termination, so the same file runs
-in the browser, the tools and native engines with identical pixels, and an untrusted file cannot harm
-its host.</p>
+instruction set pins every operation and memory is bounded, so the same file runs in the browser,
+the tools and native engines with identical pixels, an untrusted file cannot harm its host, and the
+host can cancel a generation at any moment.</p>
 
 <h2 id="parts">How do composed assets work?</h2>
 <p>An asset imports other assets as <em>parts</em> (<code>import hilt from "hilt.ips"</code>). The

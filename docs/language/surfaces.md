@@ -90,7 +90,6 @@ conflicts with the namespace and must be renamed; the diagnostic locates it.
 <!-- example: ../../examples/language/errors/surface-blend.ips -->
 <!-- example: ../../examples/language/errors/surface-alias.ips -->
 <!-- example: ../../examples/language/traps/layer-unset.ips -->
-<!-- example: ../../examples/language/traps/layer-fuel.ips -->
 
 ## Gaussian blur
 
@@ -132,15 +131,12 @@ on the right. Source-over preserves the color of translucent layers:
 <!-- example: ../../examples/language/soft-mask.ips -->
 
 <!-- llm: skip -->
-For positive sigma, filtering costs `ceil((1 + K + W*H*(1 + 2*K))*60/100)` fuel, where
-`K = 2*ceil(3*sigma)+1` and W/H are the input dimensions. Weight preparation,
-result initialization and both passes are reserved before filtering, even for
-constant or transparent images. Output storage and a binary64 row cache share
-the 64 MiB generation arena. The cache holds at most `min(H,K)` rows and costs
-`8*W*min(H,K)*channels` bytes (4 channels for layer, 1 for mask); it is released
-on success or error. The result costs the same as a capture or A8 mask of its
-size. Errors never expose a partial result. Large rasters or wide kernels can
-exhaust the normal fuel budget.
+With `K = 2*ceil(3*sigma)+1` and W/H the input dimensions, output storage and a
+binary64 row cache share the 64 MiB generation arena and are reserved before
+filtering, even for constant or transparent images. The cache holds at most
+`min(H,K)` rows and costs `8*W*min(H,K)*channels` bytes (4 channels for layer,
+1 for mask); it is released on success or error. The result costs the same as
+a capture or A8 mask of its size. Errors never expose a partial result.
 
 <!-- example: ../../examples/language/errors/blur-sigma.ips -->
 <!-- example: ../../examples/language/traps/blur-sigma.ips -->
@@ -153,11 +149,8 @@ Copies/views share buffers. Root canvas limits stay unchanged. Extra part
 canvases use the arena until their last handle expires. Existing part costs,
 pixel rules, output transforms and RNG remain unchanged.
 
-Capture begin/end costs `2 + ceil(width*height*70/100)`; paint costs
-`ceil((1 + source_width*source_height)*60/100)`, reserved before allocation
-or scanning. Primitives retain their usual fuel costs. Last-handle destruction
-frees buffers; success/traps clear remaining generation handles. Failures
-publish no partial image. Default fuel is 25,000,000.
+Last-handle destruction frees buffers; success/traps clear remaining
+generation handles. Failures publish no partial image.
 
 Layers use type descriptors without new public C input/output enums or
 layouts. Typed part outputs can retain layer/mask sources in the shared
@@ -241,13 +234,9 @@ nearest with halves up. Zero preserves the old pixel; alpha stays unchanged.
 Scope exit, return, break and continue restore target, mode and clips in
 reverse entry order. Traps release resources and publish no image.
 
-A8 results reserve `128 + width*height` bytes. Fuel is `ceil(units*40/100)`:
-one dispatch plus zeroed pixels and algebra output pixels or logical disk
-samples. Count all disk samples even if scanning stops early: radius 1 has
-five; radius 64 has 12,853. `mask.from`/`offset` cost one without scanning;
-paint visits each source rectangle pixel. In-target attempted writes cost
-one per active clip level, even at zero coverage. Reserve fuel before
-allocation/scanning; shared views do not recharge buffers.
+A8 results reserve `128 + width*height` bytes before allocation or scanning.
+`mask.from` and `offset` share their source without scanning, and shared views
+do not recharge buffers.
 
 <!-- example: ../../examples/language/errors/mask-radius.ips -->
 <!-- example: ../../examples/language/errors/clip-type.ips -->
@@ -255,7 +244,6 @@ allocation/scanning; shared views do not recharge buffers.
 <!-- example: ../../examples/language/errors/reserved-clip.ips -->
 <!-- example: ../../examples/language/traps/mask-unset.ips -->
 <!-- example: ../../examples/language/traps/mask-radius.ips -->
-<!-- example: ../../examples/language/traps/mask-fuel.ips -->
 
 ## Export regions from parts
 
@@ -279,7 +267,7 @@ Resource exports use a separate table. C API `output_count`, part ranges
 and host indices count public structured slots, including `output list part`,
 but not mask/layer slots. Existing geometry tags and ABI layouts stay unchanged.
 Internal slots reserve 64 bytes each; views share buffers without scanning.
-Reads/writes cost one instruction fuel and no RNG. The last handle frees
+Reads/writes draw no RNG. The last handle frees
 its surface; generation cleanup clears remaining handles. A
 [dynamic part snapshot](../../spec/part-exports-v0.9.md) can retain buffers
 after generation; ordinary IPS handles cannot cross generations.

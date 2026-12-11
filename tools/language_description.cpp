@@ -41,7 +41,7 @@ Json operationEffects(const OperationEffects& effects) {
 Json effectRules() {
     auto rules = Json::object({{"intrinsic_scope", "operation_excluding_arguments_and_resources"},
         {"argument_effects", "evaluated_before_operation_in_caller_stream"},
-        {"resource_traps", Json::array({"fuel_exhausted", "call_depth_limit", "generation_data_limit", "work_limit", "cancelled", "deadline_exceeded"})},
+        {"resource_traps", Json::array({"call_depth_limit", "stream_stack_limit", "generation_data_limit", "cancelled"})},
         {"validation_limits", Json::array({"operand_stack_limit"})}, {"allocation_failure", true}});
     rules["helper"] = operationEffects(findOpcode(Opcode::Call)->effects);
     rules["part"] = operationEffects(findOpcode(Opcode::PartDraw)->effects);
@@ -116,7 +116,6 @@ Json normalMaps() {
         {"part_read", "layer_in_caller_coordinates"},
         {"publication", "root_slot_painted_source_over_on_flat_after_success"},
         {"published_alpha", 255}, {"flat_rgba", Json::array({kFlatDirection.r, kFlatDirection.g, kFlatDirection.b, kFlatDirection.a})},
-        {"publication_fuel", 0},
         {"axes", "x_right_y_up_z_toward_viewer"}, {"byte", "nearest_ties_away_from_zero_complement_negates"},
         {"capture_syntax", "layer <name>(encoding=surface.normal) { <statements> }"},
         {"capture_mode", "surface.source_over"}, {"capture_mode_code", kDirectionLayerMode},
@@ -135,9 +134,8 @@ Json normalMaps() {
         {"border", "nearest_edge"}, {"smoothing_kernel", "blur_gaussian_binary64_no_rounding"},
         {"slope", "central_differences"}, {"maximum_radius", 192},
         {"opcode", kernel->mnemonic}, {"receiver_codes", Json::object({{"layer", 0}, {"mask", 1}})},
-        {"fuel", "ceil_60_percent_one_plus_K_plus_W_H_times_5_plus_2_K"},
         {"result_bytes", "128_plus_4_per_pixel"}, {"scratch_bytes", "8_times_W_H_plus_8_times_W_radius"},
-        {"scratch_release", "success_and_error"}, {"preflight", "fuel_and_shared_arena_before_filter"},
+        {"scratch_release", "success_and_error"}, {"preflight", "shared_arena_before_filter"},
         {"color_builtin", "color.normal"}, {"color_axes", "x_right_y_down_z_toward_viewer"},
         {"color_lowering", "existing_f32_instructions"}, {"color_constants", "fold_to_one_color"},
         {"color_fallback", "flat_when_squared_length_zero_or_not_finite"},
@@ -265,7 +263,6 @@ Json randomRange() {
             {"evaluation_order", Json::array({"lower", "upper", "distribution"})},
             {"overloads", Json::array({overload("i32", Opcode::RngIntWith, 1), overload("f32", Opcode::RngFloatWith, 1)})},
             {"truncation", "conditioned_on_range"}, {"integer_rounding", "nearest_half_away_from_zero"},
-            {"fuel", "one_plus_kernel_iterations"},
             {"traps", Json::array({"uninitialized_distribution", "equal_bounds_outside_support",
                                    "no_probability_in_range", "kernel_iteration_limit"})},
             {"effects", operationEffects(findOpcode(Opcode::RngIntWith)->effects)}})},
@@ -394,9 +391,9 @@ Json sourceRules() {
             {"color", "premultiplied_stored_channels_unpremultiply_after_both_passes"},
             {"rounding", "nearest_half_up_zero_alpha_zero_rgb"}, {"mask_result", "A8_alpha_equivalent"},
             {"geometry", "preserve_dimensions_scale_placement_D4"}, {"zero_sigma", "validate_then_share_no_allocation"},
-            {"clip", "paint_only"}, {"positive_sigma_fuel", "ceil_60_percent_one_plus_K_plus_W_H_times_1_plus_2_K"},
+            {"clip", "paint_only"},
             {"scratch_bytes", "8_times_W_min_H_K_channels"}, {"scratch_channels", Json::object({{"layer", 4}, {"mask", 1}})},
-            {"scratch_release", "success_and_error"}, {"preflight", "fuel_and_shared_arena_before_filter"}})},
+            {"scratch_release", "success_and_error"}, {"preflight", "shared_arena_before_filter"}})},
         {"types", Json::array({ips::typeName(ips::ValueType::Layer), ips::typeName(ips::ValueType::Mask)})},
         {"capture_syntax", "layer <name> [(alpha=surface.<mode>)] { <statements> }"},
         {"keyword", "reserved"}, {"capture_target", "empty_current_geometry_and_scale"},
@@ -413,8 +410,7 @@ Json sourceRules() {
         {"capture_opcode", findOpcode(Opcode::LayerBegin)->mnemonic},
         {"scope_cleanup", Json::array({"end", "return", "break", "continue"})},
         {"maximum_active_scopes", kMaxSurfaceScopes}, {"generation_data_limit_bytes", kMaxGenerationData},
-        {"capture_bytes", "128_plus_4_per_pixel"}, {"capture_fuel", "two_plus_ceil_70_percent_target_pixels"},
-        {"paint_fuel", "ceil_60_percent_one_plus_source_pixels"}, {"unset_handle", "trap"},
+        {"capture_bytes", "128_plus_4_per_pixel"}, {"unset_handle", "trap"},
         {"host_inputs", false}, {"asset_constants", false}, {"surface_collections", false}});
     Json noiseConstants = Json::object();
     for (std::size_t i = 0; i < detail::kNoiseModeNames.size(); ++i)
@@ -481,7 +477,7 @@ Json sourceRules() {
         {"propagation", "one_placement_scale_and_D4_per_export_level"}, {"automatic_paint", false},
         {"buffer_transfer", "shared_without_copy"}, {"buffer_release", "last_handle"},
         {"generation_cleanup", "success_and_trap"}, {"host_handles", false}, {"list_exports", false},
-        {"maximum_slots", kMaxConstPoolEntries}, {"slot_bytes", 64}, {"write_read_fuel", 1},
+        {"maximum_slots", kMaxConstPoolEntries}, {"slot_bytes", 64},
         {"section_id", static_cast<u32>(SectionId::ResourceExports)}});
     rules["normal_maps"] = normalMaps();
     rules["named_seeds"] = namedSeeds();
@@ -503,10 +499,7 @@ Json sourceRules() {
         {"from_opcode", findOpcode(Opcode::MaskFrom)->mnemonic},
         {"clip_opcode", findOpcode(Opcode::ClipBegin)->mnemonic},
         {"paint_opcode", findOpcode(Opcode::SurfacePaintMask)->mnemonic},
-        {"result_bytes", "128_plus_1_per_pixel"}, {"view_fuel", "one_no_scan"},
-        {"algebra_fuel", "ceil_40_percent_one_plus_zeroed_pixels_plus_result_pixels"},
-        {"morphology_fuel", "ceil_40_percent_one_plus_zeroed_pixels_plus_all_logical_disk_samples"},
-        {"clip_write_fuel", "one_per_active_level"}});
+        {"result_bytes", "128_plus_1_per_pixel"}});
     rules["palettes"] = Json::object({{"syntax", "palette <name> = [<elements>]"},
         {"element_types", types([](ips::ValueType type) { return type.isSampler() ||
             (type.isScalar() && type != ips::ValueType::Distribution); })},

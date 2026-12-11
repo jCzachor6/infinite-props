@@ -52,7 +52,6 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(result.output("anchor").value_bits, (0x80000000, 0xc0e00000))
             self.assertEqual(result.output("marks").count, 2)
             self.assertEqual(result.output("unset").count, 0)
-            self.assertEqual(result.statistics.fuel_budget - result.statistics.fuel_remaining, result.statistics.fuel_used)
             self.assertEqual(result.statistics.image_byte_count, 128)
             self.assertNotEqual(program.generate().rgba, result.rgba)
             self.assertEqual(len(program.generate(width=16, height=8).rgba), 512)

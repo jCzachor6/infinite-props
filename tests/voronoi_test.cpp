@@ -81,7 +81,7 @@ void equal(const GeometryData& a,const GeometryData& b) {
 }
 
 TEST_CASE("Voronoi explicit sites cover the rectangle with one shared edge per boundary","[voronoi-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+    LoadedFile file;detail::Execution ex(file);
     for (const auto& sites:std::vector<std::vector<Vec2>>{
         {{1,1}},{{0,0},{8,0}},{{0,0},{8,0},{8,6},{0,6}},
         {{1,3},{3,3},{5,3},{7,3}},{{4,0},{4,2},{4,4},{4,6}},
@@ -102,7 +102,7 @@ TEST_CASE("Voronoi explicit sites cover the rectangle with one shared edge per b
 }
 
 TEST_CASE("Voronoi generators metric rows and Lloyd preserve a bounded partition","[voronoi-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=1000000000;
+    LoadedFile file;detail::Execution ex(file);
     for (const i32 count:{1,2,5,17,256}) for (const i32 method:{0,1}) for (const f32 jitter:{0.f,1.f}) {
         detail::VoronoiOptions o;o.count=count;o.method=method;o.jitter=jitter;o.seed=-19;
         {const auto d=detail::generatedVoronoi(ex,{-7,-3},{32,24},o);partition(*d,{-7,-3},{32,24},o);}
@@ -120,7 +120,7 @@ TEST_CASE("Voronoi generators metric rows and Lloyd preserve a bounded partition
 }
 
 TEST_CASE("Voronoi neutral parameters are bit identical and grid partial rows are centered","[voronoi-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+    LoadedFile file;detail::Execution ex(file);
     detail::VoronoiOptions o;o.count=7;o.seed=18;
     const auto base=detail::generatedVoronoi(ex,{0,0},{12,8},o);
     o.direction={-3,4};o.rowJitter=1;o.rowOffset=1;
@@ -136,7 +136,7 @@ TEST_CASE("Voronoi neutral parameters are bit identical and grid partial rows ar
 }
 
 TEST_CASE("Voronoi handles translated and nearly degenerate representable geometry","[voronoi-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=1000000000;
+    LoadedFile file;detail::Execution ex(file);
     for(const f32 delta:{-0.0000005f,0.f,0.0000005f}) {
         const std::array<Vec2,4> sites{{{2,2},{6,2},{6,6+delta},{2,6}}};
         const auto d=detail::explicitVoronoi(ex,{0,0},{8,8},sites,0);partition(*d,{0,0},{8,8});
@@ -159,8 +159,8 @@ TEST_CASE("Voronoi handles translated and nearly degenerate representable geomet
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("Voronoi rejects invalid domains and refunds scratch on quota and fuel traps","[voronoi-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+TEST_CASE("Voronoi rejects invalid domains and refunds scratch on quota traps","[voronoi-v09]") {
+    LoadedFile file;detail::Execution ex(file);
     const auto reject=[&](detail::VoronoiOptions o) {
         CHECK_THROWS_AS(detail::generatedVoronoi(ex,{0,0},{8,8},o),Trap);CHECK(ex.resources.bytes==0);
     };
@@ -184,29 +184,20 @@ TEST_CASE("Voronoi rejects invalid domains and refunds scratch on quota and fuel
     }
     ex.resources.bytes=kMaxGenerationData-100;
     CHECK_THROWS_AS(detail::generatedVoronoi(ex,{0,0},{8,8},o),Trap);CHECK(ex.resources.bytes==kMaxGenerationData-100);
-    ex.resources.bytes=0;ex.fuel=0;
-    CHECK_THROWS_AS(detail::generatedVoronoi(ex,{0,0},{8,8},o),Trap);CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("Voronoi fuel and shared arena boundaries include every Lloyd iteration","[voronoi-v09]") {
+TEST_CASE("Voronoi shared arena boundaries include every Lloyd iteration","[voronoi-v09]") {
     LoadedFile file;
     detail::VoronoiOptions o;o.count=7;o.seed=18;o.relax=4;o.rowBias=1;o.direction={3,4};
-    u64 cost=0;
     {
-        detail::Execution ex(file);ex.fuel=1000000;
-        {const auto d=detail::generatedVoronoi(ex,{0,0},{12,8},o);CHECK(d->sites.size()==7);cost=1000000-ex.fuel;}
+        detail::Execution ex(file);
+        {const auto d=detail::generatedVoronoi(ex,{0,0},{12,8},o);CHECK(d->sites.size()==7);}
         CHECK(ex.resources.bytes==0);
-    }
-    for(const bool enough:{false,true}) {
-        detail::Execution ex(file);ex.fuel=cost-(enough?0:1);bool success=false;
-        try {const auto d=detail::generatedVoronoi(ex,{0,0},{12,8},o);success=true;}
-        catch(const Trap& error){CHECK(error.reason==ErrorReason::FuelExhausted);}
-        CHECK(success==enough);CHECK(ex.resources.bytes==0);
     }
     u64 low=0,high=1<<20;
     while(low<high) {
         const auto available=(low+high)/2;
-        detail::Execution ex(file);ex.fuel=1000000;ex.resources.bytes=kMaxGenerationData-available;bool success=false;
+        detail::Execution ex(file);ex.resources.bytes=kMaxGenerationData-available;bool success=false;
         try {const auto d=detail::generatedVoronoi(ex,{0,0},{12,8},o);success=true;}
         catch(const Trap& error){CHECK(error.reason==ErrorReason::OutOfMemory);}
         CHECK(ex.resources.bytes==kMaxGenerationData-available);

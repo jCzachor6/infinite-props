@@ -3,7 +3,7 @@
 The [Apple](../backends/apple/README.md), [Unity](../backends/unity/README.md),
 [Android](../backends/android/README.md) and [Python](../backends/python/README.md)
 packages call the same [C API](../backends/capi/README.md). They require C API
-0.7 / ABI 0.5 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
+0.8 / ABI 0.6 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
 shipping assets. No compiler, server or network connection is needed at runtime.
 
 ## Shared contract
@@ -13,7 +13,7 @@ shipping assets. No compiler, server or network connection is needed at runtime.
 - Inputs start at their declared defaults on every call. Overrides require an
   exact declared binary type. Source `i32` and `u32` both reflect as uint32;
   signed helpers preserve the integer's 32-bit representation.
-- Metadata includes declared dimensions, geometric origin, fuel budget,
+- Metadata includes declared dimensions, geometric origin,
   emission metadata and physical container flags. Actual generated dimensions
   belong to the result.
 - Results own copied RGBA8 pixels, actual row stride, pixel/alpha/storage tags,
@@ -39,7 +39,7 @@ See the [ownership and error contracts](c-api-contracts.md) and
 
 ## Typed part results
 
-`output list part` uses the additive C API 0.5 contract; the C ABI remains 0.5.
+`output list part` uses the typed-part C API contract.
 Managed wrappers negotiate both typed-part/resource capabilities and enable
 `IPROP_GENERATE_PART_OUTPUTS`. Each part slot keeps its declaration index,
 static owner, exact name and append order, including empty slots. Old packed
@@ -123,8 +123,8 @@ which leaves "up on the displayed sprite" unchanged.
 
 The derived request has three numbers, each defaulting when zero: `depth`
 (longer side / 16) and `rounding` (longer side / 32, at most 64) in image
-pixels, and `detail` (0.5), the share of brightness in the height. It spends
-work, not fuel, and leaves the main image and outputs untouched. Values out of
+pixels, and `detail` (0.5), the share of brightness in the height. It leaves
+the main image and outputs untouched. Values out of
 range are argument errors before execution.
 
 ## Pixels and presentation

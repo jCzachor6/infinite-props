@@ -5,10 +5,10 @@ These API 0.4 operations use ABI line 0.5:
 | Symbol | Behavior |
 | --- | --- |
 | `iprop_program_load_ex` | Loads and validates once; returns structured status/error |
-| `iprop_program_query` | Copies size, origin, fuel and advertised extended metadata |
+| `iprop_program_query` | Copies size, origin and advertised extended metadata |
 | `iprop_program_info_ex_init` | Initializes the sized program metadata output with the caller's capacity |
 | `iprop_library_query_ex` | Existing library-version/capability query with optional structured error output |
-| `iprop_result_query_stats` | Copies completed VM fuel, pixel bytes and output element counts |
+| `iprop_result_query_stats` | Copies completed pixel bytes and output element counts |
 | `iprop_result_stats_ex_init` | Initializes a sized result statistics descriptor |
 | `iprop_result_query_image` | Borrows the exact generated pixels with byte count, row stride, format, alpha mode and storage origin |
 | `iprop_image_view_ex_init` | Initializes a sized image view descriptor |
@@ -74,7 +74,7 @@ if (iprop_program_load_ex(bytes, byte_count, &program, &error) == IPROP_EX_OK) {
     iprop_program_info_ex info;
     iprop_program_info_ex_init(&info, sizeof(info));
     if (iprop_program_query(program, &info, &error) == IPROP_EX_OK) {
-        /* info.size_x, size_y, origin_x, origin_y, fuel */
+        /* info.size_x, size_y, origin_x, origin_y */
     }
     iprop_program_free(program);
 }
@@ -96,9 +96,9 @@ The initializer follows the same bounds and sets complete fields to zero.
 The four-byte prefix succeeds without returning absent metadata values. NULL
 or a declared size below four is an argument error with no query-output write.
 
-The descriptor contains dimensions, origin and fuel, followed by emission
-and physical format fields advertised by `IPROP_CAP_METADATA_EXTENDED`.
-Use API 0.4 field offsets: there are no variant/archetype fields or padding.
+The descriptor contains dimensions and origin, followed by emission and
+physical format fields advertised by `IPROP_CAP_METADATA_EXTENDED`. There are
+no variant/archetype fields or padding.
 Shorter allocations using this ABI receive only complete fields in their prefix. There are no result
 views in this query. `iprop_library_query_ex` uses the existing library descriptor
 and the same bounded writer as `iprop_library_query`.
@@ -183,4 +183,4 @@ overlap `out_result`, the options, the program or parameter storage, and
 The call retains no options, parameter or error storage. A result owns its data
 and remains valid after `program_free`, later parameter changes or release, and
 later generations. With equal seed, variant, archetype, size and values, the
-result is bit-identical to `iprop_generate`, including outputs and fuel.
+result is bit-identical to `iprop_generate`, including outputs.

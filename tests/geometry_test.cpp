@@ -135,7 +135,7 @@ TEST_CASE("geometry type spellings stay ordinary names; namespaces and builtins 
 }
 
 TEST_CASE("shared geometry records cache holes provenance adjacency and f32 metadata", "[geometry-v09]") {
-    LoadedFile file; detail::Execution ex(file); ex.fuel=10000000;
+    LoadedFile file; detail::Execution ex(file);
     {
         const auto data=geometry_fixture::adjacent(ex); const auto bytes=ex.resources.bytes;
         CHECK(data->points.size()==6); CHECK(data->edges.size()==7); CHECK(data->uses.size()==8);
@@ -147,9 +147,8 @@ TEST_CASE("shared geometry records cache holes provenance adjacency and f32 meta
         CHECK(data->regionNeighbors(0)[0]==1);CHECK(data->regionNeighbors(1)[0]==0);
         const Diagram2dValue d{data}; const Contours2dValue c{data}; const Regions2dValue r{data};
         CHECK(d.data==c.data); CHECK(c.data==r.data); CHECK(ex.resources.bytes==bytes);
-        const auto fuel=ex.fuel;
         CHECK(r.data->regions[1].area==4); CHECK(r.data->regionNeighbors(0)[0]==1);
-        CHECK(ex.fuel==fuel); CHECK(ex.resources.bytes==bytes);
+        CHECK(ex.resources.bytes==bytes);
     }
     CHECK(ex.resources.bytes==0);
     {
@@ -166,7 +165,7 @@ TEST_CASE("shared geometry records cache holes provenance adjacency and f32 meta
 TEST_CASE("geometry locals helpers dynamic records and last references share one arena", "[geometry-v09]") {
     for (const bool optimize : {false,true}) for (const auto type : handles) {
         auto file=loadFile(compile(relay(valueTypeName(type)),optimize));
-        detail::Execution ex(file); ex.fuel=100000;
+        detail::Execution ex(file);
         ex.frames.emplace_back(); ex.frame().locals={i32{0},i32{0}};ex.frame().stream=26;
         std::weak_ptr<const GeometryData> weak;
         {
@@ -234,18 +233,17 @@ TEST_CASE("unset geometry reads trap and failed VM exposes no result", "[geometr
     }
 }
 
-TEST_CASE("geometry quotas fuel scratch rollback and retained ownership are bounded", "[geometry-v09]") {
-    LoadedFile file; detail::Execution ex(file); ex.fuel=10000000;
-    failsWithoutLeak(ex,[&]{ex.fuel=0;geometry_fixture::adjacent(ex);});CHECK_FALSE(ex.resources.surfaceLifetime);ex.fuel=10000000;
+TEST_CASE("geometry quotas, scratch rollback and retained ownership are bounded", "[geometry-v09]") {
+    LoadedFile file; detail::Execution ex(file);
+    CHECK_FALSE(ex.resources.surfaceLifetime);
     for (const u64 available : {0u,511u,512u,700u,1000u}) {
         ex.resources.bytes=kMaxGenerationData-available;
         failsWithoutLeak(ex,[&]{geometry_fixture::adjacent(ex);});
     }
     ex.resources.bytes=0;
-    u64 cost=0, retained=0;
-    {const auto before=ex.fuel;auto data=geometry_fixture::adjacent(ex);cost=before-ex.fuel;retained=ex.resources.bytes;}
-    ex.fuel=cost;CHECK_NOTHROW(geometry_fixture::adjacent(ex));CHECK(ex.fuel==0);CHECK(ex.resources.bytes==0);
-    ex.fuel=cost-1;failsWithoutLeak(ex,[&]{geometry_fixture::adjacent(ex);});ex.fuel=10000000;
+    u64 retained=0;
+    {auto data=geometry_fixture::adjacent(ex);retained=ex.resources.bytes;}
+    CHECK_NOTHROW(geometry_fixture::adjacent(ex));CHECK(ex.resources.bytes==0);
     // Find the exact memory boundary, which includes transient reallocations
     // and validation scratch rather than just the retained result.
     u64 minimum=0;
@@ -270,12 +268,12 @@ TEST_CASE("geometry quotas fuel scratch rollback and retained ownership are boun
     }
     CHECK(ex.resources.bytes==0);
     std::shared_ptr<const GeometryData> retainedData;
-    {detail::Execution inner(file);inner.fuel=100000;retainedData=geometry_fixture::holes(inner);inner.resources.clear();CHECK(inner.resources.bytes==0);}
+    {detail::Execution inner(file);retainedData=geometry_fixture::holes(inner);inner.resources.clear();CHECK(inner.resources.bytes==0);}
     CHECK(retainedData->regions[0].area==76);retainedData.reset();CHECK(ex.resources.bytes==0);
 }
 
 TEST_CASE("geometry rejects invalid topology limits and data before publishing", "[geometry-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+    LoadedFile file;detail::Execution ex(file);
     for(const auto p:{Vec2{NAN,0},Vec2{0,INFINITY}}) failsWithoutLeak(ex,[&]{detail::GeometryBuilder b(ex,GeometryOrigin::Contours);b.point(p);});
     failsWithoutLeak(ex,[&]{detail::GeometryBuilder b(ex,GeometryOrigin::Offset);});
     failsWithoutLeak(ex,[&]{detail::GeometryBuilder b(ex,static_cast<GeometryOrigin>(3));});
@@ -297,7 +295,7 @@ TEST_CASE("geometry rejects invalid topology limits and data before publishing",
 }
 
 TEST_CASE("geometry admits exact site region ring and aggregate vertex limits", "[geometry-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+    LoadedFile file;detail::Execution ex(file);
     for(const auto origin:{GeometryOrigin::Diagram,GeometryOrigin::Contours}){
         detail::GeometryBuilder b(ex,origin);const auto empty=std::move(b).finish();
         CHECK(empty->points.empty());CHECK(empty->regions.empty());CHECK(empty->rings.empty());CHECK(ex.resources.bytes==512);
@@ -342,7 +340,7 @@ TEST_CASE("geometry admits exact site region ring and aggregate vertex limits", 
 }
 
 TEST_CASE("geometry dependencies share raster quota and unwind overwritten and branched handles", "[geometry-v09]") {
-    LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);ex.fuel=10000000;ex.frames.emplace_back();
+    LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);ex.frames.emplace_back();
     std::weak_ptr<const GeometryData> weak;
     {
         auto root=geometry_fixture::holes(ex);const auto rootBytes=ex.resources.bytes;
@@ -376,7 +374,7 @@ TEST_CASE("geometry dependencies share raster quota and unwind overwritten and b
 }
 
 TEST_CASE("actual geometry workspace allocation fills the shared 64 MiB quota", "[geometry-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=1000000;
+    LoadedFile file;detail::Execution ex(file);
     {
         detail::ResourceVector<Vec2,8> workspace{detail::ResourceAllocator<Vec2,8>(ex.resources)};
         workspace.reserve((kMaxGenerationData-32)/8);

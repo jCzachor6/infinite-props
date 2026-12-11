@@ -92,11 +92,10 @@ async function initialise() {
 }
 
 function generatePart(name, seed, uniforms) {
+    const start = performance.now();
     const result = interpreter.generate(files.get(name), seed >>> 0, 0, 0, uniforms);
-    if (!result.fuel || !Number.isFinite(result.fuel.used) || result.fuel.used <= 0)
-        throw new Error("The interpreter did not report generation fuel.");
     return { width: result.width, height: result.height, data: new Uint8ClampedArray(result.data),
-        outputs: result.outputs, fuel: result.fuel };
+        outputs: result.outputs, milliseconds: performance.now() - start };
 }
 
 self.onmessage = async event => {

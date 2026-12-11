@@ -8,7 +8,6 @@
 
 #include <bit>
 #include <cstdint>
-#include <cmath>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -168,22 +167,9 @@ val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms,
         readUniforms(program.get(), parameters.get(), uniforms, check);
         iprop_generate_options_ex options{}; iprop_generate_options_ex_init(&options, sizeof(options));
         options.flags = IPROP_GENERATE_PART_OUTPUTS; options.seed = seed; options.size_x = sizeX; options.size_y = sizeY;
+        // module_api.js passes null or {signal, cancelFlag}; both are polled.
         iprop_execution_limits_ex limits{}; iprop_execution_limits_ex_init(&limits, sizeof(limits));
         if (!execution.isUndefined() && !execution.isNull()) {
-            const auto number = [&](const char* name) {
-                const auto value = execution[name];
-                if (value.isUndefined()) return 0.0;
-                if (!value.isNumber()) throw std::invalid_argument(std::string(name) + " must be a number");
-                const double result = value.as<double>();
-                if (!std::isfinite(result) || result < 0 || result > 9007199254740991.0)
-                    throw std::invalid_argument(std::string(name) + " is outside its supported range");
-                return result;
-            };
-            const auto work = number("workLimit"), timeout = number("timeoutMs") * 1000000.0;
-            if (std::floor(work) != work || timeout > 9007199254740991.0)
-                throw std::invalid_argument("execution limits must have exact, representable counters");
-            limits.work_limit = static_cast<std::uint64_t>(work);
-            limits.timeout_ns = static_cast<std::uint64_t>(std::ceil(timeout));
             limits.poll_context = &execution;
             limits.poll = [](void* context) -> u32 { return iprop_cancel_js(static_cast<val*>(context)->as_handle()); };
         }
@@ -213,17 +199,6 @@ val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms,
         object.set("alphaMode", image.alpha_mode); object.set("storageOrigin", image.origin);
         object.set("outputs", outputs(result.get(), check)); object.set("resources", iprop::html5::resources(stores));
         object.set("images", auxImages(result.get(), check));
-        iprop_result_stats_ex stats{}; iprop_result_stats_ex_init(&stats, sizeof(stats));
-        check(iprop_result_query_stats(result.get(), &stats, &check.error));
-        auto fuel = val::object();
-        fuel.set("budget", static_cast<double>(stats.fuel_budget)); fuel.set("remaining", static_cast<double>(stats.fuel_remaining));
-        fuel.set("used", static_cast<double>(stats.fuel_used)); object.set("fuel", fuel);
-        iprop_work_stats_ex workStats{}; iprop_work_stats_ex_init(&workStats, sizeof(workStats));
-        check(iprop_result_query_work(result.get(), &workStats, &check.error));
-        auto work = val::object();
-        work.set("budget", static_cast<double>(workStats.work_budget));
-        work.set("remaining", static_cast<double>(workStats.work_remaining)); work.set("used", static_cast<double>(workStats.work_used));
-        object.set("work", work);
         object.set("data", val(emscripten::typed_memory_view(g_rgba.size(), g_rgba.data())));
         return object;
     // Return normally through the WASM/C++ frames, including catch cleanup.

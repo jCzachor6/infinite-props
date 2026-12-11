@@ -64,7 +64,7 @@ asset t {
 
 // The hand-assembled .ipa equivalent of kFixture.
 const std::string kFixtureIpa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 input: color base = #3355aa
 output: point p
 fn draw ( color ) -> ( ):

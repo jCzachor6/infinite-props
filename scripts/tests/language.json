@@ -1,5 +1,5 @@
 {
-  "schema_version": 7,
+  "schema_version": 8,
   "product_version": "0.4.0",
   "language_version": {
     "major": 0,
@@ -308,7 +308,6 @@
         ],
         "truncation": "conditioned_on_range",
         "integer_rounding": "nearest_half_away_from_zero",
-        "fuel": "one_plus_kernel_iterations",
         "traps": [
           "no_probability_in_range"
         ],
@@ -370,7 +369,6 @@
     "intrinsic_scope": "operation_excluding_arguments_and_resources",
     "argument_effects": "evaluated_before_operation_in_caller_stream",
     "resource_traps": [
-      "fuel_exhausted",
       "call_depth_limit"
     ],
     "validation_limits": [

@@ -84,10 +84,10 @@ def main():
         publish(d / "backends/capi/libipropc.dylib", "macOS/libipropc.dylib", "OSXUniversal", "AnyCPU")
     elif args.platform == "windows":
         d = build("windows", "-A", "x64")
-        dll = d / "backends/capi/Release/ipropc-0.5.dll"
+        dll = d / "backends/capi/Release/ipropc-0.6.dll"
         if not dll.exists():
-            dll = d / "backends/capi/ipropc-0.5.dll"
-        publish(dll, "x86_64/ipropc-0.5.dll", "Win64", "x86_64")
+            dll = d / "backends/capi/ipropc-0.6.dll"
+        publish(dll, "x86_64/ipropc-0.6.dll", "Win64", "x86_64")
         # zlib is a runtime dependency when the selected SDK uses shared zlib.
         # Use a static-zlib toolchain, or package its DLL beside this plugin.
     elif args.platform == "linux":

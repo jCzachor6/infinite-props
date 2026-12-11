@@ -81,10 +81,8 @@ AssetMeta parseMeta(std::span<const u8> data, const Section& section, const Cons
 
     meta.origin = {reader.readF32(), reader.readF32()};
 
-    meta.fuel = reader.readU64();
-    if (meta.fuel == 0) {
-        throw FormatError("fuel budget must be at least 1", reader.position() - 8, ErrorReason::InvalidMetadata);
-    }
+    // Reserved. Programs of 1.x carry a fuel budget here; nothing reads it.
+    (void)reader.readU64();
 
     const u16 flags = reader.readU16();
     if ((flags & ~u16(1u)) != 0) {

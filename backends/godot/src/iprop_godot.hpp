@@ -53,12 +53,11 @@ class IpropAsset : public godot::Resource {
     iprop_parameters* parameters_ = nullptr; // created with each load
     godot::Vector2i size_{};
     godot::Vector2 origin_{};
-    int64_t fuel_ = 0;
     godot::Dictionary outputs_{};
     godot::Dictionary part_outputs_{};
     godot::Array output_slots_{};
     godot::Array resources_{};
-    godot::Dictionary work_{}, last_error_{};
+    godot::Dictionary last_error_{};
     godot::Array images_{};             // the latest generation's auxiliary images
     godot::Ref<godot::Image> normal_{}; // its normal map, or null
     bool derive_normal_ = false;
@@ -101,12 +100,10 @@ public:
 
     godot::Vector2i get_size() const { return size_; }
     godot::Vector2 get_origin() const { return origin_; }
-    int64_t get_fuel() const { return fuel_; }
     godot::Dictionary get_outputs() const { return outputs_; }
     godot::Dictionary get_part_outputs() const { return part_outputs_; }
     godot::Array get_output_slots() const { return output_slots_; }
     godot::Array get_resources() const { return resources_; }
-    godot::Dictionary get_work() const { return work_; }
     godot::Dictionary get_last_error() const { return last_error_; }
     godot::Dictionary get_resource(int64_t id) const {
         return id > 0 && id <= resources_.size() ? godot::Dictionary(resources_[id - 1]) : godot::Dictionary();

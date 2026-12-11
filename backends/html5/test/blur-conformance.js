@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
 const {decodePng} = require("./png.js");
-const {instructions,outputBits,sections}=require("./harness.js");
+const {instructions,outputBits}=require("./harness.js");
 
 // Independent full 2D convolution with host Math.exp, no runtime kernel or
 // horizontal intermediate. Fixed impulse/edge pins below also guard the oracle.
@@ -129,11 +129,8 @@ function run(iprop,tool,directory) {
             ["input f32 zero=0","zero/zero"],["input f32 zero=0","1.0/zero"],["input f32 zero=0","-1.0/zero"]])
             trap(compile(`asset t{size 1x1 ${decl} draw{layer image{}x=${receiver}.blur(${value})}}`,opt?[]:["--no-opt"]),/blur sigma must be finite and in 0..64/);
         trap(compile(`asset t{size 1x1 draw{if(false){layer image{}${mask?"m=mask.from(image)":""}}${mask?"m":"image"}.blur(0)}}`,opt?[]:["--no-opt"]),/is unassigned/);
-        trap(compile(`asset t{size 256x256 draw{layer image{}${receiver}.blur(64)}}`,opt?[]:["--no-opt"]),/fuel exhausted/);
         const dimensions=mask?"16384x512":"8192x385";
-        const quota=compile(`asset t{size ${dimensions} draw{layer image{}${receiver}.blur(64)}}`,opt?[]:["--no-opt"]);
-        quota.writeBigUInt64LE(20000000000n,sections(quota).get(1)+16);
-        trap(quota,/64 MiB/);
+        trap(compile(`asset t{size ${dimensions} draw{layer image{}${receiver}.blur(64)}}`,opt?[]:["--no-opt"]),/64 MiB/);
     }
     function reject(data) {
         fs.writeFileSync(base+"-bad.iprop",data);

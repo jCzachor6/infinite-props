@@ -12,12 +12,12 @@ can be retried. It allocates no table when there are no output declarations.
 
 Taking a result before successful execution, after a trap, or a second time
 raises `std::logic_error`. Once transfer succeeds, `run()`, `canvas()` and the
-copying `result()` accessor also reject use. Fuel counters and `debugStack()`
-remain readable. References previously obtained from `canvas()` must not be
+copying `result()` accessor also reject use. `debugStack()` remains
+readable. References previously obtained from `canvas()` must not be
 used after transfer. The returned result owns its data independently of the
 VM and loaded program.
 
-Transfer does not execute instructions, draw, consume fuel or alter RNG.
+Transfer does not execute instructions, draw or alter RNG.
 The standalone allocation probe checks one slot-table allocation for a result
 with long names and populated point/rectangle/circle lists, retry after failed
 allocation, and zero allocations for a result without outputs. The semantic

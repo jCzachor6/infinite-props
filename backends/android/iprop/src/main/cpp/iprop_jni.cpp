@@ -131,9 +131,9 @@ JNI_METHOD(jlong, load)(JNIEnv* env, jobject, jbyteArray data) {
         f.check(iprop_library_query_ex(&library, &f.error));
         const std::uint64_t required = IPROP_CAP_PART_OUTPUTS | IPROP_CAP_RESULT_RESOURCES | IPROP_CAP_EXECUTION_LIMITS |
             IPROP_CAP_AUX_IMAGES | IPROP_CAP_DERIVED_NORMAL;
-        if (library.api_major != 0 || library.api_minor < 7 || library.abi_major != 0 || library.abi_minor != 5 ||
+        if (library.api_major != 0 || library.api_minor < 8 || library.abi_major != 0 || library.abi_minor != 6 ||
             (library.capabilities & required) != required)
-            throw std::invalid_argument("C API 0.7 / ABI 0.5 with typed results, execution limits and auxiliary images required");
+            throw std::invalid_argument("C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images required");
         auto owner = std::make_unique<Context>();
         const auto count = env->GetArrayLength(data);
         std::vector<std::uint8_t> buffer(static_cast<std::size_t>(count) + 1);
@@ -150,7 +150,7 @@ JNI_METHOD(jlongArray, metadata)(JNIEnv* env, jobject, jlong value) {
     return guarded<jlongArray>(env, [&] {
         Failure f; iprop_program_info_ex m{}; iprop_program_info_ex_init(&m, sizeof(m));
         f.check(iprop_program_query(context(value).program.get(), &m, &f.error));
-        return longs(env, {m.size_x, m.size_y, bits(m.origin_x), bits(m.origin_y), static_cast<jlong>(m.fuel),
+        return longs(env, {m.size_x, m.size_y, bits(m.origin_x), bits(m.origin_y),
             m.has_emission, color(m.emission_color), bits(m.emission_offset_x), bits(m.emission_offset_y), bits(m.emission_radius), m.container_flags});
     });
 }
@@ -187,14 +187,13 @@ JNI_METHOD(void, set)(JNIEnv* env, jobject, jlong value, jbyteArray name, jint t
     });
 }
 // derive selects a derived normal image; its three floats travel as raw bits.
-JNI_METHOD(jlong, generate)(JNIEnv* env, jobject, jlong value, jint seed, jint width, jint height, jlong work, jlong timeout, jlong cancellation,
+JNI_METHOD(jlong, generate)(JNIEnv* env, jobject, jlong value, jint seed, jint width, jint height, jlong cancellation,
                             jboolean derive, jint depth, jint rounding, jint detail) {
     return guarded<jlong>(env, [&] { Failure f; auto& c = context(value);
         iprop_generate_options_ex options{}; iprop_generate_options_ex_init(&options, sizeof(options));
         options.flags = IPROP_GENERATE_PART_OUTPUTS;
         options.seed = static_cast<std::uint32_t>(seed); options.size_x = static_cast<std::uint32_t>(width); options.size_y = static_cast<std::uint32_t>(height);
         iprop_execution_limits_ex limits{}; iprop_execution_limits_ex_init(&limits, sizeof(limits));
-        limits.work_limit = static_cast<std::uint64_t>(work); limits.timeout_ns = static_cast<std::uint64_t>(timeout);
         limits.cancellation = reinterpret_cast<iprop_cancellation*>(static_cast<std::uintptr_t>(cancellation));
         iprop_derived_normal_ex request{}; iprop_derived_normal_ex_init(&request, sizeof(request));
         request.depth = std::bit_cast<float>(depth); request.rounding = std::bit_cast<float>(rounding); request.detail = std::bit_cast<float>(detail);
@@ -251,11 +250,7 @@ JNI_METHOD(jbyteArray, pixels)(JNIEnv* env, jobject, jlong value) {
 JNI_METHOD(jlongArray, statistics)(JNIEnv* env, jobject, jlong value) {
     return guarded<jlongArray>(env, [&] { Failure f; iprop_result_stats_ex s{}; iprop_result_stats_ex_init(&s, sizeof(s));
         f.check(iprop_result_query_stats(result(value), &s, &f.error));
-        iprop_work_stats_ex w{}; iprop_work_stats_ex_init(&w, sizeof(w));
-        f.check(iprop_result_query_work(result(value), &w, &f.error)); return longs(env,
-            {static_cast<jlong>(s.fuel_budget), static_cast<jlong>(s.fuel_remaining), static_cast<jlong>(s.fuel_used),
-             static_cast<jlong>(s.image_byte_count), static_cast<jlong>(s.output_element_count),
-             static_cast<jlong>(w.work_budget), static_cast<jlong>(w.work_remaining), static_cast<jlong>(w.work_used)}); });
+        return longs(env, {static_cast<jlong>(s.image_byte_count), static_cast<jlong>(s.output_element_count)}); });
 }
 JNI_METHOD(jint, outputCount)(JNIEnv* env, jobject, jlong value) {
     return guarded<jint>(env, [&] { Failure f; std::uint32_t count = 0;

@@ -48,8 +48,8 @@ function profile(root,edge,width,variation,seed){
         return f32(f32(width)*.5)*((1-f32(variation))+(2*f32(variation))*((h>>>8)/16777215));});
     return{first:p[first],last:p[last],radii};
 }
-function argumentsOf(c,budget=1e9,occupied=0){const [kind,input]=geometry.argumentsOf(c);
-    const args=[kind,input,bits(c.width??0),bits(c.variation??0),(c.seed??7)>>>0,c.repeat??1,...(c.scale||[1,1]).map(bits),budget,occupied];
+function argumentsOf(c,occupied=0){const [kind,input]=geometry.argumentsOf(c);
+    const args=[kind,input,bits(c.width??0),bits(c.variation??0),(c.seed??7)>>>0,c.repeat??1,...(c.scale||[1,1]).map(bits),occupied];
     if(c.bevel){const b=c.bevel,pack=p=>(p[0]+p[1]*256+p[2]*65536+p[3]*16777216)>>>0;
         args.push(bits(b.width??2),...(b.light||[-1,-1]).map(bits),pack(b.highlight||[255,255,255,255]),pack(b.shadow||[0,0,0,255]),bits(b.strength??.5));}
     return args.map(String);

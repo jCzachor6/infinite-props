@@ -120,10 +120,10 @@ function check(c,record){
     if(record.mask)raster(result,record.mask,c.maskIndex??-1);
     return{components:result.regions.length,rings:result.rings.length,vertices:result.rings.reduce((n,r)=>n+r.vertices.length,0)};
 }
-function argumentsOf(c,budget=1e9,occupied=0){let data=[],kind=1;
+function argumentsOf(c,occupied=0){let data=[],kind=1;
     if(c.diagram){kind=0;const d=c.diagram;data=[...d.origin.map(bits),...d.size.map(bits),d.sites.length,...d.sites.flat().map(bits)];}
     else if(c.pixels){kind=2;data=[c.pixels[0].length,c.pixels.length,...c.pixels.flat()];}
     else{data=[c.rings.length];for(const r of c.rings)data.push(r.parent>>>0,r.points.length,r.id>>>0,...r.points.flat().map(bits));}
-    return[kind,data.join(','),bits(c.inset||0),bits(c.minArea||0),...(c.scale||[1,1]).map(bits),c.maskIndex??-1,budget,occupied].map(String);
+    return[kind,data.join(','),bits(c.inset||0),bits(c.minArea||0),...(c.scale||[1,1]).map(bits),c.maskIndex??-1,occupied].map(String);
 }
 module.exports={bits,value,rings,containsRing,moments,validate,raster,makeMask,check,argumentsOf};

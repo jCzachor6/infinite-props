@@ -25,7 +25,6 @@ void retainDescriptionConstant(Execution& ex, const CapturedRangeData& descripti
     const auto& points = description.distribution.points;
     const bool retainDescription = !ex.resources.descriptionConstants.contains(&description);
     const bool retainPoints = points && !ex.resources.distributionConstants.contains(points.get());
-    if (retainPoints) ex.spend(points->points.size());
     ex.allocateResource((retainDescription ? ResourceArena::descriptionBytes() : 0) +
         (retainPoints ? ResourceArena::distributionBytes(points->points.size()) : 0));
     if (retainDescription) ex.resources.descriptionConstants.insert(&description);
@@ -52,7 +51,7 @@ void captureDescription(Execution& ex, TypeDescriptor type, SamplerMode mode) {
         ex.trap(name + " distribution is not initialized or invalid", ErrorReason::NumericRange);
     ex.allocateResource(ResourceArena::descriptionBytes());
     auto frozen = std::make_shared<const CapturedRangeData>(std::move(data));
-    appendWork(ex.resources.descriptions, frozen, *ex.workBudget);
+    appendWork(ex.resources.descriptions, frozen, *ex.workMeter);
     if (type.isStepper()) ex.push(StepperValue{type, std::move(frozen)});
     else ex.push(SamplerValue{type, std::move(frozen)});
 }
@@ -73,14 +72,13 @@ void pickDescriptionList(Execution& ex, TypeDescriptor type, DescriptionElement 
     if (count < 0 || count > kMaxListElements)
         ex.trap(std::string(descriptionName(type)) + " result count must be between 0 and 256", ErrorReason::NumericRange);
     const auto description = popDescription(ex, type);
-    ex.spend(static_cast<u64>(count));
     ex.allocateResource(ResourceArena::listBytes(static_cast<std::size_t>(count)));
     auto data = std::make_shared<ListData>();
     data->type = ValueType::list(type.item());
     data->elements.reserve(static_cast<std::size_t>(count));
     for (i32 i = 0; i < count; ++i) { ex.work(); data->elements.push_back(element(ex, *description, i, count)); }
     // Publish only after every element and all resource checks succeed.
-    appendWork(ex.resources.lists, data, *ex.workBudget);
+    appendWork(ex.resources.lists, data, *ex.workMeter);
     ex.push(ListValue{data->type, std::move(data)});
 }
 

@@ -79,7 +79,6 @@ class PartOutputTests(unittest.TestCase):
                     self.assertEqual(observe(result), expected)
                     program.generate(case['seed'] ^ 0xffffffff, width=case['size'][0], height=case['size'][1])
                 self.assertEqual(observe(result), expected, 'result owns every resource after native result/program free and another generation')
-                self.assertEqual(result.statistics.fuel_used, result.statistics.fuel_budget - result.statistics.fuel_remaining)
                 self.assertEqual(result.statistics.output_element_count, sum(s.count for s in result.outputs))
                 with self.assertRaises(ValueError):
                     result.resource(0)

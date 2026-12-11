@@ -6,7 +6,7 @@ Texture2D/Sprite helpers. Unity 2022.3+; native targets are macOS arm64/x86_64,
 Windows/Linux x86_64, Android and iOS arm64. WebGL uses the separate
 [HTML5/WASM backend](../html5/README.md).
 
-The native wrapper requires C API 0.7 / ABI 0.5 and negotiates typed part
+The native wrapper requires C API 0.8 / ABI 0.6 and negotiates typed part
 resources before loading. `OutputKind.Part` slots expose ordered `Parts` and
 empty float `Values`. `GeneratedImage.Resources` owns one copy per result-local
 ID; `image.Resource(id)` returns that shared object, or null for an invalid ID.
@@ -92,14 +92,12 @@ Dispose programs (SafeHandle also provides a finalization fallback). Returned
 arrays own their data. The caller owns generated sprites **and their textures**
 and must destroy both; see the included sample.
 
-Pass `limits: new ExecutionLimits(workLimit, timeoutNanoseconds, cancellation)`
-to `Generate`. `cancellation` is a standard `System.Threading.CancellationToken`;
-its registration sets the independent native atomic flag while generation is
-running. Registration disposal waits for its callback before freeing the native
-token. Zero work selects the finite default; zero timeout disables the monotonic
-clock. `Statistics.WorkBudget`, `WorkRemaining` and `WorkUsed` report native
-work independently of unchanged fuel. `IpropException.Reason` distinguishes
-work (3015), cancellation (3016) and deadline (3017).
+Only cancellation stops a running generation: a program that never ends runs
+until it is cancelled. Pass `limits: new ExecutionLimits(cancellation)` to
+`Generate`, where `cancellation` is a standard `System.Threading.CancellationToken`;
+its registration sets the native atomic flag while generation is running.
+Registration disposal waits for its callback before freeing the native token.
+A cancelled generation throws `IpropException` with `Reason` 3016.
 
 Raw RGBA and geometry use top-left coordinates. Texture helpers flip image
 rows and Sprite helpers convert the declared origin to a Unity pivot. They

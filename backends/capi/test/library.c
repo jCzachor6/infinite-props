@@ -4,9 +4,9 @@
 #define LAYOUT(type, size) typedef char layout_##type[(sizeof(type) == (size)) ? 1 : -1]
 #define OFFSET(type, field, offset) typedef char offset_##type##_##field[(offsetof(type, field) == (offset)) ? 1 : -1]
 
-/* ABI 0.5 LP64 layouts, including every public field offset. */
+/* ABI 0.6 LP64 layouts, including every public field offset. */
 LAYOUT(iprop_uniform, 24); LAYOUT(iprop_generate_options, 32);
-LAYOUT(iprop_meta, 24); LAYOUT(iprop_output, 40); LAYOUT(iprop_image, 32);
+LAYOUT(iprop_meta, 16); LAYOUT(iprop_output, 40); LAYOUT(iprop_image, 32);
 OFFSET(iprop_uniform, name, 0); OFFSET(iprop_uniform, type, 8);
 OFFSET(iprop_uniform, f, 12); OFFSET(iprop_uniform, u, 16);
 OFFSET(iprop_uniform, r, 20); OFFSET(iprop_uniform, g, 21);
@@ -16,7 +16,6 @@ OFFSET(iprop_generate_options, size_y, 8); OFFSET(iprop_generate_options, unifor
 OFFSET(iprop_generate_options, uniform_count, 24);
 OFFSET(iprop_meta, size_x, 0); OFFSET(iprop_meta, size_y, 4);
 OFFSET(iprop_meta, origin_x, 8); OFFSET(iprop_meta, origin_y, 12);
-OFFSET(iprop_meta, fuel, 16);
 OFFSET(iprop_output, kind, 0); OFFSET(iprop_output, is_list, 4);
 OFFSET(iprop_output, name, 8); OFFSET(iprop_output, count, 16);
 OFFSET(iprop_output, values, 24); OFFSET(iprop_output, owner, 32);
@@ -35,8 +34,8 @@ int main(void) {
     CHECK(info.product_major == IPROP_TEST_PRODUCT_MAJOR);
     CHECK(info.product_minor == IPROP_TEST_PRODUCT_MINOR);
     CHECK(info.product_patch == IPROP_TEST_PRODUCT_PATCH);
-    CHECK(info.api_major == 0 && info.api_minor == 7);
-    CHECK(info.abi_major == 0 && info.abi_minor == 5);
+    CHECK(info.api_major == 0 && info.api_minor == 8);
+    CHECK(info.abi_major == 0 && info.abi_minor == 6);
     /* The file format is unversioned: these fields are reserved zeros. */
     CHECK(info.format_major == 0 && info.format_minor_min == 0 && info.format_minor_max == 0);
     CHECK(info.capabilities == (IPROP_CAP_LIBRARY_QUERY | IPROP_CAP_SIZED_DESCRIPTORS |

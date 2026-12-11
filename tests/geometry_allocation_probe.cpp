@@ -13,7 +13,7 @@ int main(){
         for(std::size_t at=0;at<128;++at){
             const auto baseline=live;
             {
-                detail::Execution ex(file);ex.fuel=10000000;
+                detail::Execution ex(file);
                 Value output=i32{0};
                 arm(at,mode);
                 try{
@@ -43,14 +43,14 @@ int main(){
         if(!success)return 5;
     }
     {
-        detail::Execution ex(file);ex.fuel=1000000;const auto data=geometry_fixture::holes(ex);
-        const auto bytes=ex.resources.bytes,fuel=ex.fuel;
+        detail::Execution ex(file);const auto data=geometry_fixture::holes(ex);
+        const auto bytes=ex.resources.bytes;
         allocations=0;failAt=0;persistent=true;armed=true;
         double sum=0;
         try{for(int i=0;i<10000;++i){sum+=data->regions[0].area+data->regionHoles(0)[0];(void)data->regionNeighbors(0);}}
         catch(...){armed=false;return 6;}
         armed=false;
-        if(allocations!=0 || sum!=770000 || ex.resources.bytes!=bytes || ex.fuel!=fuel)return 7;
+        if(allocations!=0 || sum!=770000 || ex.resources.bytes!=bytes)return 7;
     }
     std::printf("geometry allocations: PASS %zu injected failures, four creation paths, transient/persistent OOM, zero live-allocation or quota leaks\n",faults);
 }

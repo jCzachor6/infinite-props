@@ -27,7 +27,6 @@ std::optional<Value> evaluateConstantOperation(Opcode op, std::span<const Value>
     Execution execution(file);
     execution.frames.emplace_back();
     execution.frame().stack.assign(args.begin(), args.end());
-    execution.budget = execution.fuel = std::numeric_limits<u64>::max();
     const Instruction instruction{op, 0, 0};
     if (!(stepArithmetic(execution, instruction) || stepVector(execution, instruction) ||
           stepSdf(execution, instruction) || stepColor(execution, instruction) ||

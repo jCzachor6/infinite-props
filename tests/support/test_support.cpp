@@ -162,7 +162,7 @@ std::vector<u8> minimalMeta() {
     return metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {}, {});
 }
 
-std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 fuel, bool emission, Color emColor,
+std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 reserved, bool emission, Color emColor,
                             f32 emX, f32 emY, f32 emR,
                             const std::vector<InputSpec>& inputs,
                             const std::vector<OutputSpec>& outputs,
@@ -172,7 +172,7 @@ std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 fuel, bool
     w.writeU32(sizeY);
     w.writeF32(ox);
     w.writeF32(oy);
-    w.writeU64(fuel);
+    w.writeU64(reserved);
     w.writeU16(static_cast<u16>((emission ? 1u : 0u) | extraFlags));
     for (int i = 0; i < 6; ++i) {
         w.writeU8(0); // reserved

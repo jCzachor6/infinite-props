@@ -14,14 +14,12 @@ sealed class InputValue {
 }
 data class Input(val index: UInt, val name: String, val defaultValue: InputValue)
 data class Metadata(val width: UInt, val height: UInt, val originX: Float, val originY: Float,
-    val fuel: ULong, val emissionColor: Color?, val emissionOffsetX: Float,
+    val emissionColor: Color?, val emissionOffsetX: Float,
     val emissionOffsetY: Float, val emissionRadius: Float, val containerFlags: UInt)
 enum class OutputKind { POINT, RECT, CIRCLE, PART }
 data class Output @JvmOverloads constructor(val index: UInt, val owner: UInt, val name: String, val kind: OutputKind,
     val isList: Boolean, val count: UInt, val values: FloatArray, val parts: List<PartSnapshot> = emptyList())
-data class Statistics(val fuelBudget: ULong, val fuelRemaining: ULong, val fuelUsed: ULong,
-    val imageByteCount: ULong, val outputElementCount: ULong,
-    val workBudget: ULong = 0u, val workRemaining: ULong = 0u, val workUsed: ULong = 0u)
+data class Statistics(val imageByteCount: ULong, val outputElementCount: ULong)
 /** The C tag of each constant is its ordinal + 1. */
 enum class ImageKind { NORMAL }
 enum class ImageSource { AUTHORED, DERIVED }
@@ -70,8 +68,8 @@ class Program(bytes: ByteArray) : AutoCloseable {
         try {
             val m = Native.metadata(handle)
             metadata = Metadata(m[0].toUInt(), m[1].toUInt(), Float.fromBits(m[2].toInt()), Float.fromBits(m[3].toInt()),
-                m[4].toULong(), if (m[5] == 0L) null else Color.fromBits(m[6].toInt()),
-                Float.fromBits(m[7].toInt()), Float.fromBits(m[8].toInt()), Float.fromBits(m[9].toInt()), m[10].toUInt())
+                if (m[4] == 0L) null else Color.fromBits(m[5].toInt()),
+                Float.fromBits(m[6].toInt()), Float.fromBits(m[7].toInt()), Float.fromBits(m[8].toInt()), m[9].toUInt())
             inputs = (0 until Native.inputCount(handle)).map { index ->
                 val info = Native.inputInfo(handle, index)
                 val value = when (info[0].toInt()) {
@@ -110,9 +108,8 @@ class Program(bytes: ByteArray) : AutoCloseable {
                 Native.set(handle, name.toByteArray(Charsets.UTF_8), type, bits)
             }
             val request = deriveNormal ?: DerivedNormal()
-            val invoke = { token: Long -> Native.generate(handle, seed.toInt(), width.toInt(), height.toInt(),
-                limits.workLimit.toLong(), limits.timeoutNanoseconds.toLong(), token, deriveNormal != null,
-                request.depth.toRawBits(), request.rounding.toRawBits(), request.detail.toRawBits()) }
+            val invoke = { token: Long -> Native.generate(handle, seed.toInt(), width.toInt(), height.toInt(), token,
+                deriveNormal != null, request.depth.toRawBits(), request.rounding.toRawBits(), request.detail.toRawBits()) }
             val result = limits.cancellation?.withHandle(invoke) ?: invoke(0L)
             try {
                 val info = Native.imageInfo(result)
@@ -126,8 +123,7 @@ class Program(bytes: ByteArray) : AutoCloseable {
                 }
                 return GeneratedImage(info[0].toUInt(), info[1].toUInt(), info[2].toULong(),
                     info[3].toUInt(), info[4].toUInt(), info[5].toUInt(), Native.pixels(result), outputs,
-                    Statistics(stats[0].toULong(), stats[1].toULong(), stats[2].toULong(), stats[3].toULong(), stats[4].toULong(),
-                        stats[5].toULong(), stats[6].toULong(), stats[7].toULong()), readResources(result), readImages(result))
+                    Statistics(stats[0].toULong(), stats[1].toULong()), readResources(result), readImages(result))
             } finally { Native.freeResult(result) }
         } finally { Native.end(handle) }
     }
@@ -161,7 +157,7 @@ internal object Native {
     external fun begin(program: Long)
     external fun end(program: Long)
     external fun set(program: Long, name: ByteArray, type: Int, bits: Int)
-    external fun generate(program: Long, seed: Int, width: Int, height: Int, workLimit: Long, timeoutNanoseconds: Long, cancellation: Long,
+    external fun generate(program: Long, seed: Int, width: Int, height: Int, cancellation: Long,
         derive: Boolean, depthBits: Int, roundingBits: Int, detailBits: Int): Long
     external fun declaredImageCount(program: Long): Int
     external fun declaredImageInfo(program: Long, index: Int): LongArray

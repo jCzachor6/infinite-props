@@ -215,7 +215,7 @@ TEST_CASE("error descriptor writers never touch absent fields or unknown tails",
     auto location = ErrorLocation::instruction(1234, 7, 11);
     location.flags |= ErrorLocation::DebugLine;
     location.debugLine = 42;
-    const FormatError error("ignored", ErrorReason::FuelExhausted, ErrorStage::Execute, location);
+    const FormatError error("ignored", ErrorReason::Cancelled, ErrorStage::Execute, location);
     const auto value = capi::describeError(IPROP_EX_E_TRAP, error);
     CHECK(!capi::writeError(nullptr, value));
     for (uint32_t capacity = 0; capacity <= sizeof(iprop_error_ex) + 16; ++capacity) {

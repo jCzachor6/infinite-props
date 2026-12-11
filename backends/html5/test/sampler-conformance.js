@@ -102,7 +102,7 @@ function run(iprop,tool,directory){
     for(const body of ["const.i32 1\nsampler.value 0\ndrop\n",
         "local.get 0\nconst.i32 256\nsampler.pick.list 0\ndrop\n"]){
         const setup=body.includes("local.get")?"locals: sampler<i32>\nconst.i32 1\nsampler.value 0\nlocal.set 0\n":"";
-        fs.writeFileSync(base+".ipa","meta: size=1x1 fuel=100000000\ntypes: sampler<i32>\nfn draw (  ) -> ( ):\n"+setup+"loop\n"+body+"br 0\nend\nreturn\nendfn\n");
+        fs.writeFileSync(base+".ipa","meta: size=1x1\ntypes: sampler<i32>\nfn draw (  ) -> ( ):\n"+setup+"loop\n"+body+"br 0\nend\nreturn\nendfn\n");
         execFileSync(tool("ipa"),[base+".ipa","-o",base+".iprop"]);trap(base+".iprop",/generation data exceeds 64 MiB/);
     }
     function reject(data){

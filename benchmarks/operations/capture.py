@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture reproducible whole-generation CPU, fuel and C++ allocation samples."""
+"""Capture reproducible whole-generation CPU and C++ allocation samples."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -105,70 +105,6 @@ def processor_info():
     return result
 
 
-def operation_fuel(row, binary, tools, output, total, driver_fuel):
-    """Retain argument/setup code; replace only the operation by stack drops.
-
-    drop and local.set each cost one. Their known correction isolates the
-    entire native charge, including area/kernel/batch costs, from its caller.
-    The control is assembled and validated/executed, not statically estimated.
-    """
-    operation = row["operation"]
-    if operation == "control":
-        return None
-    if operation == "ramp":
-        # ramp is compiler lowering, not a VM opcode. Both programs have the
-        # identical 256-iteration driver; its body reads a parameter and stores
-        # a result. Keep the result store out of the reported operation too.
-        spent = total - driver_fuel
-        return {"kind": "compiler lowering", "fuel_total": spent,
-                "fuel_per_call": spent / row["operation_calls"], "control": "driver",
-                "correction": "difference removes identical driver, parameter read and result store"}
-    specification = {
-        "noise": ("noise", 3, 1), "fault": ("fault", 3, 1),
-        "noise.grad": ("noise.grad", 3, 1), "noise.fbm": ("noise.fbm", 4, 1),
-        "noise.ridge": ("noise.ridge", 4, 1), "noise.cell": ("noise.cell", 3, 1), "warp": ("warp", 4, 1),
-        "mask.union": ("mask.union", 2, 1), "mask.intersect": ("mask.intersect", 2, 1),
-        "mask.subtract": ("mask.subtract", 2, 1), "mask.invert": ("mask.invert", 1, 1),
-        "mask.expand": ("mask.expand", 2, 1), "mask.shrink": ("mask.shrink", 2, 1),
-        "layer.blur": ("layer.blur", 2, 1), "mask.blur": ("mask.blur", 2, 1),
-        "poly": ("poly", 9, 0), "curve": ("curve", 5, 0), "oval": ("oval", 5, 0),
-        "capture drawing control": ("rect", 5, 0), "pixel": ("pixel", 3, 0),
-        "sampler.pick(n)": ("sampler.pick.list", 2, 1), "stepper.pick(n)": ("stepper.pick.list", 2, 1),
-        "color.mix": ("color.mix", 3, 1), "color.shade": ("color.shade", 2, 1), "color.hsv": ("color.hsv", 4, 1),
-    }
-    assembly = run([tools("ipdis"), binary]).splitlines()
-    if operation.startswith("layer capture"):
-        at = next(i for i, line in enumerate(assembly) if line.strip().startswith("layer.begin "))
-        end = next(i for i in range(at + 1, len(assembly)) if assembly[i].strip() == "end")
-        del assembly[end]
-        del assembly[at]
-        mnemonic, arguments, consumer = "layer.begin/end", 0, 0
-    else:
-        mnemonic, arguments, consumer = specification[operation] if operation != "surface.paint" else (
-            "surface.paint" if row["parameters"]["kind"] == "layer" else "surface.paint.mask",
-            1 if row["parameters"]["kind"] == "layer" else 2, 0)
-        locations = [i for i, line in enumerate(assembly) if line.strip().split(" ")[0] == mnemonic]
-        if len(locations) != 1:
-            raise RuntimeError(f"expected one target instruction: {row['name']}")
-        at = locations[0]
-        if consumer and not assembly[at + 1].strip().startswith("local.set "):
-            raise RuntimeError("operation result must be consumed by an unused local")
-        assembly[at:at + 1 + consumer] = ["  drop"] * arguments
-    control = output / (row["name"] + "-control.ipa")
-    control.write_text("\n".join(assembly) + "\n", encoding="utf-8")
-    control_binary = control.with_suffix(".iprop")
-    run([tools("ipa"), control, "-o", control_binary])
-    result = json.loads(run([tools("ipgen"), control_binary, "--seed", "7", "-o", output / "control.png"]))
-    control_spent = result["fuel"]["spent"]
-    spent = total - control_spent + (arguments - consumer) * row["operation_calls"]
-    if spent < row["operation_calls"] or spent % row["operation_calls"]:
-        raise RuntimeError(f"invalid isolated operation fuel: {row['name']}")
-    return {"kind": "native operation" if arguments else "capture scope including begin/end",
-            "opcode": mnemonic, "fuel_total": spent, "fuel_per_call": spent // row["operation_calls"],
-            "control_generation_fuel": control_spent, "control_source_sha256": sha(control),
-            "control_binary_sha256": sha(control_binary), "argument_drops": arguments, "result_stores_removed": consumer}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
@@ -197,10 +133,9 @@ def main():
     sources = [Path(__file__), Path(__file__).with_name("compare.py"), ROOT / "benchmarks/operations.cpp", ROOT / "benchmarks/CMakeLists.txt",
                ROOT / "cmake/CompilerWarnings.cmake", *runtime_files]
     source_hashes = {p.relative_to(ROOT).as_posix(): sha(p) for p in sources}
-    executable_hashes = {name: sha(tools(name)) for name in ("ipc", "ipa", "ipgen", "ipdis")}
+    executable_hashes = {"ipc": sha(compiler)}
     executable_hashes["benchmark"] = sha(benchmark)
     rows = []
-    driver_fuel = None
     for row in workloads():
         source = output / (row["name"] + ".ips")
         binary = source.with_suffix(".iprop")
@@ -213,18 +148,15 @@ def main():
                 evidence["generations_per_sample"] != 16 or len(evidence["samples"]) != args.iterations):
             raise RuntimeError("benchmark protocol mismatch")
         samples = evidence["samples"]
-        for field in ("fuel_total", "rgba_fnv1a64", "cpp_new_calls", "cpp_requested_bytes", "cpp_peak_live_bytes", "cpp_live_at_return_bytes"):
+        for field in ("rgba_fnv1a64", "cpp_new_calls", "cpp_requested_bytes", "cpp_peak_live_bytes", "cpp_live_at_return_bytes"):
             if len({s[field] for s in samples}) != 1:
                 raise RuntimeError(f"non-reproducible {field}: {row['name']}")
         row.update(source_sha256=sha(source), binary_sha256=sha(binary), binary_bytes=binary.stat().st_size,
                    measurement=evidence, median_wall_ns=statistics.median(s["wall_ns"] for s in samples),
                    median_cpu_ns=statistics.median(s["cpu_ns"] for s in samples))
-        if row["name"] == "driver":
-            driver_fuel = samples[0]["fuel_total"]
-        row["operation_fuel"] = operation_fuel(row, binary, tools, output, samples[0]["fuel_total"], driver_fuel)
         rows.append(row)
-        print(row["name"], "fuel", samples[0]["fuel_total"], "peak", samples[0]["cpp_peak_live_bytes"], flush=True)
-    final_hashes = {name: sha(tools(name)) for name in ("ipc", "ipa", "ipgen", "ipdis")}
+        print(row["name"], "peak", samples[0]["cpp_peak_live_bytes"], flush=True)
+    final_hashes = {"ipc": sha(compiler)}
     final_hashes["benchmark"] = sha(benchmark)
     if executable_hashes != final_hashes or source_hashes != {
         p.relative_to(ROOT).as_posix(): sha(p) for p in sources
@@ -238,7 +170,6 @@ def main():
                   cmake=run(["cmake", "--version"]), configuration=configuration, executable_sha256=executable_hashes,
                   source_sha256=source_hashes, compiler_flags=["--no-opt", "--strip", "--no-compress"],
                   measurement_scope="16 generations per sample; times and allocation traffic per generation; VM construction/run/takeResult/destruction and destruction of preceding results included; final result destruction and hashing excluded",
-                  fuel_scope="fuel_total includes driver/arguments/setup; operation_fuel isolates the whole native charge using executed stack-drop controls, or the documented ramp lowering/capture controls",
                   memory_scope="requested C++ allocation traffic and peak live requested bytes, excluding allocator headers, malloc overhead, RSS and C allocations",
                   cases=rows)
     (output / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

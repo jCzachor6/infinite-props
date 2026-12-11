@@ -9,8 +9,10 @@
 // `uniforms` maps declared input names to numbers (u32, f32) or "#RRGGBB" /
 // "#RRGGBBAA" colour strings, like `ipgen --uniform`; omitted inputs keep
 // their declared defaults.
-// generate() returns { width, height, data (Uint8Array RGBA), outputs, fuel }.
+// generate() returns { width, height, data (Uint8Array RGBA), outputs, ... }.
 // `data` is a copy, so results stay valid across calls.
+// `signal` (an AbortSignal) or `cancelFlag` (an Int32Array in shared memory)
+// cancels a generation while it runs.
 // `images` lists the images published beside the main one and `normal` is the
 // normal map among them, or null. `deriveNormal: true` asks the runtime to
 // derive one for a prop that publishes none.
@@ -32,7 +34,7 @@
             .then(function (Module) {
                 function generate(fileBytes, inputs) {
                     inputs = inputs || {};
-                    const allowed = new Set(["seed", "sizeX", "sizeY", "uniforms", "workLimit", "timeoutMs", "signal", "cancelFlag", "deriveNormal"]);
+                    const allowed = new Set(["seed", "sizeX", "sizeY", "uniforms", "signal", "cancelFlag", "deriveNormal"]);
                     for (const name of Object.keys(inputs)) {
                         if (!allowed.has(name)) throw new Error("unknown generation option '" + name + "'");
                     }
@@ -41,7 +43,7 @@
                         inputs.seed >>> 0 || 0,
                         inputs.sizeX >>> 0 || 0,
                         inputs.sizeY >>> 0 || 0];
-                    const controls = ["workLimit", "timeoutMs", "signal", "cancelFlag"];
+                    const controls = ["signal", "cancelFlag"];
                     const controlled = controls.some(name => Object.prototype.hasOwnProperty.call(inputs, name));
                     const derive = inputs.deriveNormal != null && inputs.deriveNormal !== false;
                     if (controlled || derive) {
@@ -63,8 +65,6 @@
                         pixelFormat: result.pixelFormat,
                         alphaMode: result.alphaMode,
                         storageOrigin: result.storageOrigin,
-                        fuel: result.fuel,
-                        work: result.work,
                         images: images,
                         normal: images.find(image => image.kind === NORMAL) || null,
                     };

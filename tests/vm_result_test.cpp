@@ -57,16 +57,10 @@ void comparePaths(const std::vector<u8>& bytes) {
         const auto copied = copiedVm.result();
         sameResult(copiedVm.result(), copied); // The old accessor remains reusable.
         const Color* pixels = consumedVm.canvas().pixels.data();
-        const u64 remaining = consumedVm.fuel();
-        const u64 budget = consumedVm.fuelBudget();
         auto moved = consumedVm.takeResult();
         sameResult(moved, copied);
         CHECK(moved.image.pixels.data() == pixels);
         CHECK(copied.image.pixels.data() != pixels);
-        CHECK(remaining == copiedVm.fuel());
-        CHECK(budget == copiedVm.fuelBudget());
-        CHECK(consumedVm.fuel() == remaining);
-        CHECK(consumedVm.fuelBudget() == budget);
         CHECK(consumedVm.debugStack().empty());
         CHECK_THROWS_AS(consumedVm.takeResult(), std::logic_error);
         CHECK_THROWS_AS(consumedVm.result(), std::logic_error);
@@ -114,8 +108,11 @@ TEST_CASE("VM result consumption requires successful completion", "[vm-result]")
     CHECK_NOTHROW(vm.run()); // Existing repeat-run no-op remains supported.
     CHECK(vm.takeResult().outputs[0].points.size() == 1);
 
-    file.meta.fuel = 1;
-    VM trapped(file, {});
+    GenerationInputs cancelled;
+    const auto token = std::make_shared<CancellationToken>();
+    cancelled.limits.cancellation = token;
+    VM trapped(file, cancelled);
+    token->cancel();
     CHECK_THROWS_AS(trapped.run(), Trap);
     CHECK_THROWS_AS(trapped.result(), std::logic_error);
     CHECK_THROWS_AS(trapped.takeResult(), std::logic_error);

@@ -15,7 +15,7 @@
 
 // Canvas operations (spec §9.8, exact rasterization §11). Outputs are
 // compared against reference implementations of the spec pseudocode; the
-// alpha rule and fuel visit counts are pinned.
+// alpha rule is pinned.
 
 using namespace iprop;
 using namespace test_support;
@@ -126,52 +126,6 @@ struct RefCanvas {
     }
 };
 
-// The per-pixel loop of spec §11.2 with its work steps: one per row, one per
-// pixel visit and one per edge of every visit. It stops, as a work limit
-// does, before the first step it cannot afford; a pixel is written only
-// after all of its steps.
-void polyWithin(RefCanvas& ref, const std::vector<Vec2>& pts, Color c, u64 steps) {
-    f32 l = pts[0].x, r = pts[0].x, t = pts[0].y, b = pts[0].y;
-    for (const auto& p : pts) {
-        l = std::min(l, p.x); r = std::max(r, p.x);
-        t = std::min(t, p.y); b = std::max(b, p.y);
-    }
-    const i32 x0 = static_cast<i32>(std::floor(l)), x1 = static_cast<i32>(std::ceil(r));
-    const i32 y0 = static_cast<i32>(std::floor(t)), y1 = static_cast<i32>(std::ceil(b));
-    const std::size_t n = pts.size();
-    for (i32 py = y0; py <= y1; ++py) {
-        if (steps < 1) return;
-        steps -= 1;
-        for (i32 px = x0; px <= x1; ++px) {
-            if (steps < 1 + n) return;
-            steps -= 1 + n;
-            bool inside = false;
-            for (std::size_t i = 0; i < n; ++i) {
-                const auto& a = pts[i];
-                const auto& d = pts[(i + n - 1) % n];
-                const float cx = static_cast<float>(px) + .5f;
-                const float cy = static_cast<float>(py) + .5f;
-                if ((a.y > cy) != (d.y > cy) &&
-                    cx < (d.x - a.x) * (cy - a.y) / (d.y - a.y) + a.x) {
-                    inside = !inside;
-                }
-            }
-            if (inside) ref.pixel(px, py, c);
-        }
-    }
-}
-
-u64 polySteps(const std::vector<Vec2>& pts) {
-    f32 l = pts[0].x, r = pts[0].x, t = pts[0].y, b = pts[0].y;
-    for (const auto& p : pts) {
-        l = std::min(l, p.x); r = std::max(r, p.x);
-        t = std::min(t, p.y); b = std::max(b, p.y);
-    }
-    const u64 columns = static_cast<u64>(static_cast<i64>(std::ceil(r)) - static_cast<i64>(std::floor(l)) + 1);
-    const u64 rows = static_cast<u64>(static_cast<i64>(std::ceil(b)) - static_cast<i64>(std::floor(t)) + 1);
-    return rows * (1 + columns * (1 + pts.size()));
-}
-
 // Deterministic vertices on a quarter-pixel grid around a 32x32 canvas: edges
 // pass through pixel centres, leave the canvas and cross one another.
 struct Shapes {
@@ -201,28 +155,23 @@ Prog polyProg(const std::vector<Vec2>& pts, Color c) {
     return prog;
 }
 
-struct LimitedRun {
+struct UnscaledRun {
     Canvas canvas;
-    u64 work = 0;
-    bool exhausted = false;
+    bool trapped = false;
 };
 
 // Runs unscaled on a 32x32 canvas; a failed run keeps the canvas it reached.
-LimitedRun runLimited(const Prog& prog, u64 workLimit = 0) {
+UnscaledRun runUnscaled(const Prog& prog) {
     const auto bytes = buildProgFile(prog, 32, 32);
     auto loaded = loadFile(bytes);
-    GenerationInputs inputs;
-    inputs.limits.workLimit = workLimit;
-    VM vm(loaded, inputs);
-    LimitedRun run;
+    VM vm(loaded, GenerationInputs{});
+    UnscaledRun run;
     try {
         vm.run();
-    } catch (const Trap& error) {
-        REQUIRE(error.reason == ErrorReason::WorkExhausted);
-        run.exhausted = true;
+    } catch (const Trap&) {
+        run.trapped = true;
     }
     run.canvas = vm.canvas();
-    run.work = vm.workBudget() - vm.work();
     return run;
 }
 
@@ -313,27 +262,6 @@ TEST_CASE("curve scaling preserves pixel thickness and a constant curve becomes 
     REQUIRE(disk.at(3, 3) == Color{});
 }
 
-TEST_CASE("curve fuel charges the complete control box before drawing") {
-    Prog prog;
-    // Expanded box [0,6] x [2,4]: 21 visits plus 12 instructions.
-    prog.F(1.f).F(3.f).emit(0x5B).F(3.f).F(3.f).emit(0x5B)
-        .F(5.f).F(3.f).emit(0x5B).F(2.f).C({255, 0, 0, 255}).emit(0x86);
-    const auto bytes = buildProgFile(prog);
-    const auto loaded = loadFile(bytes);
-    VM vm(loaded, {});
-    vm.run();
-    REQUIRE(vm.fuelBudget() - vm.fuel() == 28); // eleven arguments + ceil(22 * .75)
-    Prog huge;
-    huge.F(-1000.f).F(-1000.f).emit(0x5B).F(0.f).F(0.f).emit(0x5B)
-        .F(1000.f).F(1000.f).emit(0x5B).F(1.f).C({255, 0, 0, 255}).emit(0x86);
-    const auto hugeBytes = buildProgFile(huge);
-    const auto hugeLoaded = loadFile(hugeBytes);
-    VM limited(hugeLoaded, {});
-    REQUIRE_THROWS_AS(limited.run(), Trap);
-    REQUIRE(std::all_of(limited.canvas().pixels.begin(), limited.canvas().pixels.end(),
-                        [](Color c) { return c == Color{}; }));
-}
-
 TEST_CASE("curve thickness and coordinates are validated before raster conversion") {
     for (const f32 thickness : {0.f, -1.f, std::numeric_limits<f32>::infinity()}) {
         Prog prog;
@@ -422,47 +350,11 @@ TEST_CASE("polygon rows reproduce the per-pixel edge rule for every shape class"
         // A translucent colour exposes a pixel written twice or not at all.
         const Color c{200, 40, 90, static_cast<u8>(shape % 3 == 0 ? 255 : 120)};
         INFO("shape " << shape << " with " << n << " vertices");
-        const auto run = runLimited(polyProg(pts, c));
-        REQUIRE_FALSE(run.exhausted);
+        const auto run = runUnscaled(polyProg(pts, c));
+        REQUIRE_FALSE(run.trapped);
         RefCanvas ref(32, 32);
         ref.poly(pts, c);
         requireSame(run.canvas, ref);
-    }
-}
-
-TEST_CASE("polygon work is one step per row, visit and edge, and a limit stops at the same pixel") {
-    Shapes shapes;
-    for (const std::size_t n : {3u, 4u, 17u, 40u}) {
-        for (const bool crossing : {false, true}) {
-            const auto pts = crossing ? shapes.zigzag(n) : shapes.scattered(n);
-            const Color c{30, 200, 110, 140};
-            INFO(n << " vertices, crossing " << crossing);
-            const auto prog = polyProg(pts, c);
-            const auto full = runLimited(prog);
-            REQUIRE_FALSE(full.exhausted);
-
-            // Dropping the operands instead dispatches 2n more instructions
-            // than the fill, which pops n vertices and scans n for its box.
-            Prog dropped;
-            for (const auto& p : pts) dropped.F(p.x).F(p.y);
-            dropped.C(c);
-            for (std::size_t i = 0; i < 2 * n + 1; ++i) dropped.emit(0x16);
-            const u64 fill = polySteps(pts);
-            REQUIRE(full.work == runLimited(dropped).work + fill);
-
-            // The entry's implicit return is the one step after the fill.
-            const u64 before = full.work - 1 - fill;
-            for (const u64 afforded : {u64{0}, u64{1}, u64{2}, u64{n + 1}, u64{n + 2}, u64{3 * (n + 1) + 1},
-                                       fill / 3, fill / 2 + 1, fill - (n + 1), fill - 1, fill}) {
-                INFO("afforded " << afforded << " of " << fill);
-                const auto stopped = runLimited(prog, before + afforded);
-                REQUIRE(stopped.exhausted);
-                REQUIRE(stopped.work == before + afforded);
-                RefCanvas ref(32, 32);
-                polyWithin(ref, pts, c, afforded);
-                requireSame(stopped.canvas, ref);
-            }
-        }
     }
 }
 
@@ -481,8 +373,8 @@ TEST_CASE("strokes equal the per-pixel distance test, however much of the box is
         Prog prog;
         for (const auto& p : pts) prog.F(p.x).F(p.y).emit(0x5B);
         prog.F(thickness).C(c).emit(cubic ? 0x87 : 0x86);
-        const auto run = runLimited(prog);
-        REQUIRE_FALSE(run.exhausted);
+        const auto run = runUnscaled(prog);
+        REQUIRE_FALSE(run.trapped);
 
         const auto kernel = cubic ? math::BezierKernel::cubic(pts[0], pts[1], pts[2], pts[3])
                                   : math::BezierKernel::quadratic(pts[0], pts[1], pts[2]);
@@ -529,36 +421,6 @@ TEST_CASE("weather skips transparent and bright warm pixels") {
     const auto canvas = runProgCanvas(prog);
     REQUIRE(canvas.at(0, 0) == Color{255, 0, 0, 255});
     REQUIRE(canvas.at(0, 1) == Color{0, 0, 0, 0}); // untouched transparent pixel
-}
-
-TEST_CASE("fuel costs match the §11 visit formulas") {
-    // poly with a 4x4 bounding box: 1 + 25 visits.
-    {
-        Prog prog;
-        prog.F(0.f).F(0.f).F(4.f).F(0.f).F(0.f).F(4.f).C(Color{1, 1, 1, 255}).emit(0x83, 3);
-        const auto bytes = buildProgFile(prog);
-        auto loaded = loadFile(bytes);
-        VM vm(loaded, {});
-        vm.run();
-        // 6 const.f32 + 1 const.color + 1 poly(1+25) + implicit end.
-        REQUIRE(vm.fuel() == 100000 - (6 + 1 + 20)); // ceil(26 * .75)
-    }
-    // weather on the 8x8 canvas: 1 + 64 visits.
-    {
-        Prog prog;
-        prog.I(0).I(13).emit(0x85);
-        const auto bytes = buildProgFile(prog);
-        auto loaded = loadFile(bytes);
-        VM vm(loaded, {});
-        vm.run();
-        REQUIRE(vm.fuel() == 100000 - (2 + 65));
-    }
-    // A huge poly traps with fuel exhausted, not a silent undercount.
-    {
-        Prog prog;
-        prog.F(0.f).F(0.f).F(1000.f).F(0.f).F(0.f).F(1000.f).C(Color{1, 1, 1, 255}).emit(0x83, 3);
-        expectProgTrap(prog, "fuel exhausted");
-    }
 }
 
 TEST_CASE("coordinates scale to the requested canvas size") {

@@ -64,7 +64,7 @@ function run(iprop,tool,directory,probes={}){
         const result=JSON.parse(native('ipgen',[base+'.iprop','--float-bits','--seed',String(options.seed),...(options.sizeX?['--size',options.sizeX+'x'+options.sizeY]:[]),'-o',base+'.png']));
         const image=decodePng(fs.readFileSync(base+'.png'));
         if(scene){assert.equal(crypto.createHash('sha256').update(image.data).digest('hex'),scene.rgba_sha256,'frozen authored wall/tile scene');
-            assert.equal(result.fuel.spent,scene.fuel);assert.deepEqual([image.width,image.height],scene.size);}
+            assert.deepEqual([image.width,image.height],scene.size);}
         if(record)assert.deepEqual([...image.data],expectedPixels(record,image.width,image.height,mode),'independent layer/mask paint and existing composition');
         if(iprop){const wasm=iprop.generate(new Uint8Array(bytes),options);assert.deepEqual([...wasm.data],[...image.data],'gap/bevel whole native/WASM canvas');
             assert.deepEqual(outputBits(wasm.outputs),result.outputs,'gap/bevel metadata and RNG');}
@@ -123,13 +123,13 @@ function run(iprop,tool,directory,probes={}){
             fs.writeFileSync(base+'.ips',`asset t{size 8x6 draw{${body}}}`);const r=spawnSync(tool('ipc'),[base+'.ips','--check'],{encoding:'utf8'});assert.equal(r.status,1,r.stderr);compilerErrors++;
         }
         for(const name of['rectangle-variable','hole-variable','diagram-scaled']){
-            const c=corpus.cases.find(c=>c.name===name),normal=JSON.parse(execFileSync(nativeProbe,reference.argumentsOf(c))),probe=(budget,occupied,wasm=false)=>spawnSync(wasm?process.execPath:nativeProbe,[...(wasm?[probes.wasm]:[]),...reference.argumentsOf(c,budget,occupied)],{encoding:'utf8'});
+            const c=corpus.cases.find(c=>c.name===name),normal=JSON.parse(execFileSync(nativeProbe,reference.argumentsOf(c))),probe=(occupied,wasm=false)=>spawnSync(wasm?process.execPath:nativeProbe,[...(wasm?[probes.wasm]:[]),...reference.argumentsOf(c,occupied)],{encoding:'utf8'});
             let lo=0,hi=64*1024*1024-normal.sourceBytes;
-            while(lo+1<hi){const mid=Math.floor((lo+hi)/2),r=probe(1e9,mid);if(r.status===0)lo=mid;else{assert.equal(r.status,4);assert.match(r.stderr,/64 MiB/);hi=mid;}}
+            while(lo+1<hi){const mid=Math.floor((lo+hi)/2),r=probe(mid);if(r.status===0)lo=mid;else{assert.equal(r.status,4);assert.match(r.stderr,/64 MiB/);hi=mid;}}
             for(const wasm of probes.wasm?[false,true]:[false]){
-                const ok=probe(normal.fuel,lo,wasm);assert.equal(ok.status,0,ok.stderr);assert.deepEqual(JSON.parse(ok.stdout),normal);
-                const fuel=probe(normal.fuel-1,0,wasm),memory=probe(1e9,lo+1,wasm);assert.equal(fuel.status,4);assert.match(fuel.stderr,/fuel exhausted/);assert.equal(memory.status,4);assert.match(memory.stderr,/64 MiB/);
-            }resourceBoundaries.push({name,fuel:normal.fuel,minimumFreeBytes:64*1024*1024-lo});
+                const ok=probe(lo,wasm);assert.equal(ok.status,0,ok.stderr);assert.deepEqual(JSON.parse(ok.stdout),normal);
+                const memory=probe(lo+1,wasm);assert.equal(memory.status,4);assert.match(memory.stderr,/64 MiB/);
+            }resourceBoundaries.push({name,minimumFreeBytes:64*1024*1024-lo});
         }
         return{passed:true,vectors:corpus.cases.length,scenes:corpus.scenes.length,publicVectors,topologies,generations,traps,rejections,compilerErrors,resourceBoundaries,nativeRepresentation:hasNative,wasmRepresentation:!!probes.wasm,wasm:!!iprop};
     }finally{if(owned)fs.rmSync(directory,{recursive:true,force:true});}

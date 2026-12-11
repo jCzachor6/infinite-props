@@ -9,8 +9,8 @@ namespace iprop::capi {
 
 // Packed float storage remains necessary for the frozen C layout. Reserve
 // its full capacity and finalize both tables before publishing any view.
-void packResult(iprop_result& result, GenerationResult generation, const LoadedFile& file, detail::WorkBudget* work) {
-    const auto visit = [&](u64 units = 1) { if (work) work->spend(units); };
+void packResult(iprop_result& result, GenerationResult generation, const LoadedFile& file, detail::WorkMeter* work) {
+    const auto visit = [&](u64 units = 1) { if (work) work->add(units); };
     result.image = std::move(generation.image);
     result.images = std::move(generation.images);
     result.ownerCount = static_cast<uint32_t>(file.code.parts.size()) + 1;
@@ -211,14 +211,10 @@ void generateProgram(const iprop_program& program, const GenerationInputs& input
     if (derived != nullptr) vm.deriveNormal(*derived);
     context.stage = ErrorStage::Execute;
     vm.run();
-    result.fuelBudget = vm.fuelBudget();
-    result.fuelRemaining = vm.fuel();
-    const auto work = vm.executionBudget();
+    const auto work = vm.workMeter();
     work->location = {};
     packResult(result, vm.takeResult(), *program.data, work.get());
     work->poll();
-    result.workBudget = work->budget();
-    result.workRemaining = work->remaining();
 }
 
 iprop_program_info_ex programInfo(const iprop_program& program) noexcept {
@@ -228,7 +224,6 @@ iprop_program_info_ex programInfo(const iprop_program& program) noexcept {
     out.size_y = meta.sizeY;
     out.origin_x = meta.origin.x;
     out.origin_y = meta.origin.y;
-    out.fuel = meta.fuel;
     out.has_emission = meta.hasEmission ? 1 : 0;
     if (meta.hasEmission) {
         out.emission_color = {meta.emission.color.r, meta.emission.color.g,
@@ -246,8 +241,7 @@ iprop_program_info_ex programInfo(const iprop_program& program) noexcept {
 
 iprop_meta legacyMeta(const iprop_program& program) noexcept {
     const auto info = programInfo(program);
-    return {info.size_x, info.size_y, info.origin_x, info.origin_y,
-            info.fuel};
+    return {info.size_x, info.size_y, info.origin_x, info.origin_y};
 }
 
 iprop_image resultImage(const iprop_result& result) noexcept {

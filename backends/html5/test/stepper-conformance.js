@@ -116,10 +116,7 @@ function run(iprop, tool, directory) {
         trap(compile(`asset t{size 1x1 count()->i32{return -1} draw{${body}}}`),message);
     for (const d of ["gaussian(0,1)","triangular(0,0.5,1)","beta(2,3)","weighted{0:1,1:2}","density{0:1,1:2}"])
         trap(compile(`asset t{size 1x1 draw{s=stepper(100.0 to 101.0 with ${d}) empty=s.pick(0) xs=s.pick(1)}}`),/no probability/);
-    let limited = compile("asset t{size 1x1 draw{xs=stepper(0 to 5).pick(256)}}");
-    limited.writeBigUInt64LE(20n,sections(limited).get(1)+16); trap(limited,/fuel exhausted/);
-    limited=compile("asset t{size 1x1 draw{s=stepper(0 to 5) for i in 0..5000{xs=s.pick(256)}}}");
-    limited.writeBigUInt64LE(20000000n,sections(limited).get(1)+16); trap(limited,/generation data|64 MiB/);
+    trap(compile("asset t{size 1x1 draw{s=stepper(0 to 5) for i in 0..5000{xs=s.pick(256)}}}"),/generation data|64 MiB/);
     const valid = compile(`asset t{size 1x1 const stepper<f32> s=stepper(0.0 to 1.0 with beta(2,3))
         const list<stepper<f32>> specs=[s] draw{a=specs b=s xs=stepper(2).pick(2)
         ys=stepper(0 to 5).pick(2) zs=stepper(0.0 to 1.0 with gaussian(0.5,0.2)).pick(2)}}`,false);

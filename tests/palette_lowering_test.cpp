@@ -96,21 +96,26 @@ TEST_CASE("folded ramp constants preserve dynamic color and float interpolation 
     }
 }
 
-TEST_CASE("large per-pixel ramps stay within a logarithmic fuel bound") {
-    u64 constantFuel = 0;
+TEST_CASE("large per-pixel ramps stay within a logarithmic instruction bound") {
+    // The runtime polls for cancellation once per 1024 units of work, and a
+    // ramp is instructions only: the polls count the executed instructions.
+    u32 constantPolls = 0;
     for (const std::size_t count : {1,8,32,64,128}) {
         for (const bool dynamic : {false,true}) {
             const auto bytes = compileChecked("asset t { size 64x64 input f32 t=0.99 " + palette(count) +
                 "draw { for y in 0..64 { for x in 0..64 { "
                 "value = ramp(levels," + (dynamic ? std::string("t") : "0.99") + ") } } } }");
             const auto file = loadFile(bytes);
-            VM vm(file,{});
+            u32 polls = 0;
+            GenerationInputs inputs;
+            inputs.limits.cancelled = [](void* counter) { ++*static_cast<u32*>(counter); return false; };
+            inputs.limits.context = &polls;
+            VM vm(file,inputs);
             REQUIRE_NOTHROW(vm.run());
-            const u64 spent = vm.fuelBudget() - vm.fuel();
-            if (dynamic) CHECK(spent < 330000);
+            if (dynamic) CHECK(polls < 330000 / kWorkPollInterval);
             else {
-                if (!constantFuel) constantFuel = spent;
-                CHECK(spent == constantFuel);
+                if (!constantPolls) constantPolls = polls;
+                CHECK(polls == constantPolls);
             }
         }
     }

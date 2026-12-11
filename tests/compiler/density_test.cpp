@@ -66,7 +66,6 @@ TEST_CASE("density analytic CDFs clip and invert uniform triangles plateau and z
     CHECK(math::truncatedDraw(zeros,4,4,0.5).value==4);
     CHECK(math::truncatedDraw(zeros,5,5,0.5).status==math::DrawStatus::Outside);
     CHECK(math::truncatedDraw(zeros,4,5,0.5).status==math::DrawStatus::NoMass);
-    CHECK(math::pointDrawWork(zeros,0,4)==8);CHECK(math::pointDrawWork(zeros,1,1)==0);
 }
 
 TEST_CASE("density inversion pins radicand correction and tiny and extreme coordinate scales", "[density]") {
@@ -167,7 +166,7 @@ TEST_CASE("density rejects invalid static data and traps unused runtime snapshot
     }
 }
 
-TEST_CASE("density syntax maximum points closed support and fuel remain bounded", "[density]") {
+TEST_CASE("density syntax maximum points and closed support remain bounded", "[density]") {
     const auto source=densityAsset("","mass=3 x=adjustMass(4) d=density{0:0,/* ramp */1:1,2:0,} p={mass,x}","adjustMass(x:i32)->i32{return x+1}");
     const auto formatted=ips::formatProgram(ips::parse(source));CHECK(ips::formatProgram(ips::parse(formatted))==formatted);
     CHECK(formatted.find("/* ramp */")!=std::string::npos);CHECK(stripDebug(compileChecked(source))==stripDebug(compileChecked(formatted)));
@@ -178,11 +177,11 @@ TEST_CASE("density syntax maximum points closed support and fuel remain bounded"
     }
     const auto file=loadFile(compileChecked(densityAsset("","p={0.0 to 1.0 with density{0:0,1:1},0}"),false));
     for(const double bound:{0.0,0.5,1.0,2.0}){
-        detail::Execution ex(file);ex.frames.push_back({});ex.fuel=1;ex.frame().stream=26;
+        detail::Execution ex(file);ex.frames.push_back({});ex.frame().stream=26;
         ex.push(static_cast<f32>(bound));ex.push(static_cast<f32>(bound));ex.push(density({{0.f,0.f},{1.f,1.f}}));
         if(bound<=1){CHECK(detail::stepSeeded(ex,{Opcode::RngFloatWith,0,0}));CHECK(std::get<f32>(ex.pop())==static_cast<f32>(bound));}
         else CHECK_THROWS_AS(detail::stepSeeded(ex,{Opcode::RngFloatWith,0,0}),Trap);
-        CHECK(ex.frame().stream==26u+0x9e3779b9u);CHECK(ex.fuel==1);
+        CHECK(ex.frame().stream==26u+0x9e3779b9u);
     }
 }
 

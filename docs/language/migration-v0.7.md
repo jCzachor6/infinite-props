@@ -142,4 +142,4 @@ ipgen entry.iprop --seed 7 -o entry.png
 
 Compare regenerated images and named outputs at your asset's relevant seeds,
 sizes and input combinations. Update consumers of renamed inputs, and handle
-runtime traps as described in [tooling](tooling.md#execution-limits).
+runtime traps as described in [tooling](tooling.md#cancellation).

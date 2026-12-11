@@ -104,7 +104,7 @@ foreach(mode shared static)
     run("${render}" "${WORK}/parameter-panel.iprop" "${WORK}/render-${mode}.pam"
         "accent=#ff8800" scale=1.5 dotCount=3)
     file(READ "${WORK}/render-${mode}.pam" pam_header LIMIT 64)
-    if(NOT LAST_STDOUT MATCHES "^image=32x32 fuel_used=[1-9]" OR NOT pam_header MATCHES "^P7\nWIDTH 32\nHEIGHT 32")
+    if(NOT LAST_STDOUT MATCHES "^image=32x32 output_elements=[0-9]" OR NOT pam_header MATCHES "^P7\nWIDTH 32\nHEIGHT 32")
         message(FATAL_ERROR "Installed C99 render ${mode}: wrong image:\n${LAST_STDOUT}")
     endif()
 endforeach()

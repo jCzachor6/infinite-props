@@ -46,7 +46,7 @@ def check(library, directory):
                 inputs[name] = value
             derive, request = word(), DerivedNormal(*struct.unpack("<3f", take(12)))
             expected_width, expected_height, rgba = word(), word(), blob()
-            image = program.generate(seed, width=width, height=height, inputs=inputs, work_limit=1_000_000_000,
+            image = program.generate(seed, width=width, height=height, inputs=inputs,
                                      derive_normal=request if derive else None)
             label = f"case {index}, seed {seed}"
             assert (image.width, image.height) == (expected_width, expected_height), label + ": size"

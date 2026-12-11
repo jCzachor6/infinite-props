@@ -49,7 +49,7 @@ RasterPoint oracle(u8 kind, RasterPoint p, RasterPoint extent) {
 
 TEST_CASE("resource exports map shared views once for every D4 pair including outside bounds", "[resource-exports]") {
     auto file = loadFile(compileExports({{"root.ips","asset t{size 30x20 output layer image draw{}}"}}));
-    detail::Execution ex(file); ex.target=RenderTarget::create(30,20,{1,1}); ex.frames.emplace_back();ex.fuel=10000;
+    detail::Execution ex(file); ex.target=RenderTarget::create(30,20,{1,1}); ex.frames.emplace_back();
     auto buffer=RenderTarget::create(3,2,{1,1}).buffer;
     for (u32 y=0;y<2;++y) for(u32 x=0;x<3;++x)buffer->raster.at(x,y)={static_cast<u8>(1+y*3+x),0,0,255};
     // This internal test uses a part-owned slot to exercise exactly one export
@@ -69,7 +69,7 @@ TEST_CASE("resource exports map shared views once for every D4 pair including ou
             actual.x+=exported.mapping.origin.x;actual.y+=exported.mapping.origin.y;
             CHECK(actual==expected);
         }
-        CHECK(ex.resources.bytes==0);CHECK(ex.fuel==10000);
+        CHECK(ex.resources.bytes==0);
     }
     ex.partCalls.back().render.transform={};ex.partCalls.back().render.targetOrigin={2147483647,0};
     ex.push(LayerValue{buffer,{}});CHECK_THROWS_AS(detail::stepResourceExports(ex,{Opcode::OutLayer,0,0}),Trap);

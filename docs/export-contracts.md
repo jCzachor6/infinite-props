@@ -16,12 +16,11 @@ binding and effects come from the compiler's shared registries; schemas contain
 no builtin signature catalogue. [Descriptive rules](language-description.md)
 and [diagnostic semantics](compiler-diagnostics.md) explain their runtime meaning.
 
-Schema 6 retains the geometry/dynamic-part vocabulary and capability objects
-introduced during 0.9 development in schema 5. It replaces the closed surface
-and mask fuel formulas with the final discounted tariff (including capture
-begin/end), and adds execution-wide work/cancellation/deadline trap names.
+Language schema 8 describes no fuel: the surface, mask, blur, normal-map,
+resource-export and distribution fuel formulas are gone, and the execution-wide
+trap names are cancellation, call depth, stream stack and generation data.
 Update version gates and known enums/strings together; earlier schemas are
-rejected. No program header or C API/ABI migration follows from this JSON change.
+rejected.
 
 A schema version fixes known field types and meanings. Consumers accept unknown
 additive fields, including additions inside signatures or diagnostics. They

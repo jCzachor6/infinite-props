@@ -16,7 +16,8 @@ class CurrentDocumentationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.product = product_version(ROOT)
-        cls.line = ".".join(cls.product.split(".")[:2])
+        # The latest frozen contract set, until the 2.0 specification replaces it.
+        cls.line = "1.1"
         cls.spec = (ROOT / f"spec/iprop-v{cls.line}.md").read_text(encoding="utf-8")
         cls.baseline = (ROOT / "spec/iprop-v0.8.md").read_text(encoding="utf-8")
         cls.components = re.findall(r"\[[^\]]+\]\(([^)#]+\.md)\)", cls.spec)
@@ -78,13 +79,12 @@ class CurrentDocumentationTest(unittest.TestCase):
         self.assertEqual(self.baseline[self.baseline.index("## Contents"): ], previous[previous.index("## Contents"):])
         self.assertIn("Materials expand", self.baseline)
 
-    def test_current_release_metadata_is_ready_without_creating_a_tag(self):
-        release = metadata(ROOT, "v" + self.product, publishing=True)
-        self.assertEqual(release["product_version"], "1.1.0")
-        self.assertEqual(release["language_version"], "1.1.0")
-        self.assertEqual(release["c_api_version"], "0.7")
-        self.assertEqual(release["c_abi_soversion"], "0.5")
-        self.assertIn("migration-v1.1.md", release["notes"])
+    def test_current_release_metadata_matches_the_version_files(self):
+        release = metadata(ROOT, "v" + self.product)
+        self.assertEqual(release["product_version"], "2.0.0")
+        self.assertEqual(release["language_version"], "2.0.0")
+        self.assertEqual(release["c_api_version"], "0.8")
+        self.assertEqual(release["c_abi_soversion"], "0.6")
 
     def test_authored_documentation_links_and_fragments_resolve(self):
         paths = [ROOT / "README.md", ROOT / "CHANGELOG.md", *ROOT.glob("docs/**/*.md"),

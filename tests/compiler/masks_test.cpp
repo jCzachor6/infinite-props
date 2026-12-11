@@ -37,13 +37,13 @@ MaskValue coverage(std::initializer_list<u8> values, u32 width, u32 height) {
 
 TEST_CASE("mask views share alpha and exact D4 rectangles without allocation", "[masks]") {
     const auto file = loadFile(compileChecked("asset t{size 8x8 draw{}}"));
-    detail::Execution ex(file); ex.target = RenderTarget::create(8,8,{1,1}); ex.frames.emplace_back(); ex.fuel = 1000;
+    detail::Execution ex(file); ex.target = RenderTarget::create(8,8,{1,1}); ex.frames.emplace_back();
     auto layer = RenderTarget::create(2,3,{1,1});
     const std::array<u8,6> original{10,20,30,40,50,60};
     for (std::size_t i=0;i<6;++i) layer.canvas().pixels[i] = {17,34,51,original[i]};
     ex.push(layer.view()); REQUIRE(detail::stepMasks(ex,{Opcode::MaskFrom,0,0}));
     auto mask = std::get<MaskValue>(ex.pop());
-    CHECK(mask.buffer == layer.buffer); CHECK(ex.resources.bytes == 0); CHECK(ex.fuel == 1000);
+    CHECK(mask.buffer == layer.buffer); CHECK(ex.resources.bytes == 0);
     const std::array<std::array<u8,6>,8> pins{{
         {10,20,30,40,50,60}, {20,40,60,10,30,50}, {60,50,40,30,20,10}, {50,30,10,60,40,20},
         {20,10,40,30,60,50}, {50,60,30,40,10,20}, {10,30,50,20,40,60}, {60,40,20,50,30,10}
@@ -61,13 +61,13 @@ TEST_CASE("mask views share alpha and exact D4 rectangles without allocation", "
         REQUIRE(detail::stepMasks(ex,{Opcode::MaskOffset,0,0}));
         const auto moved = std::get<MaskValue>(ex.pop());
         CHECK(moved.buffer == mask.buffer); CHECK(moved.mapping.origin == RasterPoint{-3,4});
-        CHECK(ex.resources.bytes == 0); CHECK(ex.fuel == 1000);
+        CHECK(ex.resources.bytes == 0);
     }
 }
 
 TEST_CASE("mask algebra retains partial coverage and the union rectangle", "[masks]") {
     const auto file = loadFile(compileChecked("asset t{size 8x8 draw{}}"));
-    detail::Execution ex(file); ex.target=RenderTarget::create(8,8,{1,1}); ex.frames.emplace_back(); ex.fuel=1000;
+    detail::Execution ex(file); ex.target=RenderTarget::create(8,8,{1,1}); ex.frames.emplace_back();
     const auto a = coverage({0,128,255,64},2,2);
     auto b = coverage({255,128,32,192},2,2); b.mapping.origin={1,0};
     const std::array<std::array<u8,6>,3> pins{{{0,255,128,255,64,192},{0,128,0,0,32,0},{0,0,0,255,64,0}}};
@@ -84,43 +84,38 @@ TEST_CASE("mask algebra retains partial coverage and the union rectangle", "[mas
     CHECK(inverted.buffer->coverage==std::vector<u8>{0,127,223,63}); CHECK(inverted.mapping.origin==RasterPoint{1,0});
     CHECK(maskCoverage(inverted,0,0)==0); CHECK(maskCoverage(inverted,3,0)==0);
     CHECK(a.buffer->coverage==std::vector<u8>{0,128,255,64}); CHECK(b.buffer->coverage==std::vector<u8>{255,128,32,192});
-    CHECK(ex.resources.bytes==132); CHECK(ex.fuel==1000-3*12-8);
+    CHECK(ex.resources.bytes==132);
 }
 
-TEST_CASE("mask morphology uses a disk border and normative logical sample fuel", "[masks]") {
+TEST_CASE("mask morphology uses a disk border", "[masks]") {
     const auto file=loadFile(compileChecked("asset t{size 1x1 draw{}}"));
-    detail::Execution ex(file); ex.target=RenderTarget::create(1,1,{1,1}); ex.frames.emplace_back(); ex.fuel=1000000;
+    detail::Execution ex(file); ex.target=RenderTarget::create(1,1,{1,1}); ex.frames.emplace_back();
     const auto source=coverage({128},1,1);
     ex.push(source);ex.push(i32{1});REQUIRE(detail::stepMasks(ex,{Opcode::MaskExpand,0,0}));
     const auto expanded=std::get<MaskValue>(ex.pop());
     CHECK(expanded.mapping.origin==RasterPoint{-1,-1});
     CHECK(expanded.buffer->coverage==std::vector<u8>{0,128,0,128,128,128,0,128,0});
-    CHECK(ex.fuel==1000000-9-9*5);CHECK(ex.resources.bytes==137);
+    CHECK(ex.resources.bytes==137);
     for (const auto op:{Opcode::MaskExpand,Opcode::MaskShrink}) {
         ex.push(source);ex.push(i32{0});REQUIRE(detail::stepMasks(ex,{op,0,0}));
         CHECK(std::get<MaskValue>(ex.pop()).buffer->coverage==std::vector<u8>{128});
     }
     for (const i32 radius:{1,64}) {
-        const auto before=ex.fuel;
         ex.push(source);ex.push(radius);REQUIRE(detail::stepMasks(ex,{Opcode::MaskShrink,0,0}));
         CHECK(std::get<MaskValue>(ex.pop()).buffer->coverage==std::vector<u8>{0});
-        CHECK(before-ex.fuel==1+(radius==1?5u:12853u));
     }
     for (const i32 radius:{-1,65}) {
         ex.push(source);ex.push(radius);CHECK_THROWS_AS(detail::stepMasks(ex,{Opcode::MaskExpand,0,0}),Trap);
     }
-    // Fuel and quota are checked before a result buffer exists.
-    const auto charged=ex.resources.bytes;ex.fuel=53;
-    ex.push(source);ex.push(i32{1});CHECK_THROWS_AS(detail::stepMasks(ex,{Opcode::MaskExpand,0,0}),Trap);
-    CHECK(ex.resources.bytes==charged);
-    ex.fuel=1000;ex.resources.bytes=kMaxGenerationData-136;
+    // The quota is checked before a result buffer exists.
+    ex.resources.bytes=kMaxGenerationData-136;
     ex.push(source);ex.push(i32{1});CHECK_THROWS_AS(detail::stepMasks(ex,{Opcode::MaskExpand,0,0}),Trap);
     CHECK(ex.resources.bytes==kMaxGenerationData-136);
 }
 
 TEST_CASE("mask use rejects nonfinite mismatched and unrepresentable views before scanning", "[masks]") {
     const auto file=loadFile(compileChecked("asset t{size 1x1 draw{}}"));
-    detail::Execution ex(file);ex.target=RenderTarget::create(1,1,{1,1});ex.frames.emplace_back();ex.fuel=1000;
+    detail::Execution ex(file);ex.target=RenderTarget::create(1,1,{1,1});ex.frames.emplace_back();
     for(const float scale:{NAN,INFINITY,0.f,-1.f,2.f}){
         auto source=RenderTarget::create(1,1,{scale,1});
         ex.push(MaskValue{source.buffer,{}});CHECK_THROWS_AS(ex.popMask(),Trap);
@@ -132,7 +127,7 @@ TEST_CASE("mask use rejects nonfinite mismatched and unrepresentable views befor
     source.buffer->format=SurfaceBuffer::Format::A8;
     ex.push(MaskValue{source.buffer,{}});CHECK_THROWS_AS(ex.popMask(),Trap);
     ex.push(source.view());CHECK_THROWS_AS(ex.popLayer(),Trap);
-    CHECK(ex.resources.bytes==0);CHECK(ex.fuel==1000);
+    CHECK(ex.resources.bytes==0);
 }
 
 TEST_CASE("clip combines coverage before alpha and zero never changes hidden RGB", "[masks]") {
@@ -321,8 +316,7 @@ TEST_CASE("mask source types diagnostics and format gates reject invalid uses", 
 
 TEST_CASE("combined surface scopes unset masks and failure release generation resources", "[masks]") {
     for (const auto& body:{"if(v==1){layer image{}region=mask.from(image)}clip(region){}",
-            "layer image{}region=mask.from(image)x=mask.expand(region,v+65)",
-            "layer image{}region=mask.from(image)x=mask.expand(region,64)"}) {
+            "layer image{}region=mask.from(image)x=mask.expand(region,v+65)"}) {
         const auto file=loadFile(compileChecked("asset t{input i32 v=0 size 1x1 draw{"+std::string(body)+"}}",false));
         VM vm(file,{26, 0, 0, {}});CHECK_THROWS_AS(vm.run(),Trap);
         CHECK_THROWS_AS(vm.result(),std::logic_error);CHECK(vm.canvas().width==1);

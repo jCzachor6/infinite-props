@@ -1,7 +1,7 @@
 "use strict";
 // Named seeds (spec/named-seeds-v1.1.md): the frozen independent vectors, then
 // native and WASM agreement on every fork, on seed.initial() in the entry, in
-// helpers and in parts, on fuel and on validation of the new instruction.
+// helpers and in parts, and on validation of the new instruction.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
 const {instructions, outputBits} = require("./harness.js");
@@ -35,11 +35,10 @@ function run(iprop, tool, directory) {
     function generate(data, seed) {
         fs.writeFileSync(base + "-run.iprop", data);
         const native = JSON.parse(execFileSync(tool("ipgen"), [base + "-run.iprop", "--seed", String(seed >>> 0),
-            "--float-bits", "--work-stats", "-o", base + "-run.png"], {encoding: "utf8"}));
+            "--float-bits", "-o", base + "-run.png"], {encoding: "utf8"}));
         if (iprop) {
             const wasm = iprop.generate(new Uint8Array(data), {seed: seed >>> 0});
             assert.deepEqual(outputBits(wasm.outputs), native.outputs, "named seeds native/WASM output bits");
-            assert.equal(wasm.fuel.used, native.fuel.spent, "named seeds native/WASM fuel");
         }
         ++generations;
         return native;

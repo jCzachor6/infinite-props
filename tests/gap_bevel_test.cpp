@@ -37,15 +37,15 @@ void sameGeometry(const GeometryData& a,const GeometryData& b) {
 }
 }
 TEST_CASE("constant gaps are the identical offset including holes vanishing and repeated derivation","[gap-bevel-v09]") {
-    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.fuel=1000000000;
+    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     for(const auto make:{geometry_fixture::adjacent,geometry_fixture::holes,geometry_fixture::fractional}){
-        {const auto source=make(ex);const auto bytes=ex.resources.bytes,fuel=ex.fuel;
+        {const auto source=make(ex);const auto bytes=ex.resources.bytes;
         CHECK(detail::gapRegions(ex,source,0).get()==source.get());
-        CHECK(ex.resources.bytes==bytes);CHECK(ex.fuel==fuel);
+        CHECK(ex.resources.bytes==bytes);
         for(const f32 width:{0.25f,0.5f,1.f,2.f,20.f}){
-            const auto start=ex.fuel;const auto gap=detail::gapRegions(ex,source,width);const auto spent=start-ex.fuel;
-            const auto next=ex.fuel;const auto offset=detail::offsetRegions(ex,source,width*0.5f);
-            CHECK(next-ex.fuel==spent);sameGeometry(*gap,*offset);
+            const auto gap=detail::gapRegions(ex,source,width);
+            const auto offset=detail::offsetRegions(ex,source,width*0.5f);
+            sameGeometry(*gap,*offset);
             const auto twice=detail::gapRegions(ex,gap,width);
             const auto twiceOffset=detail::offsetRegions(ex,offset,width*0.5f);sameGeometry(*twice,*twiceOffset);
             if(twice.get()!=source.get())CHECK(twice->source.get()==source.get());
@@ -84,7 +84,7 @@ TEST_CASE("gap frontend binds named arguments roundtrips and keeps dead-result v
     CHECK_THROWS(compile("asset t{size 1x1 const rs=regions.gap(regions(voronoi({0,0},{1,1},1,0)),0) draw{}}"));
 }
 TEST_CASE("variable gaps share an unoriented original-edge profile and retain flat ancestry","[gap-bevel-v09]") {
-    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.fuel=1000000000;
+    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     const std::array<Vec2,2> sites{{{4,8},{12,8}}};
     {const auto source=detail::explicitVoronoi(ex,{0,0},{16,16},sites,0);const auto bytes=ex.resources.bytes;
     for(const i32 seed:{0,7,-1,std::numeric_limits<i32>::min()}){
@@ -113,7 +113,7 @@ TEST_CASE("variable gaps share an unoriented original-edge profile and retain fl
     CHECK(ex.resources.bytes==0);
 }
 TEST_CASE("variable gaps normalize every binary 3x3 contour without leaking scratch","[gap-bevel-v09]") {
-    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.fuel=1000000000000ull;
+    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     for(u32 bits=0;bits<512;++bits){
         {std::array<u8,9> pixels{};for(u32 j=0;j<9;++j)pixels[j]=(bits&(1u<<j))?255:0;
         const auto mask=test_support::contourMask(ex,3,3,pixels);const auto source=detail::maskContours(ex,mask,{});
@@ -127,7 +127,7 @@ TEST_CASE("variable gaps normalize every binary 3x3 contour without leaking scra
     }
 }
 TEST_CASE("bevel shades local outward normals with explicit alpha and shared raster bounds","[gap-bevel-v09]") {
-    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.fuel=1000000000;ex.target=RenderTarget::create(1,1,{1,1});
+    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});
     {const std::array<Vec2,1> site{{{8,6}}};const auto source=detail::explicitVoronoi(ex,{0,0},{16,12},site,0);
     const auto bytes=ex.resources.bytes;
     {const auto layer=detail::bevelRegions(ex,*source,2,{0,-1},{255,20,40,128},{10,30,50,64},0.5f);
@@ -156,7 +156,7 @@ TEST_CASE("bevel shades local outward normals with explicit alpha and shared ras
     CHECK(ex.resources.bytes==0);
 }
 TEST_CASE("gap intermediate limits and bevel parameter failures refund before publication","[gap-bevel-v09]") {
-    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.fuel=1000000000;ex.target=RenderTarget::create(1,1,{1,1});
+    LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});
     {const auto source=geometry_fixture::holes(ex);const auto bytes=ex.resources.bytes;
         CHECK_THROWS(detail::gapRegions(ex,source,1e10f,1,7));CHECK(ex.resources.bytes==bytes);
         for(const f32 scale:{0.f,-1.f,std::numeric_limits<f32>::infinity(),std::numeric_limits<f32>::quiet_NaN()}){
@@ -169,7 +169,7 @@ TEST_CASE("gap intermediate limits and bevel parameter failures refund before pu
 }
 TEST_CASE("bevel layers retain pixels independently after execution and geometry destruction","[gap-bevel-v09]") {
     LoadedFile f;LayerValue retained;
-    {detail::Execution ex(f);ex.fuel=100000000;ex.target=RenderTarget::create(1,1,{2,3});
+    {detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{2,3});
         const auto source=geometry_fixture::holes(ex);const auto gap=detail::gapRegions(ex,source,0.5f,1,7);
         retained=detail::bevelRegions(ex,*gap,1,{-1,-1});}
     CHECK(retained.buffer.use_count()==1);CHECK(retained.buffer->raster.width==20);CHECK(retained.buffer->raster.height==24);

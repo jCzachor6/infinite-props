@@ -103,7 +103,7 @@ asset t {
   }
 })";
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: f32 f32
@@ -187,7 +187,7 @@ asset t {
   }
 })";
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 fn draw (  ) -> ( ):
   const.f32 2.7
   f32.floor

@@ -30,7 +30,6 @@ struct BlurExecution {
         file.code.functions.emplace_back();
         ex.frames.emplace_back(); ex.frame().stream = 26;
         ex.target = RenderTarget::create(3, 2, {7, 9});
-        ex.budget = ex.fuel = 1000000000;
     }
     template<class Handle> Handle run(Handle input, f32 sigma) {
         ex.push(std::move(input)); ex.push(sigma);
@@ -159,17 +158,14 @@ TEST_CASE("blur keeps raster geometry mapping and zero sigma shares even hidden 
     }
 }
 
-TEST_CASE("blur preflights exact fuel and shared arena and releases its row cache", "[blur]") {
+TEST_CASE("blur preflights the shared arena and releases its row cache", "[blur]") {
     for (const bool mask : {false,true}) {
         auto source = imageBuffer(5,19);
         BlurExecution fixture;
         const auto sigma = 1.0f;
         const u64 resultBytes = mask ? maskBytes(5,19) : surfaceBytes(5,19);
         const u64 cacheBytes = 5u*7u*(mask ? 1u : 4u)*sizeof(double);
-        const u64 cost = 7u+5u*19u*15u;
-        const auto before = fixture.ex.fuel;
         Value result = mask ? Value(fixture.run(MaskValue{source,{}},sigma)) : Value(fixture.run(LayerValue{source,{}},sigma));
-        CHECK(fixture.ex.fuel == before-cost);
         CHECK(fixture.ex.resources.bytes == resultBytes);
         result = i32{0}; CHECK(fixture.ex.resources.bytes == 0);
         // Repeated temporary results cannot retain cache charges or images.
@@ -180,11 +176,7 @@ TEST_CASE("blur preflights exact fuel and shared arena and releases its row cach
         CHECK(fixture.ex.resources.bytes == 0);
         const auto op = mask ? Opcode::MaskBlur : Opcode::LayerBlur;
         const Value handle = mask ? Value(MaskValue{source,{}}) : Value(LayerValue{source,{}});
-        fixture.ex.fuel = cost-1; fixture.ex.push(handle); fixture.ex.push(sigma);
-        try { (void)detail::stepBlur(fixture.ex,{op,0,0}); FAIL("insufficient fuel accepted"); }
-        catch (const Trap& error) { CHECK(error.reason == ErrorReason::FuelExhausted); }
-        CHECK(fixture.ex.frame().stack.empty()); CHECK(fixture.ex.resources.bytes == 0);
-        fixture.ex.fuel = 100000; fixture.ex.resources.bytes = kMaxGenerationData-resultBytes-cacheBytes+1;
+        fixture.ex.resources.bytes = kMaxGenerationData-resultBytes-cacheBytes+1;
         const auto occupied = fixture.ex.resources.bytes;
         fixture.ex.push(handle); fixture.ex.push(sigma);
         try { (void)detail::stepBlur(fixture.ex,{op,0,0}); FAIL("insufficient cache space accepted"); }

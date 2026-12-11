@@ -31,15 +31,13 @@ public struct Input: Sendable {
 public struct Metadata: Sendable {
     public let width, height: UInt32
     public let originX, originY: Float
-    public let fuel: UInt64
     public let emissionColor: RGBA8?
     public let emissionOffsetX, emissionOffsetY, emissionRadius: Float
     public let containerFlags: UInt32
 }
 
 public struct Statistics: Sendable {
-    public let fuelBudget, fuelRemaining, fuelUsed, imageByteCount, outputElementCount: UInt64
-    public let workBudget, workRemaining, workUsed: UInt64
+    public let imageByteCount, outputElementCount: UInt64
 }
 
 /// One-way native cancellation, independent of a Program's generation lock.
@@ -57,12 +55,10 @@ public final class CancellationToken: @unchecked Sendable {
     public var isCancelled: Bool { iprop_cancellation_is_cancelled(handle) != 0 }
 }
 
+/// Only cancellation stops a running generation.
 public struct ExecutionLimits: Sendable {
-    public var workLimit, timeoutNanoseconds: UInt64
     public var cancellation: CancellationToken?
-    public init(workLimit: UInt64 = 0, timeoutNanoseconds: UInt64 = 0, cancellation: CancellationToken? = nil) {
-        self.workLimit = workLimit; self.timeoutNanoseconds = timeoutNanoseconds; self.cancellation = cancellation
-    }
+    public init(cancellation: CancellationToken? = nil) { self.cancellation = cancellation }
 }
 
 public enum OutputKind: UInt32, Sendable { case point = 0, rect = 1, circle = 2, part = 3 }
@@ -175,14 +171,14 @@ private func requireRuntime() throws {
     var library = iprop_library_info_ex()
     iprop_library_info_ex_init(&library, UInt32(MemoryLayout<iprop_library_info_ex>.size))
     try checked { iprop_library_query_ex(&library, $0) }
-    // Bits 18-22: part outputs, result resources, execution limits,
-    // auxiliary images and the derived normal image.
-    guard library.api_major == 0, library.api_minor >= 7,
-          library.abi_major == 0, library.abi_minor == 5,
+    // Bits 18-22: part outputs, result resources, execution limits
+    // (cancellation), auxiliary images and the derived normal image.
+    guard library.api_major == 0, library.api_minor >= 8,
+          library.abi_major == 0, library.abi_minor == 6,
           library.capabilities & (UInt64(31) << 18) == UInt64(31) << 18 else {
         throw IpropError(status: 4, reason: 4000, stage: 0, byteOffset: 0,
             locationFlags: 0, offsetSpace: 0, functionIndex: 0, pc: 0, debugLine: 0,
-            message: "InfiniteProps requires C API 0.7 / ABI 0.5 with typed results, execution limits and auxiliary images", messageTruncated: false)
+            message: "InfiniteProps requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images", messageTruncated: false)
     }
 }
 
@@ -213,7 +209,7 @@ public final class Program: @unchecked Sendable {
             iprop_program_info_ex_init(&meta, UInt32(MemoryLayout<iprop_program_info_ex>.size))
             try checked { iprop_program_query(loaded, &meta, $0) }
             metadata = Metadata(width: meta.size_x, height: meta.size_y,
-                originX: meta.origin_x, originY: meta.origin_y, fuel: meta.fuel,
+                originX: meta.origin_x, originY: meta.origin_y,
                 emissionColor: meta.has_emission == 0 ? nil : RGBA8(meta.emission_color.r,
                     meta.emission_color.g, meta.emission_color.b, meta.emission_color.a),
                 emissionOffsetX: meta.emission_offset_x, emissionOffsetY: meta.emission_offset_y,
@@ -304,7 +300,6 @@ public final class Program: @unchecked Sendable {
         options.seed = seed; options.size_x = width; options.size_y = height
         var control = iprop_execution_limits_ex()
         iprop_execution_limits_ex_init(&control, UInt32(MemoryLayout<iprop_execution_limits_ex>.size))
-        control.work_limit = limits.workLimit; control.timeout_ns = limits.timeoutNanoseconds
         control.cancellation = limits.cancellation?.handle
         var request = iprop_derived_normal_ex()
         iprop_derived_normal_ex_init(&request, UInt32(MemoryLayout<iprop_derived_normal_ex>.size))
@@ -327,9 +322,6 @@ public final class Program: @unchecked Sendable {
         var stats = iprop_result_stats_ex()
         iprop_result_stats_ex_init(&stats, UInt32(MemoryLayout<iprop_result_stats_ex>.size))
         try checked { iprop_result_query_stats(result, &stats, $0) }
-        var work = iprop_work_stats_ex()
-        iprop_work_stats_ex_init(&work, UInt32(MemoryLayout<iprop_work_stats_ex>.size))
-        try checked { iprop_result_query_work(result, &work, $0) }
         var count: UInt32 = 0
         try checked { iprop_result_output_count(result, &count, $0) }
         var outputs: [Output] = []
@@ -356,10 +348,8 @@ public final class Program: @unchecked Sendable {
         return GeneratedImage(width: image.width, height: image.height, rowStride: image.row_stride,
             pixelFormat: image.pixel_format, alphaMode: image.alpha_mode, storageOrigin: image.origin,
             rgba: Data(bytes: image.pixels!, count: Int(image.byte_count)), outputs: outputs,
-            statistics: Statistics(fuelBudget: stats.fuel_budget, fuelRemaining: stats.fuel_remaining,
-                fuelUsed: stats.fuel_used, imageByteCount: stats.image_byte_count,
-                outputElementCount: stats.output_element_count,
-                workBudget: work.work_budget, workRemaining: work.work_remaining, workUsed: work.work_used),
+            statistics: Statistics(imageByteCount: stats.image_byte_count,
+                outputElementCount: stats.output_element_count),
             resources: try readPartResources(result), images: try readAuxiliaryImages(result))
     }
 }

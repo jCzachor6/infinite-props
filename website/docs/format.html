@@ -12,24 +12,23 @@
     <div class="container">
       <h1>The <code>.iprop</code> format</h1>
       <p>One self-contained binary: metadata, constants and bytecode, with no external resources.</p>
-      <p class="versions">Specification {{SPEC_VERSION}} · product {{PRODUCT_VERSION}}</p>
+      <p class="versions">Product {{PRODUCT_VERSION}}</p>
     </div>
   </div>
   <div class="container docs">
     <!-- @docs-nav format -->
     <article class="prose">
-<p>This page summarises the format. The canonical contract is the specification:
-<a href="../spec/iprop-v{{SPEC_VERSION}}.md">iprop-v{{SPEC_VERSION}}.md</a>.
-It indexes the complete frozen contract set and its retained baseline. Earlier versions remain in Git history.</p>
+<p>This page summarises the format. The canonical contract is the
+<a href="../spec/README.md">specification</a>.</p>
 
 <h2 id="versions">Versions</h2>
 <p>The format is unversioned: the four header bytes after the magic are reserved and must be
 zero in a file, in a compressed envelope and in its expanded payload, so files written before
-product 0.7 are rejected and need recompiling. The contract is the
-<a href="../spec/iprop-v1.1.md">1.1 specification</a>. Numerical, drawing, RNG and collection
+product 0.7 are rejected and need recompiling. Numerical, drawing, RNG and collection
 algorithms retain their specified behavior. Variants, archetypes and their implicit arguments
-are removed from metadata, bytecode signatures and host APIs. C clients build for API 0.7 /
-ABI 0.5; programs using normal maps or <code>seed.initial()</code> need a 1.1 runtime. The new fuel tariff and independent work/cancellation/deadline controls apply to older programs too.</p>
+are removed from metadata, bytecode signatures and host APIs. C clients build for API 0.8 /
+ABI 0.6; programs using normal maps or <code>seed.initial()</code> need a 1.1 or later runtime. There is no fuel: a host
+stops a long generation by cancelling it, and older programs run unchanged.</p>
 
 <h2 id="layout">The file layout</h2>
 <pre><code>header (20 bytes)              magic "IPRP", reserved, flags, section count
@@ -50,7 +49,7 @@ reference lowering; none of them changes the image or output bits.</p>
 <h2 id="sections">The sections</h2>
 <table>
 <tr><th>section</th><th>contents</th></tr>
-<tr><td><code>meta</code></td><td>the canvas size, the origin, the fuel budget, the input uniforms (type, name, default) and the output slots (kind, list flag, name)</td></tr>
+<tr><td><code>meta</code></td><td>the canvas size, the origin, the input uniforms (type, name, default) and the output slots (kind, list flag, name)</td></tr>
 <tr><td><code>types / collections</code></td><td>complete type descriptors and immutable list data; helper values share arena handles</td></tr>
 <tr><td><code>const</code></td><td>deduplicated pools of strings, <code>i32</code>, <code>f32</code> and colours, referenced by index</td></tr>
 <tr><td><code>code</code></td><td>the function table (names, signatures, locals, offsets), the instruction streams (4 bytes per instruction: opcode, aux, u16 operand) and the part table</td></tr>
@@ -66,8 +65,8 @@ reference lowering; none of them changes the image or output bits.</p>
 <li>A stack machine with locals and calls, and <strong>structured control flow only</strong>:
 <code>block</code>, <code>loop</code>, <code>if/else</code>, <code>br</code>, <code>br_if</code>.</li>
 <li>Branch conditions are integers; floating comparisons produce integer 0/1 conditions.</li>
-<li>Every instruction spends fuel from the budget declared in <code>meta</code>; running out aborts with
-a defined error, so every file terminates.</li>
+<li>Nothing limits how long a program runs: the host cancels a generation it no longer wants, and
+the runtime stops with a defined error.</li>
 <li>Mutable state includes render targets, declared outputs, stacks/locals and RNG streams.
 Immutable collections and surfaces share a bounded arena. Every canvas write is bounds-checked.</li>
 </ul>

@@ -27,12 +27,7 @@ function run(iprop, tool, directory) {
         assert.deepEqual(Buffer.from(wasm.data), rgba, "mask native/WASM RGBA");
         assert.deepEqual(outputBits(wasm), native.outputs, "mask output bits/RNG");
         assert.deepEqual({ x: wasm.width, y: wasm.height }, native.size);
-        ++comparisons; return { rgba, outputs: native.outputs, fuel: native.fuel };
-    }
-    function fuelLimit(binary, fuel) {
-        const assembly = base + ".ipa", result = base + "-fuel.iprop";
-        fs.writeFileSync(assembly, execFileSync(tool("ipdis"), [binary], { encoding: "utf8" }).replace(/fuel=\d+/, "fuel=" + fuel));
-        execFileSync(tool("ipa"), [assembly, "-o", result]); return result;
+        ++comparisons; return { rgba, outputs: native.outputs };
     }
     // Full image pins come only from the independent rational/disk oracle.
     const reference = require("./oracle.js").oracle("check_mask_reference.py");
@@ -45,7 +40,7 @@ function run(iprop, tool, directory) {
         }
         fs.writeFileSync(base + ".ipa", execFileSync(tool("ipdis"), [binary]));
         execFileSync(tool("ipa"), [base + ".ipa", "-o", base + "-restored.iprop"]);
-        assert.deepEqual(generate(base + "-restored.iprop"), generate(binary), "mask IPA/IPDIS and fuel");
+        assert.deepEqual(generate(base + "-restored.iprop"), generate(binary), "mask IPA/IPDIS");
     }
     // Every alpha pair, with a third clip and final source-alpha boundary.
     const grid = compile("asset t{size 256x256 draw{" +
@@ -55,7 +50,7 @@ function run(iprop, tool, directory) {
         "first=mask.from(firstImage)second=mask.from(secondImage)third=mask.from(thirdImage)" +
         "layer image(alpha=surface.source_over){clip(first){clip(second){clip(third){for y in 0..256{for x in 0..256{pixel(x,y,rgba(37,149,213,173))}}}}}}" +
         "surface.paint(image,blend=surface.source_over)}}", false, "-grid");
-    assert.deepEqual(generate(fuelLimit(grid, 20000000)).rgba, Buffer.from(reference.clip_grid_base64, "base64")); ++pins;
+    assert.deepEqual(generate(grid).rgba, Buffer.from(reference.clip_grid_base64, "base64")); ++pins;
 
     // Preserved opaque geometry determines positions; color identifies owner
     // depth, so independently assigning 128/64/32 alpha tests each blit once.
@@ -112,22 +107,19 @@ function run(iprop, tool, directory) {
         assert.deepEqual(actual.outputs[1].values,[{x:bits(state(4)&65535),y:bits(state(4)>>>16)}]);++pins;
     }
 
-    function trap(binary, message, options = {}) {
-        const flags = options.workLimit ? ["--work-limit", String(options.workLimit)] : [];
-        const png = base + "-trap.png", native = spawnSync(tool("ipgen"), [binary,"-o",png,...flags], {encoding:"utf8"});
+    function trap(binary, message) {
+        const png = base + "-trap.png", native = spawnSync(tool("ipgen"), [binary,"-o",png], {encoding:"utf8"});
         assert.equal(native.status,1,native.stderr); assert.equal(native.signal,null); assert.match(native.stderr,message);
-        assert.equal(fs.existsSync(png),false); assert.throws(() => iprop.generate(new Uint8Array(fs.readFileSync(binary)),options),message); ++traps;
+        assert.equal(fs.existsSync(png),false); assert.throws(() => iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message); ++traps;
     }
     for (const opt of [false,true]) for (const sample of [
         ["if(v==1){layer image{}region=mask.from(image)}clip(region){}", /mask is unassigned/],
         ["layer image{}region=mask.from(image)m=mask.expand(region,v+65)", /mask radius must be in 0\.\.64/],
-        ["layer image{}region=mask.from(image)m=mask.expand(region,64)", /fuel exhausted/],
         ["layer image{}region=mask.from(image)m=mask.offset(region,2147483647,0)", /mask mapping is not representable/],
     ]) trap(compile("asset t{input i32 v=0 size 2x1 draw{" + sample[0] + "}}",opt),sample[1]);
     const retainedMasks = Array.from({length:64}, (_,i) => `region${i}=mask.invert(region)`);
     const memory = compile("asset t{size 1024x1024 draw{layer image{}region=mask.from(image)" + retainedMasks.join("") + "}}", false);
-    // Isolate the existing memory boundary from the independent work guard.
-    trap(fuelLimit(memory,200000000), /generation data exceeds 64 MiB/, {workLimit:1000000000});
+    trap(memory, /generation data exceeds 64 MiB/);
     let helpers = "";
     for (let i=0;i<17;++i) helpers += `scope${i}(region:mask){clip(region){clip(region){${i<16?`scope${i+1}(region)`:""}}}}`;
     trap(compile("asset t{size 1x1 " + helpers + "draw{layer image{}region=mask.from(image)scope0(region)}}",false), /surface scope depth exceeds 32/);

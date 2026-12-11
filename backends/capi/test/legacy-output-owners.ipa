@@ -2,7 +2,7 @@
 ; output-owners.ips without instance names, so it stays format 0.4 (the
 ; parts section is v0.5). Both parts sit at {0, 0}, so the values are those
 ; of the compiled source.
-meta: size=8x8 origin=0,0 fuel=2000000
+meta: size=8x8 origin=0,0
 output: point anchor
 output: rect collider
 output: circle zone

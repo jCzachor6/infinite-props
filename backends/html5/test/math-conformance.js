@@ -30,7 +30,7 @@ function run(iprop, tool, directory) {
     const pairs = pins.map(p => p.slice(0, 2));
     for (const x of corpus) for (const y of corpus) pairs.push([x, y]);
     const encodings = pairs.flat();
-    let source = "meta: size=1x1 fuel=1000000\n" +
+    let source = "meta: size=1x1\n" +
         "output: list point p\nfn draw (  ) -> ( ):\nlocals: vec2\n";
     for (let i = 0; i < pairs.length; ++i) {
         source += `const.f32 ${100 + i * 2}\nconst.f32 ${101 + i * 2}\nvec2.make\n` +

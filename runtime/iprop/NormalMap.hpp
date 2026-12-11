@@ -42,7 +42,7 @@ u8 directionByte(double value);
 // The derived normal image of a finished root image (spec normal maps v1.1,
 // "Derived normal map"). Spends work only; throws Trap when its scratch
 // would exceed 64 MiB.
-Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& request, WorkBudget& work);
+Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& request, WorkMeter& work);
 
 } // namespace detail
 } // namespace iprop

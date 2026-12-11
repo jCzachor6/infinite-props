@@ -3,7 +3,7 @@
   "properties": {
     "schema_version": {
       "type": "integer",
-      "const": 7,
+      "const": 8,
       "description": "Language export protocol version, independent of language and product versions."
     },
     "product_version": {
@@ -753,7 +753,7 @@
                       "maximum": {
                         "type": "integer",
                         "minimum": 1,
-                        "description": "Most stream steps of one evaluation; each step after the first costs 1 fuel."
+                        "description": "Most stream steps of one evaluation."
                       }
                     },
                     "required": [
@@ -871,7 +871,7 @@
                           "maximum": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "Most stream steps of one evaluation; each step after the first costs 1 fuel."
+                            "description": "Most stream steps of one evaluation."
                           }
                         },
                         "required": [
@@ -910,13 +910,6 @@
                   ],
                   "description": "Rounding of the continuous draw for i32 bounds."
                 },
-                "fuel": {
-                  "type": "string",
-                  "enum": [
-                    "one_plus_kernel_iterations"
-                  ],
-                  "description": "Fuel of one draw: 1 plus the iterations of the pinned numerical kernels."
-                },
                 "traps": {
                   "type": "array",
                   "items": {
@@ -938,7 +931,6 @@
                 "overloads",
                 "truncation",
                 "integer_rounding",
-                "fuel",
                 "traps",
                 "effects"
               ],
@@ -1954,16 +1946,6 @@
               "const": "128_plus_4_per_pixel",
               "description": "Capture bytes."
             },
-            "capture_fuel": {
-              "type": "string",
-              "const": "two_plus_ceil_70_percent_target_pixels",
-              "description": "Capture fuel."
-            },
-            "paint_fuel": {
-              "type": "string",
-              "const": "ceil_60_percent_one_plus_source_pixels",
-              "description": "Paint fuel."
-            },
             "unset_handle": {
               "type": "string",
               "const": "trap",
@@ -2239,10 +2221,6 @@
                   "const": "paint_only",
                   "description": "Gaussian blur clip."
                 },
-                "positive_sigma_fuel": {
-                  "const": "ceil_60_percent_one_plus_K_plus_W_H_times_1_plus_2_K",
-                  "description": "Gaussian blur positive sigma fuel."
-                },
                 "scratch_bytes": {
                   "const": "8_times_W_min_H_K_channels",
                   "description": "Gaussian blur scratch bytes."
@@ -2275,7 +2253,7 @@
                   "description": "Gaussian blur scratch release."
                 },
                 "preflight": {
-                  "const": "fuel_and_shared_arena_before_filter",
+                  "const": "shared_arena_before_filter",
                   "description": "Gaussian blur preflight."
                 }
               },
@@ -2296,7 +2274,6 @@
                 "geometry",
                 "zero_sigma",
                 "clip",
-                "positive_sigma_fuel",
                 "scratch_bytes",
                 "scratch_channels",
                 "scratch_release",
@@ -2320,8 +2297,6 @@
             "paint_opcode",
             "capture_opcode",
             "capture_bytes",
-            "capture_fuel",
-            "paint_fuel",
             "unset_handle",
             "automatic_paint",
             "host_inputs",
@@ -2438,10 +2413,6 @@
                 "maximum": 255,
                 "description": "One stored byte."
               }
-            },
-            "publication_fuel": {
-              "const": 0,
-              "description": "Publication is result packing under the work budget and costs no fuel."
             },
             "axes": {
               "const": "x_right_y_up_z_toward_viewer",
@@ -2673,10 +2644,6 @@
               ],
               "additionalProperties": true
             },
-            "fuel": {
-              "const": "ceil_60_percent_one_plus_K_plus_W_H_times_5_plus_2_K",
-              "description": "Fuel of one conversion; K is the smoothing kernel width, zero without smoothing."
-            },
             "result_bytes": {
               "const": "128_plus_4_per_pixel",
               "description": "Generation-arena bytes of the result."
@@ -2690,8 +2657,8 @@
               "description": "When the scratch is released."
             },
             "preflight": {
-              "const": "fuel_and_shared_arena_before_filter",
-              "description": "Fuel and memory are checked before any allocation."
+              "const": "shared_arena_before_filter",
+              "description": "Memory is checked before any allocation."
             },
             "color_builtin": {
               "const": "color.normal",
@@ -2760,7 +2727,6 @@
             "publication",
             "published_alpha",
             "flat_rgba",
-            "publication_fuel",
             "axes",
             "byte",
             "capture_syntax",
@@ -2793,7 +2759,6 @@
             "maximum_radius",
             "opcode",
             "receiver_codes",
-            "fuel",
             "result_bytes",
             "scratch_bytes",
             "scratch_release",
@@ -2937,26 +2902,6 @@
               "const": "128_plus_1_per_pixel",
               "description": "Result bytes."
             },
-            "view_fuel": {
-              "type": "string",
-              "const": "one_no_scan",
-              "description": "View fuel."
-            },
-            "algebra_fuel": {
-              "type": "string",
-              "const": "ceil_40_percent_one_plus_zeroed_pixels_plus_result_pixels",
-              "description": "Algebra fuel."
-            },
-            "morphology_fuel": {
-              "type": "string",
-              "const": "ceil_40_percent_one_plus_zeroed_pixels_plus_all_logical_disk_samples",
-              "description": "Morphology fuel."
-            },
-            "clip_write_fuel": {
-              "type": "string",
-              "const": "one_per_active_level",
-              "description": "Clip write fuel."
-            },
             "outside_coverage": {
               "type": "integer",
               "const": 0,
@@ -3014,10 +2959,6 @@
             "clip_opcode",
             "paint_opcode",
             "result_bytes",
-            "view_fuel",
-            "algebra_fuel",
-            "morphology_fuel",
-            "clip_write_fuel",
             "outside_coverage",
             "minimum_radius",
             "maximum_radius",
@@ -3265,11 +3206,6 @@
               "const": 64,
               "description": "Fixed generation-data quota charged per export slot."
             },
-            "write_read_fuel": {
-              "type": "integer",
-              "const": 1,
-              "description": "Base instruction fuel for each write or read, without scanning."
-            },
             "section_id": {
               "type": "integer",
               "const": 10,
@@ -3293,7 +3229,6 @@
             "list_exports",
             "maximum_slots",
             "slot_bytes",
-            "write_read_fuel",
             "section_id"
           ],
           "additionalProperties": false,
@@ -4623,11 +4558,9 @@
             "type": "string",
             "enum": [
               "call_depth_limit",
-              "fuel_exhausted",
+              "stream_stack_limit",
               "generation_data_limit",
-              "work_limit",
-              "cancelled",
-              "deadline_exceeded"
+              "cancelled"
             ],
             "description": "Program-wide execution resource limits."
           },

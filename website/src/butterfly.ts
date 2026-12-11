@@ -10,7 +10,7 @@ interface PartImage {
     width: number;
     height: number;
     data: Uint8ClampedArray;
-    fuel: { used: number; budget: number; remaining: number };
+    milliseconds: number;
 }
 interface ButterflyFrame {
     type: "generated";
@@ -356,12 +356,12 @@ class ButterflyBenchmark {
         if (frame) {
             ++this.completed;
             this.totalTime += frame.milliseconds;
-            for (const name of PARTS) this.totals[name] += frame.parts[name].fuel.used;
+            for (const name of PARTS) this.totals[name] += frame.parts[name].milliseconds;
         }
         this.element.querySelector("[data-butterfly-count]")!.textContent = String(this.completed);
         this.element.querySelector("[data-butterfly-average]")!.textContent = this.completed ? (this.totalTime / this.completed).toFixed(1) : "—";
-        for (const name of PARTS) this.element.querySelector(`[data-butterfly-fuel="${name}"]`)!.textContent =
-            this.completed ? number.format(Math.round(this.totals[name] / this.completed)) : "—";
+        for (const name of PARTS) this.element.querySelector(`[data-butterfly-time="${name}"]`)!.textContent =
+            this.completed ? (this.totals[name] / this.completed).toFixed(1) : "—";
         const progress = this.element.querySelector<HTMLElement>("[data-butterfly-progress]")!;
         progress.setAttribute("aria-valuenow", String(this.completed));
         progress.style.setProperty("--progress", `${this.completed / RUN_LENGTH * 100}%`);

@@ -2,7 +2,7 @@
 
 The reference CPU interpreter compiled to WebAssembly, with a small
 JavaScript API: `generate(fileBytes, inputs) -> {width, height, data,
-outputs, fuel}`. The browser executes the exact same validated bytecode as the
+outputs, ...}`. The browser executes the exact same validated bytecode as the
 desktop tools, so every frame is byte-identical to the desktop output.
 
 ## Layout
@@ -112,15 +112,28 @@ if (lit.normal) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lit.normal.width, lit.n
 ```
 
 The raw module function takes the request as a seventh argument:
-`generate(fileBytes, seed, sizeX, sizeY, uniforms, execution, deriveNormal)`.
+`generate(fileBytes, seed, sizeX, sizeY, uniforms, execution, deriveNormal)`,
+where `execution` is `null` or `{signal, cancelFlag}`.
 
-`fuel` contains the successful invocation's `budget`, `used` and `remaining`
-fuel units, read directly from the VM. Wall-clock time is measured
-by the host and is independent of these deterministic counts.
+Two inputs cancel a generation: `signal`, any object with a boolean `aborted`
+such as an `AbortSignal`, and `cancelFlag`, an `Int32Array` over a
+`SharedArrayBuffer` whose first element another thread sets to nonzero. The
+runtime reads both while the program runs, also inside long operations.
+`generate` is synchronous, so only a worker can set `cancelFlag` during the
+call; shared memory needs a cross-origin isolated page. A cancelled generation
+throws an `Error` with `reason` 3016 at `stage` 4 and publishes no result.
+Nothing else limits how long a program runs.
+
+```js
+const flag = new Int32Array(new SharedArrayBuffer(4));
+worker.postMessage(flag);                 // the worker calls Atomics.store(flag, 0, 1)
+try { iprop.generate(bytes, { seed: 26, cancelFlag: flag }); }
+catch (error) { if (error.reason === 3016) { /* cancelled */ } }
+```
 
 ## Typed part results
 
-Generation uses the same checked C API 0.7 implementation as native hosts.
+Generation uses the same checked C API 0.8 (ABI 0.6) implementation as native hosts.
 Every output has `index`, `owner`, `count` and an ordered `parts` array in
 addition to its existing fields. Kind 3 denotes `output list part`; old float
 outputs retain their exact `valueBits`. Empty declarations remain present.

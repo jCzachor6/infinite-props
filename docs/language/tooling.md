@@ -116,7 +116,7 @@ artifact policy; binary exports use production defaults. Optimization folds
 eligible constants, removes unused pure computations and compacts pools/locals
 while preserving image/output bits, RNG order, drawing effects and runtime
 traps. `--no-opt` exposes the reference
-lowering; emitted instruction counts and total fuel may differ.
+lowering; emitted instruction counts may differ.
 
 ## Diagnostics
 
@@ -130,15 +130,12 @@ can exceed a resource limit or encounter invalid data.
 
 <!-- example: ../../examples/language/errors/compound-local.ips -->
 
-## Execution limits
+## Cancellation
 
-The compiler emits a default fuel budget of 25,000,000 in program metadata.
-The runtime applies the [current tariff](../../spec/fuel-v0.9.md) to old programs
-too; historical fuel totals are not guaranteed. Hosts independently control
-work (default 100,000,000), cancellation and monotonic deadlines through
-[execution limits](../execution-limits.md). Optimizations may reduce total fuel without
-changing image/output bits. A loop need not be statically bounded, but
-execution traps when fuel runs out.
+A loop need not be statically bounded, and nothing limits how long a program
+runs: a program that never ends runs until the host cancels the generation
+through [cancellation](../execution-limits.md). Memory is bounded by the 64 MiB
+generation arena.
 
 Canvas dimensions are limited to 16384 per side in the reference runtime.
 Hosts may impose smaller limits on dimensions or total pixel counts.
@@ -156,8 +153,9 @@ by the host; a partial image is not a successful generation result.
 
 <!-- llm: skip -->
 `--describe-language` separates each signature's intrinsic checks from its
-argument expressions and from `effect_rules.resource_traps`. Fuel exhaustion
-and the runtime call-depth limit can affect otherwise valid programs.
+argument expressions and from `effect_rules.resource_traps`. Cancellation,
+the generation arena, the stream stack and the runtime call-depth limit can
+affect otherwise valid programs.
 Operand-stack bounds are checked by executable validation; allocation failure
 is a host/resource failure rather than a signature's numeric precondition.
 

@@ -110,7 +110,7 @@ struct Prog {
     Prog& C(Color value); // const.color with pool dedup
 };
 
-// A complete single-draw file for a Prog (meta size/fuel configurable, pool
+// A complete single-draw file for a Prog (meta size configurable, pool
 // from the prog's constants).
 std::vector<u8> buildProgFile(const Prog& prog, u32 sizeX = 8, u32 sizeY = 8);
 
@@ -137,8 +137,9 @@ std::vector<u8> codeSection(const std::vector<FuncSpec>& funcs,
 // A minimal valid meta (8x8, no I/O).
 std::vector<u8> minimalMeta();
 
-// `meta` section bytes (spec §4).
-std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 fuel, bool emission, Color emColor,
+// `meta` section bytes (spec §4). `reserved` fills the eight bytes where
+// programs of 1.x keep a fuel budget; readers ignore them.
+std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 reserved, bool emission, Color emColor,
                             f32 emX, f32 emY, f32 emR,
                             const std::vector<InputSpec>& inputs,
                             const std::vector<OutputSpec>& outputs,

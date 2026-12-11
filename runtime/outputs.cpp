@@ -52,11 +52,10 @@ void writePoint(Execution& ex, u16 index, f32 x, f32 y, bool list) {
     const Vec2 read = mapping.read(Vec2{x, y});
     const Vec2 published = mapping.published(read);
     OutputSlot& slot = ex.outputSlots[index];
+    if (list) ex.allocateResource(ResourceArena::outputElementBytes());
+    else slot.points.clear(); // singular: a later write replaces the value
     slot.readPoint = {read.x, read.y};
-    if (!list) {
-        slot.points.clear(); // singular: a later write replaces the value
-    }
-    appendWork(slot.points, OutputPoint{published.x, published.y}, *ex.workBudget);
+    appendWork(slot.points, OutputPoint{published.x, published.y}, *ex.workMeter);
 }
 
 void writeRect(Execution& ex, u16 index, f32 x, f32 y, f32 w, f32 h, bool list) {
@@ -64,11 +63,10 @@ void writeRect(Execution& ex, u16 index, f32 x, f32 y, f32 w, f32 h, bool list) 
     const OutputRect read = mapping.read(OutputRect{x, y, w, h});
     const OutputRect published = mapping.published(read);
     OutputSlot& slot = ex.outputSlots[index];
+    if (list) ex.allocateResource(ResourceArena::outputElementBytes());
+    else slot.rects.clear();
     slot.readRect = read;
-    if (!list) {
-        slot.rects.clear();
-    }
-    appendWork(slot.rects, published, *ex.workBudget);
+    appendWork(slot.rects, published, *ex.workMeter);
 }
 
 void writeCircle(Execution& ex, u16 index, f32 x, f32 y, f32 r, bool list) {
@@ -76,11 +74,10 @@ void writeCircle(Execution& ex, u16 index, f32 x, f32 y, f32 r, bool list) {
     const Vec2 read = mapping.read(Vec2{x, y});
     const Vec2 published = mapping.published(read);
     OutputSlot& slot = ex.outputSlots[index];
+    if (list) ex.allocateResource(ResourceArena::outputElementBytes());
+    else slot.circles.clear();
     slot.readCircle = {read.x, read.y, r};
-    if (!list) {
-        slot.circles.clear();
-    }
-    appendWork(slot.circles, OutputCircle{published.x, published.y, r}, *ex.workBudget);
+    appendWork(slot.circles, OutputCircle{published.x, published.y, r}, *ex.workMeter);
 }
 
 } // namespace

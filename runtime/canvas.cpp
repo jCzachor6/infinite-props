@@ -29,18 +29,6 @@ i32 coordToInt(Execution& ex, f32 value, const char* what) {
     return static_cast<i32>(value);
 }
 
-// Saturating visit-count product: a huge bounding box costs the maximum
-// fuel, which then traps, instead of overflowing u64.
-u64 visitCount(i64 dx, i64 dy) {
-    if (dx <= 0 || dy <= 0) {
-        return 0;
-    }
-    if (static_cast<u64>(dx) > UINT64_MAX / static_cast<u64>(dy)) {
-        return UINT64_MAX;
-    }
-    return static_cast<u64>(dx) * static_cast<u64>(dy);
-}
-
 // A round-capped stroke sampled at integer raster coordinates, like oval.
 // Charge the full expanded control box even when it lies off canvas.
 void strokeCurve(Execution& ex, std::array<Vec2, 4> points, std::size_t count,
@@ -72,7 +60,6 @@ void strokeCurve(Execution& ex, std::array<Vec2, 4> points, std::size_t count,
     const i32 x1 = coordToInt(ex, std::ceil(right + radius), "curve x");
     const i32 y0 = coordToInt(ex, std::floor(top - radius), "curve y");
     const i32 y1 = coordToInt(ex, std::ceil(bottom + radius), "curve y");
-    ex.spend(visitCount(static_cast<i64>(x1) - x0 + 1, static_cast<i64>(y1) - y0 + 1));
     const auto kernel = count == 3
         ? math::BezierKernel::quadratic(points[0], points[1], points[2])
         : math::BezierKernel::cubic(points[0], points[1], points[2], points[3]);
@@ -130,7 +117,6 @@ void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colou
     const i32 x1 = coordToInt(ex, std::ceil(right), "poly x");
     const i32 y0 = coordToInt(ex, std::floor(top), "poly y");
     const i32 y1 = coordToInt(ex, std::ceil(bottom), "poly y");
-    ex.spend(visitCount(static_cast<i64>(x1) - x0 + 1, static_cast<i64>(y1) - y0 + 1));
 
     const std::size_t n = points.size();
     std::array<f32, 16> fixed;
@@ -155,7 +141,7 @@ void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colou
         } else {
             ex.work();
         }
-        PrepaidSteps polls{*ex.workBudget};
+        PrepaidSteps polls{*ex.workMeter};
         const auto step = [&] { if (prepaid) polls.step(); };
 
         const f32 cy = static_cast<f32>(py) + .5f;
@@ -186,7 +172,7 @@ void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colou
         std::size_t passed = 0;
         for (i64 px = from; px <= to; ++px) {
             if (prepaid) step();
-            else ex.workEach(pixelSteps);
+            else ex.work(pixelSteps);
             const f32 cx = static_cast<f32>(px) + .5f;
             bool inside = false;
             if (sorted) {
@@ -259,7 +245,6 @@ bool stepCanvas(Execution& ex, Instruction ins) {
         const i32 steps = std::max(
             1, coordToInt(ex, std::ceil(std::max(std::fabs(dx), std::fabs(dy))), "line length"));
         if (thickness > 0) {
-            ex.spend(visitCount(static_cast<i64>(steps) + 1, thickness));
             for (i32 i = 0; i <= steps; ++i) {
                 ex.work();
                 const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
@@ -332,7 +317,6 @@ bool stepCanvas(Execution& ex, Instruction ins) {
         const i32 y1 = coordToInt(ex, std::ceil(y + ry), "oval y");
         const i32 x0 = coordToInt(ex, std::floor(x - rx), "oval x");
         const i32 x1 = coordToInt(ex, std::ceil(x + rx), "oval x");
-        ex.spend(visitCount(static_cast<i64>(x1) - x0 + 1, static_cast<i64>(y1) - y0 + 1));
         const u64 rowSteps = 1u + static_cast<u64>(static_cast<i64>(x1) - x0 + 1);
         const i64 lastColumn = static_cast<i64>(ex.canvas().width) - 1;
         const i64 lastRow = static_cast<i64>(ex.canvas().height) - 1;
@@ -347,7 +331,7 @@ bool stepCanvas(Execution& ex, Instruction ins) {
             } else {
                 ex.work();
             }
-            PrepaidSteps polls{*ex.workBudget};
+            PrepaidSteps polls{*ex.workMeter};
             const f32 ny = (static_cast<f32>(py) - y) / ry;
             for (i64 px = from; px <= to; ++px) {
                 if (prepaid) polls.step();
@@ -369,7 +353,6 @@ bool stepCanvas(Execution& ex, Instruction ins) {
             ex.trap("weather cannot run in a direction capture", ErrorReason::RuntimeViolation);
         const u32 w = ex.canvas().width;
         const u32 h = ex.canvas().height;
-        ex.spend(static_cast<u64>(w) * h);
         for (u32 y = 0; y < h; ++y) {
             ex.work();
             for (u32 x = 0; x < w; ++x) {

@@ -8,7 +8,7 @@ const params=[[0,0,0],[90,0,0],[180,0,0],[270,0,0],[0,1,0],[0,0,1],[90,0,1],[90,
 const opcodes=[0x18,0x19,0x1a,0x1b,0x1c,0x1d,0x1e,0x1f,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x67,0x68];
 const arities=[2,1,1,1,1,2,1,1,1,1,1,5,2,2,1,1];
 const sha=data=>crypto.createHash('sha256').update(data).digest('hex');
-function probeArgs(input,budget=1000000000,occupied=0){const c=ref.defaults(input);return[c.kind,c.rot,c.mx,c.my,...c.at.map(ref.bits),c.appearance,...c.scale.map(ref.bits),c.sourceD4,...c.origin,c.clip,c.mode,c.background,c.maskMode,budget,occupied,c.place].map(String);}
+function probeArgs(input,occupied=0){const c=ref.defaults(input);return[c.kind,c.rot,c.mx,c.my,...c.at.map(ref.bits),c.appearance,...c.scale.map(ref.bits),c.sourceD4,...c.origin,c.clip,c.mode,c.background,c.maskMode,occupied,c.place].map(String);}
 function compact(r){const {canvas,...rest}=r;return {...rest,canvas_sha256:sha(Buffer.from(canvas))};}
 const color=c=>'#'+c.map(n=>n.toString(16).padStart(2,'0')).join('');
 const point=p=>'{'+p.map(n=>Math.fround(n).toString()).join(',')+'}';
@@ -52,7 +52,7 @@ function shapePixels(mask){const pixels=Array(32*32*4).fill(0);for(let y=0;y<mas
 function run(iprop,tool,directory,probes={}){
     const owned=!directory;if(owned)directory=fs.mkdtempSync(path.join(os.tmpdir(),'iprop-dynamic-parts-'));
     const base=path.join(directory,'dynamic-parts'),corpus=JSON.parse(fs.readFileSync(fixture));
-    // Core records come from the independent reference; only fuel, bytes and the canvas digest are stored.
+    // Core records come from the independent reference; only bytes and the canvas digest are stored.
     const keys=['original','view','mask','creations','released'],derived=corpus.cases.map(c=>{const e=ref.reference(c);return Object.fromEntries(keys.map(k=>[k,e[k]]));});
     assert.equal(sha(JSON.stringify(derived)),corpus.reference_sha256,'dynamic part reference outputs changed');
     corpus.cases.forEach((c,i)=>{c.result={...derived[i],...c.result};});
@@ -66,12 +66,11 @@ function run(iprop,tool,directory,probes={}){
     function generate(bytes,expected,trace,scene){fs.writeFileSync(base+'.iprop',bytes);const seed=scene?scene.seed:26;
         const result=JSON.parse(invoke('ipgen',[base+'.iprop','--seed',String(seed),'--float-bits','-o',base+'.png']));
         const image=decodePng(fs.readFileSync(base+'.png'));
-        if(scene){assert.equal(sha(image.data),scene.rgba_sha256);assert.equal(result.fuel.spent,scene.fuel);assert.deepEqual([image.width,image.height],scene.size);}
+        if(scene){assert.equal(sha(image.data),scene.rgba_sha256);assert.deepEqual([image.width,image.height],scene.size);}
         if(expected)assert.deepEqual([...image.data],expected,'independent dynamic part RGBA');
         if(trace)assert.deepEqual(result.outputs[0].values,trace,'independent effective part metadata and unchanged RNG');
         if(iprop){const wasm=iprop.generate(bytes,{seed});assert.deepEqual([...wasm.data],[...image.data],'whole native/WASM dynamic part render');
-            assert.deepEqual(outputBits(wasm.outputs),result.outputs);
-            assert.equal(wasm.fuel.used,result.fuel.spent);assert.equal(wasm.fuel.remaining,result.fuel.budget-result.fuel.spent);assert.equal(wasm.fuel.budget,result.fuel.budget);}
+            assert.deepEqual(outputBits(wasm.outputs),result.outputs);}
         generations++;return result;
     }
     function reject(bytes,message,validation=false){fs.writeFileSync(base+'.iprop',bytes);fs.rmSync(base+'-failed.png',{force:true});
@@ -83,23 +82,21 @@ function run(iprop,tool,directory,probes={}){
         for(const c of corpus.cases){const expected=ref.reference(c);
             assert.equal(c.result.canvas_sha256,sha(Buffer.from(expected.canvas)),c.name+' oracle full RGBA digest');
             if(hasNative){const r=JSON.parse(execFileSync(nativeProbe,probeArgs(c),{encoding:'utf8'}));
-                assert.deepEqual(compact(r),c.result,c.name+' full core/fuel/bytes pin');for(const key of Object.keys(expected))assert.deepEqual(r[key],expected[key],c.name+' native '+key);records++;}
+                assert.deepEqual(compact(r),c.result,c.name+' full core/bytes pin');for(const key of Object.keys(expected))assert.deepEqual(r[key],expected[key],c.name+' native '+key);records++;}
             if(hasWasm){const r=JSON.parse(execFileSync('node',[probes.wasm,...probeArgs(c)],{encoding:'utf8'}));
-                assert.deepEqual(compact(r),c.result,c.name+' WASM full core/fuel/bytes pin');for(const key of Object.keys(expected))assert.deepEqual(r[key],expected[key],c.name+' WASM '+key);records++;}
+                assert.deepEqual(compact(r),c.result,c.name+' WASM full core/bytes pin');for(const key of Object.keys(expected))assert.deepEqual(r[key],expected[key],c.name+' WASM '+key);records++;}
         }
         for(const c of corpus.core_failures||[])for(const [name,command,prefix] of [[hasNative?'native':'',nativeProbe,[]],[hasWasm?'WASM':'','node',[probes.wasm]]]){
             if(!name)continue;const result=spawnSync(command,[...prefix,...probeArgs(c)],{encoding:'utf8'});
             assert.equal(result.status,4,result.stderr);assert.match(result.stderr,/scale does not match/);assert.equal(result.stdout,'');coreRejections++;
         }
         for(const boundary of corpus.resource_boundaries||[]){const c=corpus.cases.find(c=>c.name===boundary.name);assert(c);
-            assert.equal(boundary.source_bytes,c.result.sourceBytes);assert.equal(boundary.core_fuel,c.result.fuel);
+            assert.equal(boundary.source_bytes,c.result.sourceBytes);
             for(const [name,command,prefix] of [[hasNative?'native':'',nativeProbe,[]],[hasWasm?'WASM':'','node',[probes.wasm]]]){
                 if(!name)continue;
-                const attempt=(fuel,free)=>spawnSync(command,[...prefix,...probeArgs(c,fuel,free===undefined?0:64*1024*1024-boundary.source_bytes-free)],{encoding:'utf8'});
-                for(const [fuel,free] of [[boundary.core_fuel,undefined],[1e9,boundary.minimum_free_bytes]]){
-                    const result=attempt(fuel,free);assert.equal(result.status,0,result.stderr);assert.deepEqual(compact(JSON.parse(result.stdout)),c.result,name+' exact resource boundary');}
-                for(const [fuel,free,message] of [[boundary.core_fuel-1,undefined,/fuel exhausted/],[1e9,boundary.minimum_free_bytes-1,/64 MiB/]]){
-                    const result=attempt(fuel,free);assert.equal(result.status,4,result.stderr);assert.match(result.stderr,message);assert.equal(result.stdout,'','failed core operation publishes no partial record');}
+                const attempt=free=>spawnSync(command,[...prefix,...probeArgs(c,64*1024*1024-boundary.source_bytes-free)],{encoding:'utf8'});
+                {const result=attempt(boundary.minimum_free_bytes);assert.equal(result.status,0,result.stderr);assert.deepEqual(compact(JSON.parse(result.stdout)),c.result,name+' exact resource boundary');}
+                {const result=attempt(boundary.minimum_free_bytes-1);assert.equal(result.status,4,result.stderr);assert.match(result.stderr,/64 MiB/);assert.equal(result.stdout,'','failed core operation publishes no partial record');}
             }
             resourceBoundaries.push({...boundary,native:hasNative,wasm:hasWasm});
         }

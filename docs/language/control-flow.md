@@ -35,8 +35,5 @@ Helper returns leave caller scopes active. See [surface scopes](surfaces.md#clip
 
 <!-- llm: skip -->
 The second example deliberately fails the integer condition check. A
-nonterminating loop instead compiles and exhausts runtime fuel:
-
-<!-- example: ../../examples/language/traps/fuel.ips -->
-
-See [execution limits](tooling.md#execution-limits) for host control of fuel.
+nonterminating loop compiles and runs until the host cancels the generation;
+see [cancellation](tooling.md#cancellation).

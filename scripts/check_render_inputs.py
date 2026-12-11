@@ -14,7 +14,7 @@ def render(executable, *arguments):
 
 def pixels(executable, program, out, *inputs):
     result = render(executable, program, out, *inputs)
-    if result.returncode != 0 or result.stderr or not result.stdout.startswith('image=8x8 fuel_used='):
+    if result.returncode != 0 or result.stderr or not result.stdout.startswith('image=8x8 output_elements='):
         raise RuntimeError(f'render {inputs} failed ({result.returncode}): {result.stderr}{result.stdout}')
     data = out.read_bytes()
     if not data.startswith(HEADER) or len(data) != len(HEADER) + 8 * 8 * 4:

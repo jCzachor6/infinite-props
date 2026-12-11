@@ -170,21 +170,16 @@ TEST_CASE("a function may end without an explicit return") {
     REQUIRE_NOTHROW(runFile(bytes));
 }
 
-TEST_CASE("fuel exhaustion traps at the overspending instruction") {
-    // 11 nops; the 11th spends beyond a budget of 10.
+TEST_CASE("the reserved meta bytes of a 1.x fuel budget do not limit a run") {
+    // 11 nops under the budget of 10 that a 1.x runtime would enforce.
     std::vector<u8> body;
     for (int i = 0; i < 11; ++i) {
         for (const auto& b : ins(0x00, 0, 0)) body.push_back(b);
     }
-    const auto meta = metaSection(8, 8, 0, 0, 10, false, {}, 0, 0, 0, {}, {});
-    const auto bytes = fullFile(meta, richPool({"draw"}), codeSection({drawSpec(body)}, {}));
-
-    // Draw stream starts at rel 24 (entry = 20); instruction 10 at +40.
-    expectTrap(bytes, {}, "fuel exhausted", 22 + 40);
-
-    // A budget of exactly 11 runs.
-    const auto okMeta = metaSection(8, 8, 0, 0, 11, false, {}, 0, 0, 0, {}, {});
-    REQUIRE_NOTHROW(runFile(fullFile(okMeta, richPool({"draw"}), codeSection({drawSpec(body)}, {}))));
+    for (const u64 reserved : {u64{0}, u64{10}}) {
+        const auto meta = metaSection(8, 8, 0, 0, reserved, false, {}, 0, 0, 0, {}, {});
+        REQUIRE_NOTHROW(runFile(fullFile(meta, richPool({"draw"}), codeSection({drawSpec(body)}, {}))));
+    }
 }
 
 TEST_CASE("oversized requested dimensions trap before execution") {

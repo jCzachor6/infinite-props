@@ -196,12 +196,12 @@ TEST_CASE("part canvases and blits inherit source-over across nested D4 and scal
 TEST_CASE("paint canonicalizes transparent hidden RGB only in source-over", "[source-over]") {
     const auto bytes = compileChecked("asset t{size 1x1 draw{layer image{}surface.paint(image)}}",false);
     const auto file = loadFile(bytes);
-    detail::Execution ex(file); ex.target = RenderTarget::create(1,1,{1,1}); ex.frames.push_back({}); ex.fuel = 100;
+    detail::Execution ex(file); ex.target = RenderTarget::create(1,1,{1,1}); ex.frames.push_back({});
     auto source = RenderTarget::create(1,1,{1,1}); source.canvas().at(0,0) = {255,7,9,0};
     const auto handle = source.view(); ex.canvas().at(0,0) = {17,23,29,0};
     detail::paintSurface(ex,handle); CHECK(ex.canvas().at(0,0) == Color{17,23,29,0});
     detail::paintSurface(ex,handle,CompositionMode::SourceOver); CHECK(ex.canvas().at(0,0) == Color{});
-    CHECK(ex.target.mode == CompositionMode::Legacy); CHECK(ex.fuel == 100);
+    CHECK(ex.target.mode == CompositionMode::Legacy);
     ex.canvas().at(0,0) = {17,23,29,128};
     detail::paintSurface(ex,handle,CompositionMode::SourceOver); CHECK(ex.canvas().at(0,0) == Color{17,23,29,128});
     CHECK(validCompositionMode(2)); CHECK_FALSE(validCompositionMode(3)); CHECK_FALSE(validCompositionMode(257));

@@ -100,19 +100,19 @@ TEST_CASE("distinct description snapshots compare contents without draws or buff
     CHECK(std::get<SamplerValue>(samplers.data->elements[1]).data==other);
 }
 
-TEST_CASE("list methods share unchanged data and preflight fixed fuel and actual result quota", "[list-methods]") {
+TEST_CASE("list methods share unchanged data and preflight the actual result quota", "[list-methods]") {
     const auto file=loadFile(compile("asset t{size 1x1 draw{items=[3,1,3,2]copy=items.distinct().sort()}}"));
     const auto descriptor=static_cast<u16>(std::find(file.collections.types.begin(),file.collections.types.end(),ValueType::list(ValueType::I32))-file.collections.types.begin());
     const auto input=list(ValueType::I32,{i32{3},i32{1},i32{3},i32{2}});const auto work=checkListSelection(input,false).work;CHECK(work==14);
-    detail::Execution ex(file);ex.frames.emplace_back();ex.fuel=100;ex.frame().stream=26;ex.push(input);
+    detail::Execution ex(file);ex.frames.emplace_back();ex.frame().stream=26;ex.push(input);
     REQUIRE(detail::stepCollections(ex,{Opcode::ListDistinct,0,descriptor}));const auto result=std::get<ListValue>(ex.pop());
-    CHECK(ex.fuel==86);CHECK(ex.resources.bytes==ResourceArena::listBytes(3));CHECK(ex.frame().stream==26);
+    CHECK(ex.resources.bytes==ResourceArena::listBytes(3));CHECK(ex.frame().stream==26);
     const auto stable=list(ValueType::I32,{i32{1},i32{2},i32{3}});ex.push(stable);
     REQUIRE(detail::stepCollections(ex,{Opcode::ListSort,0,descriptor}));CHECK(std::get<ListValue>(ex.pop()).data==stable.data);
     CHECK(ex.resources.bytes==ResourceArena::listBytes(3));
-    for(const bool fuel:{false,true}){
-        detail::Execution limited(file);limited.frames.emplace_back();limited.fuel=fuel?work-1:100;limited.push(input);
-        if(!fuel)limited.resources.bytes=kMaxGenerationData-ResourceArena::listBytes(3)+1;
+    {
+        detail::Execution limited(file);limited.frames.emplace_back();limited.push(input);
+        limited.resources.bytes=kMaxGenerationData-ResourceArena::listBytes(3)+1;
         CHECK_THROWS_AS(detail::stepCollections(limited,{Opcode::ListDistinct,0,descriptor}),Trap);CHECK(limited.resources.lists.empty());
     }
     for(const auto item:kListElementTypes){const auto empty=list(item,{});CHECK(transformed(empty,false).data==empty.data);if(isSortableList(empty.type))CHECK(transformed(empty,true).data==empty.data);}

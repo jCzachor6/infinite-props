@@ -35,7 +35,7 @@ for the format and features in this handbook. Earlier SDKs follow their own tagg
 <table>
 <tr><th>tool</th><th>what it does</th></tr>
 <tr><td><code>ipc</code></td><td>compile <code>.ips</code> → <code>.iprop</code></td></tr>
-<tr><td><code>ipgen</code></td><td>render a <code>.iprop</code> to a PNG and print the result JSON (outputs and fuel)</td></tr>
+<tr><td><code>ipgen</code></td><td>render a <code>.iprop</code> to a PNG and print the result JSON (inputs and outputs)</td></tr>
 <tr><td><code>ipsheet</code></td><td>render a consecutive seed grid</td></tr>
 <tr><td><code>ipdis</code></td><td>disassemble a binary, optionally with source lines</td></tr>
 <tr><td><code>ipval</code></td><td>validate a binary</td></tr>
@@ -66,9 +66,8 @@ for the format and features in this handbook. Earlier SDKs follow their own tagg
 <pre><code>ipc rock.ips -o rock.iprop
 ipgen rock.iprop --seed 7 -o rock.png</code></pre>
 <p><code>ipgen</code> writes the image and prints the result: the structured outputs your game reads
-next to the pixels, and the fuel the run spent.</p>
-<pre><code>"fuel": {"budget": 25000000, "spent": 868},
-"outputs": [
+next to the pixels.</p>
+<pre><code>"outputs": [
   {"name": "collider", "kind": "rect", "list": false,
    "values": [{"x": 18, "y": 36, "w": 28, "h": 20}]}
 ]</code></pre>

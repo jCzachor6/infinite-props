@@ -1,5 +1,5 @@
 ; Noise-field corpus entry: a per-pixel value-noise gradient.
-meta: size=64x64 fuel=2000000
+meta: size=64x64
 fn draw (  ) -> ( ):
   locals: i32 i32 f32
   const.i32 0

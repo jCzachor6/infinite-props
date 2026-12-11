@@ -39,7 +39,6 @@ namespace InfiniteProps
         public uint Height { get; internal set; }
         public float OriginX { get; internal set; }
         public float OriginY { get; internal set; }
-        public ulong Fuel { get; internal set; }
         public byte[] EmissionColor { get; internal set; }
         public float EmissionOffsetX { get; internal set; }
         public float EmissionOffsetY { get; internal set; }
@@ -59,14 +58,8 @@ namespace InfiniteProps
     }
     public sealed class Statistics
     {
-        public ulong FuelBudget { get; internal set; }
-        public ulong FuelRemaining { get; internal set; }
-        public ulong FuelUsed { get; internal set; }
         public ulong ImageByteCount { get; internal set; }
         public ulong OutputElementCount { get; internal set; }
-        public ulong WorkBudget { get; internal set; }
-        public ulong WorkRemaining { get; internal set; }
-        public ulong WorkUsed { get; internal set; }
     }
     public enum ImageKind : uint { Normal = 1 }
     public enum ImageSource : uint { Authored = 1, Derived = 2 }
@@ -180,11 +173,11 @@ namespace InfiniteProps
             {
                 var library = Native.Sized<Native.Library>();
                 error.Check(Native.iprop_library_query_ex(ref library, ref error.Value));
-                // Bits 18-22: part outputs, result resources, execution limits,
-                // auxiliary images and the derived normal image.
-                if (library.ApiMajor != 0 || library.ApiMinor < 7 || library.AbiMajor != 0 || library.AbiMinor != 5 ||
+                // Bits 18-22: part outputs, result resources, execution limits
+                // (cancellation), auxiliary images and the derived normal image.
+                if (library.ApiMajor != 0 || library.ApiMinor < 8 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
                     (library.Capabilities & (31UL << 18)) != (31UL << 18))
-                    throw new NotSupportedException("Infinite Props requires C API 0.7 / ABI 0.5 with typed results, execution limits and auxiliary images");
+                    throw new NotSupportedException("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images");
                 IntPtr pointer;
                 error.Check(Native.iprop_program_load_ex(bytes.Length == 0 ? new byte[1] : bytes,
                     (ulong)bytes.LongLength, out pointer, ref error.Value));
@@ -194,7 +187,7 @@ namespace InfiniteProps
                     var meta = Native.Sized<Native.Meta>();
                     error.Check(Native.iprop_program_query(handle, ref meta, ref error.Value));
                     Metadata = new Metadata { Width = meta.Width, Height = meta.Height,
-                        OriginX = meta.OriginX, OriginY = meta.OriginY, Fuel = meta.Fuel,
+                        OriginX = meta.OriginX, OriginY = meta.OriginY,
                         EmissionColor = meta.HasEmission == 0 ? null : new[] { meta.EmissionColor.R, meta.EmissionColor.G, meta.EmissionColor.B, meta.EmissionColor.A },
                         EmissionOffsetX = meta.EmissionX, EmissionOffsetY = meta.EmissionY,
                         EmissionRadius = meta.EmissionRadius, ContainerFlags = meta.ContainerFlags };
@@ -296,8 +289,6 @@ namespace InfiniteProps
             Marshal.Copy(image.Pixels, rgba, 0, rgba.Length);
             var stats = Native.Sized<Native.Stats>();
             error.Check(Native.iprop_result_query_stats(result, ref stats, ref error.Value));
-            var work = Native.Sized<Native.WorkStats>();
-            error.Check(Native.iprop_result_query_work(result, ref work, ref error.Value));
             uint count;
             error.Check(Native.iprop_result_output_count(result, out count, ref error.Value));
             var outputs = new List<Output>();
@@ -336,9 +327,7 @@ namespace InfiniteProps
             return new GeneratedImage { Width = image.Width, Height = image.Height, RowStride = image.RowStride,
                 PixelFormat = image.PixelFormat, AlphaMode = image.AlphaMode, StorageOrigin = image.Origin,
                 Rgba = rgba, Outputs = outputs.AsReadOnly(), Resources = ReadResources(result, error), Images = images.AsReadOnly(), Statistics = new Statistics {
-                    FuelBudget = stats.FuelBudget, FuelRemaining = stats.FuelRemaining, FuelUsed = stats.FuelUsed,
-                    ImageByteCount = stats.ImageByteCount, OutputElementCount = stats.OutputElementCount,
-                    WorkBudget = work.Budget, WorkRemaining = work.Remaining, WorkUsed = work.Used } };
+                    ImageByteCount = stats.ImageByteCount, OutputElementCount = stats.OutputElementCount } };
         }
         public void Dispose() { lock (gate) handle.Dispose(); }
     }
@@ -348,7 +337,7 @@ namespace InfiniteProps
 #if UNITY_IOS && !UNITY_EDITOR
         private const string LibraryName = "__Internal";
 #elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN || IPROP_WINDOWS
-        private const string LibraryName = "ipropc-0.5";
+        private const string LibraryName = "ipropc-0.6";
 #else
         private const string LibraryName = "ipropc";
 #endif
@@ -388,10 +377,10 @@ namespace InfiniteProps
         [StructLayout(LayoutKind.Sequential)] internal struct Library { internal uint Size, ProductMajor, ProductMinor, ProductPatch, ApiMajor, ApiMinor, AbiMajor, AbiMinor, FormatMajor, FormatMinorMin, FormatMinorMax; internal ulong Capabilities; }
         [StructLayout(LayoutKind.Sequential)] internal struct Options { internal uint Size, Flags, Seed, Width, Height; }
         [StructLayout(LayoutKind.Sequential)] internal struct Error { internal uint Size, Status, Reason, Stage; internal ulong ByteOffset; internal uint LocationFlags, OffsetSpace, FunctionIndex, PC, DebugLine; internal IntPtr Message; internal uint MessageCapacity; internal ulong MessageRequired; internal uint MessageTruncated; }
-        [StructLayout(LayoutKind.Sequential)] internal struct Meta { internal uint Size, Width, Height; internal float OriginX, OriginY; internal ulong Fuel; internal uint HasEmission; internal Color EmissionColor; internal float EmissionX, EmissionY, EmissionRadius; internal uint FormatMajor, FormatMinor, ContainerFlags; }
+        [StructLayout(LayoutKind.Sequential)] internal struct Meta { internal uint Size, Width, Height; internal float OriginX, OriginY; internal uint HasEmission; internal Color EmissionColor; internal float EmissionX, EmissionY, EmissionRadius; internal uint FormatMajor, FormatMinor, ContainerFlags; }
         [StructLayout(LayoutKind.Sequential)] internal struct InputInfo { internal uint Size, Flags, Index, Type; internal Utf8View Name; internal Color Color; internal float F; internal uint U; }
         [StructLayout(LayoutKind.Sequential)] internal struct Image { internal uint Size, Flags, Width, Height; internal ulong ByteCount, RowStride; internal uint PixelFormat, AlphaMode, Origin; internal IntPtr Pixels; }
-        [StructLayout(LayoutKind.Sequential)] internal struct Stats { internal uint Size, Flags; internal ulong FuelBudget, FuelRemaining, FuelUsed, ImageByteCount, OutputElementCount; }
+        [StructLayout(LayoutKind.Sequential)] internal struct Stats { internal uint Size, Flags; internal ulong ImageByteCount, OutputElementCount; }
         [StructLayout(LayoutKind.Sequential)] internal struct OutputView { internal uint Size, Flags, Index, Owner, Kind, IsList, Count, Stride; internal Utf8View Name; internal IntPtr Values; }
         [StructLayout(LayoutKind.Sequential)] internal struct AuxInfo { internal uint Size, Flags, Index, Kind; internal Utf8View Name; }
         [StructLayout(LayoutKind.Sequential)] internal struct AuxImage { internal uint Size, Flags, Index, Kind, Source, Width, Height; internal ulong ByteCount, RowStride; internal uint PixelFormat, AlphaMode, Origin; internal Utf8View Name; internal IntPtr Pixels; }

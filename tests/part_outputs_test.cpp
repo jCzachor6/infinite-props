@@ -253,7 +253,7 @@ TEST_CASE("part exports retain holes rasters and immutable views without copying
     std::weak_ptr<const GeometryData> geometryWeak;
     {
         LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);
-        ex.target=RenderTarget::create(16,16,{1,1});ex.frames.emplace_back();ex.fuel=1000000;
+        ex.target=RenderTarget::create(16,16,{1,1});ex.frames.emplace_back();
         ex.outputSlots.emplace_back();ex.outputSlots.back().kind=OutputKind::Part;ex.outputSlots.back().isList=true;
         ex.slotOwner.push_back(detail::kNoPartIndex);
         const Regions2dValue regions{geometry_fixture::holes(ex)};geometryWeak=regions.data;

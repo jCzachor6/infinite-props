@@ -57,11 +57,11 @@ async function main() {
          ...(fs.existsSync(dynamicPartsProbe)?{dynamicPartsWasm:dynamicPartsProbe}:{}),
          ...(fs.existsSync(partExportsProbe)?{partExportsWasm:partExportsProbe}:{})});
     const executionLimits = require("./execution-limits-conformance.js");
-    const workTool = name => path.join(toolsDir, name + (process.platform === "win32" ? ".exe" : ""));
-    const work = executionLimits.run(iprop, workTool);
-    const worker = await executionLimits.workerCancellation(iprop, workTool);
+    const tool = name => path.join(toolsDir, name + (process.platform === "win32" ? ".exe" : ""));
+    const cancellation = executionLimits.run(iprop, tool);
+    const worker = await executionLimits.workerCancellation(iprop, tool);
     const compression = require("./compression-conformance.js").run(iprop, toolsDir);
-    report({ passed: result.passed && native.passed, golden: result, native, compression, executionLimits: { ...work, worker } });
+    report({ passed: result.passed && native.passed, golden: result, native, compression, executionLimits: { ...cancellation, worker } });
     if (result.passed && native.passed) {
         console.log("conformance: PASS (" + conformance.GOLDEN.length + " entries)");
         console.log("native/WASM compression: PASS (" + compression.images + " exact current images; " + compression.rejections + " matching rejected envelopes)");
@@ -153,14 +153,15 @@ async function main() {
             native.partExportsV09.rejections + " bytecode rejections; checked C API=" + native.partExportsV09.checkedCapi +
             "; core native=" + native.partExportsV09.internalNative + ", WASM=" + native.partExportsV09.internalWasm + ")");
         console.log("native/WASM normal maps: PASS (" + native.normalMaps.vectors + " independent vectors; " +
-            native.normalMaps.generations + " exact generations; " + native.normalMaps.workPairs + " exact C/WASM work counters; " +
+            native.normalMaps.generations + " exact generations; " + native.normalMaps.probePairs + " public C entry comparisons; " +
             native.normalMaps.orientations + " part orientations; " + native.normalMaps.traps + " matching traps; " +
             native.normalMaps.rejections + " bytecode rejections)");
         console.log("native/WASM named seeds: PASS (" + native.namedSeeds.vectors + " independent vectors; " +
             native.namedSeeds.checked + " exact seeds; " + native.namedSeeds.generations + " exact generations; " +
             native.namedSeeds.rejections + " bytecode rejections)");
         console.log("public WASM shared part fixtures: PASS (" + native.partExportsV09.sharedBindingScenes + " complete C++/C scenes and independent lifetime)");
-        console.log("native/WASM work limits: PASS (" + work.pipelines + " pipelines; " + work.nativePairs + " exact C/native/WASM counters; worker cancellation inside noise.mask)");
+        console.log("native/WASM cancellation: PASS (" + cancellation.pipelines + " pipelines; " + cancellation.nativePairs +
+            " exact C/WASM pixel and output pairs; " + cancellation.cancellations + " cancelled; worker cancellation inside noise.mask)");
         if (publishCorpus) publishCorpus();
         process.exit(0);
     }

@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
         iprop_program_meta(program, &meta);
         iprop_program_free(program); program = nullptr;
         std::cout << std::setprecision(17) << "{\"schema_version\":1,\"warmup\":2,\"iterations\":" << iterations
-                  << ",\"width\":" << meta.size_x << ",\"height\":" << meta.size_y << ",\"fuel_budget\":" << meta.fuel << ',';
+                  << ",\"width\":" << meta.size_x << ",\"height\":" << meta.size_y << ',';
         printSamples("load", loads); std::cout << ','; printSamples("generate", generates);
         std::cout << ",\"results\":[";
         for (unsigned i = 0; i < iterations; ++i) {

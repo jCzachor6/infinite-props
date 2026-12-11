@@ -60,7 +60,7 @@ TEST_CASE("f32 NaN payload survives the const pool bit-exactly") {
     REQUIRE(readBits == nanBits);
 }
 
-TEST_CASE("meta without emission parses completely") {
+TEST_CASE("meta without emission parses completely and ignores the reserved bytes") {
     const auto poolBytes = namesPool({"palette", "scale", "count", "collider", "anchors"});
     const auto metaBytes = metaSection(192, 192, 96.f, 170.f, 0x123456789ABull, false,
                                        {}, 0, 0, 0,
@@ -76,7 +76,6 @@ TEST_CASE("meta without emission parses completely") {
     REQUIRE(meta.sizeX == 192);
     REQUIRE(meta.sizeY == 192);
     REQUIRE(meta.origin == Vec2{96.f, 170.f});
-    REQUIRE(meta.fuel == 0x123456789ABull);
     REQUIRE_FALSE(meta.hasEmission);
 
     REQUIRE(meta.inputs.size() == 3);
@@ -175,9 +174,6 @@ TEST_CASE("invalid meta fixtures fail with located errors") {
     // sizeX = 0 (size block starts at meta offset 0).
     expectMetaError(metaSection(0, 64, 0, 0, 10, false, {}, 0, 0, 0, {}, {}), pool,
                     0, "positive");
-    // fuel = 0 (fuel at 16).
-    expectMetaError(metaSection(64, 64, 0, 0, 0, false, {}, 0, 0, 0, {}, {}), pool,
-                    16, "fuel");
     // Unknown flag bit (flags at 24).
     expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {}, {}, 2),
                     pool, 24, "flag");

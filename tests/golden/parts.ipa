@@ -1,6 +1,6 @@
 ; Parts-composition corpus entry: a part with a structured output, called
 ; by the root and propagated into a root output.
-meta: size=32x32 fuel=100000
+meta: size=32x32
 output: point center
 part stamp:
   meta: size=16x16 origin=8,8

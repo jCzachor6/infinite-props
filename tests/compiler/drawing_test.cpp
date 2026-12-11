@@ -42,7 +42,7 @@ asset t {
     REQUIRE(fromIps.canvas.at(8, 8) == Color{255, 0, 0, 255});
 
     const std::string ipa = R"(
-meta: size=16x16 origin=0,0 fuel=1000000
+meta: size=16x16 origin=0,0
 output: point p
 fn cover ( vec2 ) -> ( f32 ):
   local.get 0
@@ -108,7 +108,7 @@ asset t {
     REQUIRE(bits(fromIps.outputs[0].points[0].y) == 0x40820079u);
 
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: f32 vec2 f32
@@ -164,7 +164,7 @@ asset t {
     REQUIRE(fromIps.canvas.at(2, 0) == Color{0x40, 0x40, 0x40, 0xff});
 
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 fn draw (  ) -> ( ):
   locals: color color color
   const.color #ff0000ff
@@ -222,7 +222,7 @@ asset t {
     REQUIRE(fromIps.outputs[0].points[0].y == 6.f);  // q.x + d = 5 + 1
 
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: vec2 vec2 f32

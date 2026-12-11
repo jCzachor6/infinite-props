@@ -1,6 +1,6 @@
 ; Regression fixture from BUG-REPORT-wasm-divergence.md. The third pixel
 ; is #598190ff on both backends; the old PNG harness decoded it incorrectly.
-meta: size=64x64 fuel=1000000
+meta: size=64x64
 fn draw (  ) -> ( ):
   locals: i32 f32
   const.i32 0

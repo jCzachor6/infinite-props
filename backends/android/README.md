@@ -1,6 +1,6 @@
 # Android / Kotlin
 
-The JNI/Kotlin wrapper requires C API 0.7 / ABI 0.5. `OutputKind.PART` exposes
+The JNI/Kotlin wrapper requires C API 0.8 / ABI 0.6. `OutputKind.PART` exposes
 ordered `parts` with the complete [C snapshot](../../docs/c-api-part-outputs.md).
 `image.resource(id)` resolves nonzero IDs in the shared `resources` table;
 zero is an absent optional texture and `UInt.MAX_VALUE` denotes no region for
@@ -70,14 +70,12 @@ val lit = program.generate(seed = 7u, deriveNormal = DerivedNormal())
 val normalBitmap = lit.normal?.toBitmap()
 ```
 
-`generate(..., limits = ExecutionLimits(...))` accepts unsigned `workLimit`,
-`timeoutNanoseconds` and an optional `CancellationToken`. Zero work selects the
-finite native default; zero timeout disables the monotonic clock. A separate
-thread can call `token.cancel()` during a synchronous generation. Use `use` or
-`close()` for tokens; closing defers native destruction until active generation
-leases finish. Statistics add `workBudget`, `workRemaining` and `workUsed`.
-`IpropException.reason` distinguishes work (3015), cancel (3016) and deadline
-(3017). The same tests run through host JNI and Android instrumentation.
+`generate(..., limits = ExecutionLimits(cancellation = token))` takes an
+optional `CancellationToken`; only cancellation stops a running generation. A
+separate thread can call `token.cancel()` during a synchronous generation. Use
+`use` or `close()` for tokens; closing defers native destruction until active
+generation leases finish. A cancelled generation throws `IpropException` with
+reason 3016. The same tests run through host JNI and Android instrumentation.
 
 ## Verify
 

@@ -29,7 +29,7 @@ int main() {
             // The expected bytes, computed before any failure is armed.
             std::vector<Color> reference;
             {
-                detail::Execution ex(file); ex.frames.emplace_back(); ex.fuel = 1000000;
+                detail::Execution ex(file); ex.frames.emplace_back();
                 ex.push(mask ? Value(MaskValue{source, {}}) : Value(LayerValue{source, {}}));
                 ex.push(3.0f); ex.push(smoothing);
                 if (!detail::stepNormalMap(ex, {Opcode::SurfaceNormal, mask, 0})) return 1;
@@ -40,7 +40,7 @@ int main() {
                 for (std::size_t limit = 0; limit < 64; ++limit) {
                     const auto baseline = live;
                     {
-                        detail::Execution ex(file); ex.frames.emplace_back(); ex.fuel = 1000000;
+                        detail::Execution ex(file); ex.frames.emplace_back();
                         ex.push(mask ? Value(MaskValue{source, {}}) : Value(LayerValue{source, {}}));
                         ex.push(3.0f); ex.push(smoothing);
                         arm(limit, keep);
@@ -73,14 +73,14 @@ int main() {
         for (u32 y = 0; y < 6; ++y) for (u32 x = 0; x < 9; ++x)
             image.at(x, y) = {static_cast<u8>(x * 28), static_cast<u8>(y * 40), 90, static_cast<u8>((x + y) % 3 ? 255 : 0)};
         for (const DerivedNormalRequest request : {DerivedNormalRequest{}, DerivedNormalRequest{2.f, 1.5f, 0.25f}}) {
-            detail::WorkBudget unlimited(ExecutionLimits{});
-            const auto expected = detail::deriveNormalImage(image, request, unlimited).pixels;
+            detail::WorkMeter meter(ExecutionLimits{});
+            const auto expected = detail::deriveNormalImage(image, request, meter).pixels;
             for (const bool keep : {false, true}) {
                 bool reachedSuccess = false;
                 for (std::size_t limit = 0; limit < 64 && !reachedSuccess; ++limit) {
                     const auto baseline = live;
                     {
-                        detail::WorkBudget work(ExecutionLimits{});
+                        detail::WorkMeter work(ExecutionLimits{});
                         arm(limit, keep);
                         try {
                             const auto derived = detail::deriveNormalImage(image, request, work);

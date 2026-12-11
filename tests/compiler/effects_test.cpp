@@ -239,11 +239,6 @@ TEST_CASE("intrinsic trap summaries exclude argument traps and execution-wide re
     })"));
     CHECK(finiteCast.outputs[0].points[0].x == 2147483648.f);
     CHECK(finiteCast.outputs[0].points[0].y == 2147483648.f);
-    auto file = loadFile(compileChecked("asset t { input i32 v = 0 size 8x8 output point p draw{p={abs(float(v)),0};}}"));
-    file.meta.fuel = 1;
-    VM vm(file, {});
-    try { vm.run(); FAIL("fuel limit did not trap"); }
-    catch (const Trap& trap) { CHECK(trap.reason == ErrorReason::FuelExhausted); }
     // An acyclic helper chain is valid source, yet still consumes call frames.
     std::string chain = "asset t {input i32 v=0 size 8x8 draw{f0();}";
     for (unsigned i=0;i<=kMaxCallDepth;++i) {

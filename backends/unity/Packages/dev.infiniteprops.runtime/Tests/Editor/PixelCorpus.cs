@@ -50,8 +50,8 @@ namespace InfiniteProps.Tests
                     float depth = reader.ReadSingle(), rounding = reader.ReadSingle(), detail = reader.ReadSingle();
                     uint expectedWidth = reader.ReadUInt32(), expectedHeight = reader.ReadUInt32();
                     byte[] expected = Blob(reader);
-                    var image = program.Generate(seed, inputs, width, height, new ExecutionLimits(workLimit: 1000000000),
-                        derive ? new DerivedNormal(depth, rounding, detail) : null);
+                    var image = program.Generate(seed, inputs, width, height,
+                        deriveNormal: derive ? new DerivedNormal(depth, rounding, detail) : null);
                     string label = "Corpus case " + i + " seed " + seed;
                     Require(image.Width == expectedWidth && image.Height == expectedHeight, label + ": size");
                     Require(image.Rgba.SequenceEqual(expected), label + ": RGBA");

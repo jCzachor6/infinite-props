@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure compiled size and normative fuel of constant/dynamic 64x64 ramps."""
+"""Measure the compiled size and images of constant/dynamic 64x64 ramps."""
 import argparse
 import hashlib
 import json
@@ -35,7 +35,6 @@ def main():
             if result.returncode:
                 row["error"] = result.stderr.strip()
             else:
-                row.update(json.loads(result.stdout)["fuel"])
                 row["pngSha256"] = hashlib.sha256(base.with_suffix(".png").read_bytes()).hexdigest()
             rows.append(row)
     report = json.dumps(rows, indent=2) + "\n"

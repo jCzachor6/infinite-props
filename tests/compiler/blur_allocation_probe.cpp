@@ -16,7 +16,7 @@ int main() {
     for (const auto op : {Opcode::LayerBlur,Opcode::MaskBlur}) for (const f32 sigma : {0.f,1.f}) {
         bool reachedSuccess = false;
         for (std::size_t limit = 0; limit < 32; ++limit) {
-            detail::Execution ex(file); ex.frames.emplace_back(); ex.fuel=1000000;
+            detail::Execution ex(file); ex.frames.emplace_back();
             ex.push(op==Opcode::LayerBlur ? Value(LayerValue{source,{}}) : Value(MaskValue{source,{}})); ex.push(sigma);
             arm(limit, true);
             bool succeeded = false;

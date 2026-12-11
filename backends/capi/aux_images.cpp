@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-// API 0.7: auxiliary images (spec normal maps v1.1). Queries only: every
+// Auxiliary images (spec normal maps v1.1). Queries only: every
 // image was published by the generation that produced the result.
 
 static_assert(IPROP_AUX_IMAGE_NORMAL == static_cast<uint32_t>(iprop::AuxImageKind::Normal));

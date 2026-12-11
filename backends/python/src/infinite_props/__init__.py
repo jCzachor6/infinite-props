@@ -99,7 +99,6 @@ class Metadata:
     height: int
     origin_x: float
     origin_y: float
-    fuel: int
     emission_color: Color | None
     emission_offset_x: float
     emission_offset_y: float
@@ -214,14 +213,8 @@ class Output:
 
 @dataclass(frozen=True)
 class Statistics:
-    fuel_budget: int
-    fuel_remaining: int
-    fuel_used: int
     image_byte_count: int
     output_element_count: int
-    work_budget: int = 0
-    work_remaining: int = 0
-    work_used: int = 0
 
 
 class ImageKind(IntEnum):
@@ -336,7 +329,7 @@ class Program:
             meta = n.sized(n.Meta)
             self._native.call("program_query", self._handle, c.byref(meta))
             emission = meta.emission_color
-            self.metadata = Metadata(meta.size_x, meta.size_y, meta.origin_x, meta.origin_y, meta.fuel,
+            self.metadata = Metadata(meta.size_x, meta.size_y, meta.origin_x, meta.origin_y,
                 Color(emission.r, emission.g, emission.b, emission.a) if meta.has_emission else None,
                 meta.emission_offset_x, meta.emission_offset_y, meta.emission_radius, meta.container_flags)
             count = c.c_uint32()
@@ -381,8 +374,7 @@ class Program:
     def cancellation_token(self):
         return CancellationToken(_native=self._native)
 
-    def generate(self, seed=0, *, inputs=None, width=0, height=0, work_limit=0, timeout_ns=0, cancellation=None,
-                 derive_normal=None):
+    def generate(self, seed=0, *, inputs=None, width=0, height=0, cancellation=None, derive_normal=None):
         """Generate one image. derive_normal=True (or a DerivedNormal) asks the
         runtime for a normal map when the program publishes none of its own."""
         for number in (seed, width, height):
@@ -393,8 +385,6 @@ class Program:
             derive_normal = None
         if derive_normal is not None and not isinstance(derive_normal, DerivedNormal):
             raise TypeError("derive_normal must be a bool or a DerivedNormal")
-        for number in (work_limit, timeout_ns):
-            _integer(number, 0, 0xffffffffffffffff)
         if cancellation is not None and (not isinstance(cancellation, CancellationToken) or
                 cancellation._native.library._handle != self._native.library._handle):
             raise ValueError("Cancellation token must use this runtime library")
@@ -426,7 +416,6 @@ class Program:
                 options.flags = 1  # IPROP_GENERATE_PART_OUTPUTS, negotiated by Native.
                 options.seed, options.size_x, options.size_y = seed, width, height
                 limits = n.sized(n.Limits)
-                limits.work_limit, limits.timeout_ns = work_limit, timeout_ns
                 if cancellation is not None:
                     limits.cancellation = cancellation._handle.value
                 request = None
@@ -445,10 +434,9 @@ class Program:
                 self._native.parameters_free(parameters)
 
     def _read_result(self, result):
-        image, stats, work = n.sized(n.Image), n.sized(n.Stats), n.sized(n.Work)
+        image, stats = n.sized(n.Image), n.sized(n.Stats)
         self._native.call("result_query_image", result, c.byref(image))
         self._native.call("result_query_stats", result, c.byref(stats))
-        self._native.call("result_query_work", result, c.byref(work))
         count = c.c_uint32()
         self._native.call("result_output_count", result, c.byref(count))
         outputs = []
@@ -477,8 +465,7 @@ class Program:
                 c.string_at(view.pixels, view.byte_count) if view.byte_count else b""))
         return GeneratedImage(image.width, image.height, image.row_stride, image.pixel_format, image.alpha_mode,
             image.origin, c.string_at(image.pixels, image.byte_count), tuple(outputs),
-            Statistics(stats.fuel_budget, stats.fuel_remaining, stats.fuel_used, stats.image_byte_count, stats.output_element_count,
-                work.budget, work.remaining, work.used), resources, tuple(images))
+            Statistics(stats.image_byte_count, stats.output_element_count), resources, tuple(images))
 
     def _read_part(self, result, slot, entry):
         value = n.sized(n.Part)

@@ -60,7 +60,7 @@ row layout; anisotropy 1 is exactly the ordinary metric.
 Explicit sites accept an optional fourth argument, `relax`. Each iteration
 moves sites to clipped-cell centroids and rebuilds the diagram. The
 [Voronoi contract](../../spec/voronoi-v0.9.md) pins distribution, numeric
-degeneracies, canonical topology, limits and fuel.
+degeneracies, canonical topology and limits.
 
 <!-- example: ../../examples/language/voronoi.ips -->
 
@@ -107,7 +107,7 @@ intersections. Min_area is a finite nonnegative net component area, after
 subtracting immediate holes and after simplification. It keeps or removes a
 whole component with its holes; islands inside holes are tested separately.
 Components have stable decreasing-area order with bounding-box and discovery
-tie breaks. Geometry limits and fuel also apply to data later filtered out.
+tie breaks. Geometry limits also apply to data later filtered out.
 Contours can be passed through helpers and converted with `regions`.
 
 <!-- example: ../../examples/language/contours.ips -->
@@ -399,8 +399,8 @@ The exact zero/nonpositive width and NaN rules are in the distance-field spec.
 ## Procedural workflows
 
 Use direct masks for textures; use region topology when the pieces need gaps,
-bevels, adjacency or independent placement. These examples run with the default
-fuel/work budgets. IDs determine appearance without drawing from the RNG stream.
+bevels, adjacency or independent placement. IDs determine appearance without
+drawing from the RNG stream.
 
 <!-- example: ../../examples/language/stone-wall.ips -->
 <!-- example: ../../examples/language/paving.ips -->

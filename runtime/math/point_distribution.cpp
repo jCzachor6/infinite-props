@@ -57,31 +57,23 @@ const char* pointDistributionError(const PointDistributionData& data, bool compl
     return nullptr;
 }
 
-u32 pointDrawWork(const Distribution& distribution, double lo, double hi) {
-    if (!distribution.points) return 0;
-    if (distribution.family == DistributionFamily::Density)
-        return lo == hi ? 0 : static_cast<u32>(2 * (distribution.points->points.size() - 1));
-    return static_cast<u32>(2 * distribution.points->points.size());
-}
-
-TruncatedDraw pointDistributionDraw(const Distribution& distribution, double lo, double hi, double u, detail::WorkBudget* work) {
+TruncatedDraw pointDistributionDraw(const Distribution& distribution, double lo, double hi, double u, detail::WorkMeter* work) {
     if (distribution.family == DistributionFamily::Density) return densityDistributionDraw(distribution, lo, hi, u, work);
     TruncatedDraw result;
     if (!distribution.points) { result.status = DrawStatus::NoMass; return result; }
     const auto& points = distribution.points->points;
     double mass = 0.0;
     for (const auto& point : points) {
-        if (work) work->spend();
+        if (work) work->add();
         const double key = distributionNumber(point.key);
         if (key >= lo && key <= hi) mass = mass + distributionNumber(point.value);
     }
     const double target = u * mass;
     double cumulative = 0.0;
     bool selected = false;
-    // Scan every point in both passes. The pinned cost is two fuel per point,
-    // reserved before the kernel runs, including zero/excluded points.
+    // Scan every point in both passes, including zero/excluded points.
     for (const auto& point : points) {
-        if (work) work->spend();
+        if (work) work->add();
         const double key = distributionNumber(point.key);
         const double weight = distributionNumber(point.value);
         if (key >= lo && key <= hi && weight > 0.0) {

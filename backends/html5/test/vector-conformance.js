@@ -53,7 +53,7 @@ function run(iprop, tool, directory) {
     ];
     let comparisons = 0;
     for (const [name, operation, vector] of cases) {
-        let source = "meta: size=1x1 origin=0,0 fuel=1000000\n" +
+        let source = "meta: size=1x1 origin=0,0\n" +
                      "output: list point p\nfn draw (  ) -> ( ):\nlocals: vec2\n";
         for (let x = 0; x < bits.length; ++x) for (let y = 0; y < bits.length; ++y) {
             source += v(x,y) + operation(x,y) + (vector ?

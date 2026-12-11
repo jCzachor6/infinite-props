@@ -9,7 +9,6 @@
       "rings": [{"vertices": [0, 1, 4, 5], "parent": -1, "hole": false}, {"vertices": [1, 2, 3, 4], "parent": -1, "hole": false}],
       "regions": [{"outer": 0, "holes": [], "id": 0, "neighbors": [1]}, {"outer": 1, "holes": [], "id": 1, "neighbors": [0]}],
       "retained_bytes": 1368,
-      "fuel": 218,
       "expected": {
         "points": 6,
         "edges": 7,
@@ -29,8 +28,7 @@
           [2, 3, 4294967295, -1, -1, 0],
           [3, 4, 4294967295, -1, -1, 0]
         ],
-        "bytes": 1368,
-        "fuel": 218
+        "bytes": 1368
       },
       "peak_bytes": 1757
     },
@@ -42,7 +40,6 @@
       "rings": [{"vertices": [0, 1, 2, 3], "parent": -1, "hole": false}, {"vertices": [4, 7, 6, 5], "parent": 0, "hole": true}, {"vertices": [8, 9, 10, 11], "parent": 1, "hole": false}],
       "regions": [{"outer": 0, "holes": [1], "id": 9, "neighbors": []}, {"outer": 2, "holes": [], "id": 10, "neighbors": []}],
       "retained_bytes": 1796,
-      "fuel": 395,
       "expected": {
         "points": 12,
         "edges": 12,
@@ -67,8 +64,7 @@
           [10, 11, 4294967295, -1, -1, 0],
           [8, 11, 4294967295, -1, -1, 0]
         ],
-        "bytes": 1796,
-        "fuel": 395
+        "bytes": 1796
       },
       "peak_bytes": 2211
     },
@@ -80,7 +76,6 @@
       "rings": [{"vertices": [0, 1, 2], "parent": -1, "hole": false}],
       "regions": [{"outer": 0, "holes": [], "id": 73, "neighbors": []}],
       "retained_bytes": 968,
-      "fuel": 77,
       "expected": {
         "points": 3,
         "edges": 3,
@@ -89,8 +84,7 @@
         "regions": [{"id": 73, "bits": [1091010560, 3212836864, 1051372203, 3227516928, 3214934016, 1083703296, 1082130432], "holes": [], "neighbors": []}],
         "topology": [{"vertices": [0, 1, 2], "parent": -1, "hole": false}],
         "edge_provenance": [[0, 1, 4294967295, -1, -1, 0], [1, 2, 4294967295, -1, -1, 0], [0, 2, 4294967295, -1, -1, 0]],
-        "bytes": 968,
-        "fuel": 77
+        "bytes": 968
       },
       "peak_bytes": 1336
     }

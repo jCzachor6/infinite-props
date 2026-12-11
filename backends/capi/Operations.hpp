@@ -27,7 +27,7 @@ CallOutcome checkGenerationRequest(const iprop_program& program,
 // and pixels move; typed payloads are packed field by field, then released.
 // The adapter owns the handle until every allocation succeeds.
 void packResult(iprop_result& result, GenerationResult generation, const LoadedFile& file,
-                detail::WorkBudget* work = nullptr);
+                detail::WorkMeter* work = nullptr);
 // Runs the shared VM. With a parameter set, its values are passed by root-input
 // ID and `inputs.uniforms` must be empty: names were resolved once, when the
 // values were set. Without one, the VM resolves `inputs.uniforms` by name.

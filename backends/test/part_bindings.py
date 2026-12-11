@@ -10,10 +10,6 @@ D4 = [(0, 0, 0), (90, 0, 0), (180, 0, 0), (270, 0, 0),
       (0, 1, 0), (0, 0, 1), (90, 0, 1), (90, 1, 0)]
 
 
-def semantic(record):
-    return {key: value for key, value in record.items() if key != 'fuel'}
-
-
 def scenes():
     pins = json.loads((ROOT / 'tests/fixtures/part-exports-v0.9.json').read_text())
     cases = [dict(name=p['name'], source=(ROOT / p['source']).read_text(),
@@ -65,7 +61,6 @@ def prepare(tools, output, record_probe=None):
         subprocess.run([tools / ('ipc' + suffix), source, *flags, '-o', binary], check=True, capture_output=True)
         if record_probe:
             observation = json.loads(subprocess.check_output([record_probe, binary, str(case['seed']), *map(str, case['size'])]))
-            observation = semantic(observation)
             if 'pin' in case:
                 encoded = json.dumps(observation, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
                 assert hashlib.sha256(encoded).hexdigest() == case['pin'], case['name']

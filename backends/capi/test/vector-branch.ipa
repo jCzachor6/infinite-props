@@ -1,6 +1,6 @@
 ; Valid control-flow fixture. The C test replaces the scalar before `if`
 ; with an i32 constant to reproduce review R1 at the public load boundary.
-meta: size=1x1 origin=0,0 fuel=1000
+meta: size=1x1 origin=0,0
 fn draw (  ) -> ( ):
   const.f32 1
   const.f32 2

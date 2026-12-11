@@ -13,7 +13,7 @@ static size_t floats(const iprop_output* output) {
     return output->count * (output->kind==IPROP_OUTPUT_POINT ? 2u : output->kind==IPROP_OUTPUT_RECT ? 4u : 3u);
 }
 
-/* Bitwise equality of image, every output slot and the fuel statistics. */
+/* Bitwise equality of image, every output slot and the result statistics. */
 static int same(const iprop_result* a, const iprop_result* b) {
     iprop_image x,y; iprop_result_stats_ex sx,sy; uint32_t i;
     iprop_result_image(a,&x); iprop_result_image(b,&y);
@@ -27,7 +27,7 @@ static int same(const iprop_result* a, const iprop_result* b) {
     }
     CHECK(iprop_result_stats_ex_init(&sx,sizeof(sx))==IPROP_EX_OK && iprop_result_stats_ex_init(&sy,sizeof(sy))==IPROP_EX_OK);
     CHECK(iprop_result_query_stats(a,&sx,NULL)==IPROP_EX_OK && iprop_result_query_stats(b,&sy,NULL)==IPROP_EX_OK);
-    CHECK(sx.fuel_budget==sy.fuel_budget && sx.fuel_used==sy.fuel_used && sx.output_element_count==sy.output_element_count);
+    CHECK(sx.image_byte_count==sy.image_byte_count && sx.output_element_count==sy.output_element_count);
     return 0;
 }
 
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     CHECK(iprop_error_ex_init(&error,sizeof(error))==IPROP_EX_OK); error.message_buffer=message; error.message_capacity=sizeof(message);
 
     /* Defaults: NULL parameters, a fresh default set and the legacy entry give
-     * the same pixels, output slots and fuel, across seeds, explicit inputs and sizes. */
+     * the same pixels, output slots and statistics, across seeds, explicit inputs and sizes. */
     CHECK(iprop_parameters_create(portrait,&defaults,NULL)==IPROP_EX_OK);
     { const uint32_t seeds[]={0,7,26}, sizes[][2]={{0,0},{32,48},{1,0}};
       size_t s;

@@ -61,7 +61,7 @@ u8 quantize(f32 value, const Args& a) {
 
 TEST_CASE("noise masks match scalar pixel-center sampling in every mode and scale", "[noise-mask-v09]") {
     const auto file=loadFile(compileChecked("asset t{size 4x3 draw{}}"));
-    detail::Execution ex(file); ex.frames.emplace_back(); ex.fuel=100000000;
+    detail::Execution ex(file); ex.frames.emplace_back();
     for (const auto scale : {Vec2{1,1},Vec2{2,0.5f},Vec2{0.75f,1.5f}}) {
         ex.target=RenderTarget::create(8,6,scale);
         for (i32 kind=0;kind<6;++kind) for (const auto origin:{Vec2{0,0},Vec2{-1.25f,0.25f}})
@@ -87,7 +87,7 @@ TEST_CASE("noise masks match scalar pixel-center sampling in every mode and scal
 
 TEST_CASE("noise mask validation and sample traps never publish or retain provisional buffers", "[noise-mask-v09]") {
     const auto file=loadFile(compileChecked("asset t{size 1x1 draw{}}"));
-    detail::Execution ex(file); ex.frames.emplace_back(); ex.target=RenderTarget::create(1,1,{1,1}); ex.fuel=100000000;
+    detail::Execution ex(file); ex.frames.emplace_back(); ex.target=RenderTarget::create(1,1,{1,1});
     const f32 inf=std::numeric_limits<f32>::infinity(),nan=std::numeric_limits<f32>::quiet_NaN();
     const auto reject=[&](const Args& a,const char* message){
         try {invoke(ex,a);FAIL("invalid noise mask accepted");} catch(const Trap& error){
@@ -122,19 +122,17 @@ TEST_CASE("noise mask validation and sample traps never publish or retain provis
     }
 }
 
-TEST_CASE("noise mask fuel memory zero cases and lifetime are bounded before work", "[noise-mask-v09]") {
+TEST_CASE("noise mask memory, zero cases and lifetime are bounded", "[noise-mask-v09]") {
     const auto file=loadFile(compileChecked("asset t{size 1x1 draw{}}"));
     detail::Execution ex(file);ex.frames.emplace_back();ex.target=RenderTarget::create(1,1,{1,1});
     for(i32 mode=0;mode<6;++mode)for(i32 n:{1,4,8})for(f32 warp:{0.f,-0.f,0.5f}){
         Args a;a.kind=mode;a.octaves=n;a.warp=warp;a.origin={20,30};
-        const u64 expected=12u*(2u+(mode==3||mode==4?25u:mode==2||mode==5?4u*static_cast<u64>(n):4u)+(warp==0?0u:32u));
-        ex.fuel=expected;auto mask=generate(ex,a);CHECK(ex.fuel==0);CHECK(ex.resources.bytes==140);
+        auto mask=generate(ex,a);CHECK(ex.resources.bytes==140);
         auto alias=mask;mask={};CHECK(ex.resources.bytes==140);alias={};CHECK(ex.resources.bytes==0);
-        ex.fuel=expected-1;CHECK_THROWS_AS(invoke(ex,a),Trap);CHECK(ex.frame().stack.empty());CHECK(ex.resources.bytes==0);
     }
-    ex.fuel=10000;ex.resources.bytes=kMaxGenerationData-139;
+    ex.resources.bytes=kMaxGenerationData-139;
     CHECK_THROWS_AS(invoke(ex,Args{}),Trap);CHECK(ex.resources.bytes==kMaxGenerationData-139);CHECK(ex.frame().stack.empty());ex.resources.bytes=0;
-    ex.fuel=10000;Args tiny;tiny.size={0.1f,0.1f};tiny.threshold=-100;
+    Args tiny;tiny.size={0.1f,0.1f};tiny.threshold=-100;
     auto small=generate(ex,tiny);CHECK(small.buffer->coverage==std::vector<u8>{0});small={};
     Args equality;equality.size={1,1};equality.kind=1;equality.frequency={2,2};equality.threshold=0;
     for(const i32 comparison:{0,1}){equality.comparison=comparison;CHECK(generate(ex,equality).buffer->coverage==std::vector<u8>{255});}
@@ -184,7 +182,7 @@ TEST_CASE("noise mask arguments bind once in signature order and constants remai
 
 TEST_CASE("noise mask views retain D4 through positive morphology blur and export sharing", "[noise-mask-v09]") {
     const auto file=loadFile(compileChecked("asset t{size 8x8 output mask result draw{}}"));
-    detail::Execution ex(file);ex.frames.emplace_back();ex.target=RenderTarget::create(8,8,{1,1});ex.fuel=10000000;
+    detail::Execution ex(file);ex.frames.emplace_back();ex.target=RenderTarget::create(8,8,{1,1});
     Args a;a.kind=4;a.softness=0.2f;a.warp=0.3f;
     auto generated=generate(ex,a);
     auto buffer=std::make_shared<SurfaceBuffer>();buffer->format=SurfaceBuffer::Format::A8;

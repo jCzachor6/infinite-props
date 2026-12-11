@@ -14,7 +14,6 @@ fun verifyBindings(load: (String) -> ByteArray) {
     check(image.rgba.contentEquals(load("bindings.rgba"))) { "CLI RGBA oracle mismatch" }
     check(image.output("anchor")!!.values.map { it.toRawBits().toUInt() } == listOf(0x80000000u, 0xc0e00000u))
     check(image.output("marks")!!.count == 2u && image.output("unset")!!.count == 0u)
-    check(image.statistics.fuelBudget - image.statistics.fuelRemaining == image.statistics.fuelUsed)
     check(image.statistics.imageByteCount == 128uL)
     check(!program.generate().rgba.contentEquals(image.rgba))
     check(program.generate(width = 16u, height = 8u).rgba.size == 512)
@@ -58,7 +57,7 @@ fun verifyBindings(load: (String) -> ByteArray) {
         val thread = Thread { Thread.sleep(10); token.cancel(); token.close() }
         thread.start()
         try {
-            try { slow.generate(limits = ExecutionLimits(workLimit = 1_000_000_000u, cancellation = token)); error("Cancellation was ignored") }
+            try { slow.generate(limits = ExecutionLimits(cancellation = token)); error("Cancellation was ignored") }
             catch (failure: IpropException) { check(failure.reason == 3016 && failure.stage == 4 && (failure.locationFlags and 4) != 0) }
         } finally { thread.join(); token.close() }
         try { token.cancel(); error("Closed token accepted") } catch (_: IllegalStateException) { }
@@ -71,7 +70,7 @@ fun verifyBindings(load: (String) -> ByteArray) {
         }
         check(slow.generate(inputs = mapOf("enabled" to InputValue.I32(0))).width == 1u)
     }
-    println("Kotlin/JNI execution limits: PASS work/deadline, active cancellation, deferred token close and recovery")
+    println("Kotlin/JNI cancellation: PASS active cancellation, deferred token close and recovery")
     verifyNormalMaps(load)
 
 }
@@ -108,14 +107,9 @@ fun verifyNormalMaps(load: (String) -> ByteArray) {
             check(normal.kind == ImageKind.NORMAL && normal.source == ImageSource.DERIVED && normal.name == "normal")
             check(normal.rgba.contentEquals(load("$name.normal.rgba"))) { "CLI derived normal oracle mismatch: $name" }
             check(normal.width == 8u && normal.height == 4u && normal.alphaMode == 2u)
-            // The request leaves the main image and fuel alone and spends work.
-            check(result.rgba.contentEquals(plain.rgba) && result.statistics.fuelUsed == plain.statistics.fuelUsed)
-            check(result.statistics.workUsed > plain.statistics.workUsed)
+            // The request leaves the main image alone.
+            check(result.rgba.contentEquals(plain.rgba))
         }
-        val used = program.generate(5u, deriveNormal = DerivedNormal()).statistics.workUsed
-        check(program.generate(5u, limits = ExecutionLimits(workLimit = used), deriveNormal = DerivedNormal()).statistics.workRemaining == 0uL)
-        try { program.generate(5u, limits = ExecutionLimits(workLimit = used - 1u), deriveNormal = DerivedNormal()); error("Work limit was ignored") }
-        catch (failure: IpropException) { check(failure.reason == 3015 && failure.stage == 4) }
         for (request in listOf(DerivedNormal(depth = -1f), DerivedNormal(depth = Float.POSITIVE_INFINITY), DerivedNormal(rounding = 64.5f),
                 DerivedNormal(rounding = -0.5f), DerivedNormal(detail = 1.5f), DerivedNormal(detail = Float.NaN))) {
             try { program.generate(5u, deriveNormal = request); error("Expected an argument error") }
@@ -123,5 +117,5 @@ fun verifyNormalMaps(load: (String) -> ByteArray) {
         }
         check(program.generate(5u).normal == null)
     }
-    println("Kotlin/JNI normal maps: PASS authored and derived images against the CLI, declarations, work limits and argument errors")
+    println("Kotlin/JNI normal maps: PASS authored and derived images against the CLI, declarations and argument errors")
 }

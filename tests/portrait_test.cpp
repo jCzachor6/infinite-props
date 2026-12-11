@@ -64,7 +64,7 @@ TEST_CASE("portrait inverse CDF selects every age and respects threshold boundar
     const auto start = assembly.find("fn ageFromUnit");
     REQUIRE(start != std::string::npos);
     const auto end = assembly.find("endfn", start);
-    const std::string reference = "meta: size=8x8 fuel=100000\n"
+    const std::string reference = "meta: size=8x8\n"
         "input: f32 u = 0\noutput: point sampled\n" +
         assembly.substr(start, end + 5 - start) +
         "\nfn draw ( f32 ) -> ( ):\n"

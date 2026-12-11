@@ -96,14 +96,13 @@ function run(iprop,tool,directory,probes={}){
         }
         for(const name of['rectangle-inset','dumbbell-split','hole-inset']){
             const c=corpus.cases.find(v=>v.name===name),normal=JSON.parse(execFileSync(nativeProbe,reference.argumentsOf(c)));
-            const probe=(budget,occupied,wasm=false)=>spawnSync(wasm?process.execPath:nativeProbe,[...(wasm?[probes.wasm]:[]),...reference.argumentsOf(c,budget,occupied)],{encoding:'utf8'});
-            assert.equal(probe(normal.fuel,0).status,0);assert.equal(probe(normal.fuel-1,0).status,4);assert.match(probe(normal.fuel-1,0).stderr,/fuel exhausted/);
+            const probe=(occupied,wasm=false)=>spawnSync(wasm?process.execPath:nativeProbe,[...(wasm?[probes.wasm]:[]),...reference.argumentsOf(c,occupied)],{encoding:'utf8'});
             let lo=0,hi=64*1024*1024-normal.sourceBytes;
-            while(lo+1<hi){const mid=Math.floor((lo+hi)/2),r=probe(1e9,mid);if(r.status===0)lo=mid;else{assert.equal(r.status,4);assert.match(r.stderr,/64 MiB/);hi=mid;}}
+            while(lo+1<hi){const mid=Math.floor((lo+hi)/2),r=probe(mid);if(r.status===0)lo=mid;else{assert.equal(r.status,4);assert.match(r.stderr,/64 MiB/);hi=mid;}}
             for(const wasm of probes.wasm?[false,true]:[false]){
-                const fits=probe(1e9,lo,wasm),fails=probe(1e9,lo+1,wasm);assert.equal(fits.status,0,fits.stderr);assert.deepEqual(JSON.parse(fits.stdout),normal);
-                assert.equal(fails.status,4);assert.match(fails.stderr,/64 MiB/);assert.equal(probe(normal.fuel-1,0,wasm).status,4);
-            }resourceBoundaries.push({name,fuel:normal.fuel,minimumFreeBytes:64*1024*1024-lo});
+                const fits=probe(lo,wasm),fails=probe(lo+1,wasm);assert.equal(fits.status,0,fits.stderr);assert.deepEqual(JSON.parse(fits.stdout),normal);
+                assert.equal(fails.status,4);assert.match(fails.stderr,/64 MiB/);
+            }resourceBoundaries.push({name,minimumFreeBytes:64*1024*1024-lo});
         }
         for(const optimize of[false,true]){
             const flags=optimize?[]:['--no-opt'];

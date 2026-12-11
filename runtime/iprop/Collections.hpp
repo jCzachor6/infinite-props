@@ -75,8 +75,8 @@ struct ResourceArena {
     std::set<const PointDistributionData*> distributionConstants;
     // The weak accounting token makes externally retained internal handles safe
     // even after an execution is cleared or destroyed.
-    struct SurfaceLifetime { u64* bytes = nullptr; ErrorLocation location; std::weak_ptr<detail::WorkBudget> work; };
-    std::weak_ptr<detail::WorkBudget> workBudget;
+    struct SurfaceLifetime { u64* bytes = nullptr; ErrorLocation location; std::weak_ptr<detail::WorkMeter> work; };
+    std::weak_ptr<detail::WorkMeter> workMeter;
     std::shared_ptr<SurfaceLifetime> surfaceLifetime;
     std::shared_ptr<SurfaceLifetime> resourceLifetime();
     std::shared_ptr<SurfaceBuffer> makeSurface(u64 chargedBytes);
@@ -89,6 +89,8 @@ struct ResourceArena {
     static u64 listBytes(std::size_t count) { return 128u + count * 64u; }
     static constexpr u64 descriptionBytes() { return 256u; }
     static u64 distributionBytes(std::size_t count) { return 128u + count * 32u; }
+    // One element appended to a list output, with room for the list to grow.
+    static constexpr u64 outputElementBytes() { return 32u; }
 };
 
 } // namespace iprop

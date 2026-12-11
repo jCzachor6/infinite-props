@@ -68,9 +68,8 @@ surface continues flat beyond it, so a shape cut by the canvas has no slope
 there. Known invalid arguments fail compilation; invalid dynamic ones trap.
 
 <!-- llm: skip -->
-A conversion costs `ceil((1 + K + W*H*(5 + 2*K))*60/100)` fuel for a `W × H`
-receiver, where `K = 2*ceil(3*smoothing) + 1`, or zero without smoothing. The
-result costs the same arena bytes as a capture of its size; a scratch plane of
+For a `W × H` receiver, the result costs the same arena bytes as a capture of
+its size; a scratch plane of
 `8*W*H` bytes and a ring of `8*W*ceil(3*smoothing)` bytes are held for the
 duration of the call.
 

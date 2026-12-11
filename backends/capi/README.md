@@ -3,24 +3,17 @@
 The stable C interface every native host links against: SFML, Godot (the
 GDExtension wraps this library), the tools and any engine integration. It
 ships as a shared library and a static twin, both named `ipropc`.
-API 0.5 adds [typed dynamic-part results](../../docs/c-api-part-outputs.md),
-shared geometry with holes and exact A8/RGBA resources, on the same ABI 0.5
-line. Existing structures and enum values remain unchanged.
-
-API 0.6 adds `IPROP_CAP_EXECUTION_LIMITS`: `iprop_generate_controlled` accepts
-separate work/timeout/cancellation controls and `iprop_result_query_work`
-reports deterministic native work. Zero work selects the finite default;
-zero timeout disables the clock. Every generation, including legacy entries,
-retains the independent work guard. Fuel and the ABI 0.5 install identity are
-unchanged. New descriptors use the same sized-prefix/canary rules as existing
-queries; controlled failures preserve the caller's result pointer.
-
-API 0.7 adds `IPROP_CAP_AUX_IMAGES` and `IPROP_CAP_DERIVED_NORMAL`: a result
-carries a list of [auxiliary images](../../docs/c-api-aux-images.md), the
-first kind being the normal map of a prop that declares `output normal`, and
-`iprop_generate_derived_normal` can ask the runtime to derive one for a prop
-that does not. Existing structures, entry points and the ABI 0.5 install
-identity are unchanged.
+Results carry [typed dynamic-part results](../../docs/c-api-part-outputs.md),
+shared geometry with holes and exact A8/RGBA resources.
+`IPROP_CAP_EXECUTION_LIMITS` advertises `iprop_generate_controlled`, which
+accepts a cancellation token and an optional poll; nothing else limits how
+long a generation runs. Its descriptor uses the same sized-prefix/canary rules
+as the queries, and a cancelled generation preserves the caller's result
+pointer. `IPROP_CAP_AUX_IMAGES` and `IPROP_CAP_DERIVED_NORMAL` advertise
+[auxiliary images](../../docs/c-api-aux-images.md), the first kind being the
+normal map of a prop that declares `output normal`;
+`iprop_generate_derived_normal` asks the runtime to derive one for a prop that
+does not.
 On Windows the static archive is named `ipropc_static` to avoid colliding
 with the DLL's import library. Shared consumers use the header's DLL import
 annotations; static consumers define `IPROP_CAPI_STATIC` (the CMake target
@@ -33,18 +26,19 @@ cmake --build build --parallel
 cmake --install build --prefix /path/to/iprop
 ```
 
-An external CMake project uses `find_package(iprop 0.7 CONFIG REQUIRED)`
+An external CMake project uses `find_package(iprop 2.0 CONFIG REQUIRED)`
 with that prefix in `CMAKE_PREFIX_PATH`, then links `iprop::capi` (shared)
 or `iprop::capi_static`. The shared target can be consumed by a C-only
 project. Static consumers enable C and C++ in `project(... LANGUAGES C CXX)`
 and use the C++ linker (`LINKER_LANGUAGE CXX`) for the C++ runtime.
 The installed DLL/import library and static archive have distinct names.
-The shared library uses ABI line / SONAME `0.5`, with product compatibility
-floor `0.7.0`. This is an intentional break: generate options and metadata no
-longer contain variant/archetype fields. Rebuild every C client with the current
-header. Windows uses `ipropc-0.5.dll`; ELF and macOS use the 0.5 loader identity.
-Product, source, file, API and ABI versions are independent. Requests below
-product 0.7 are rejected by the installed CMake package. See the
+The shared library uses ABI line / SONAME `0.6`, with product compatibility
+floor `2.0.0`. This is an intentional break: metadata, result statistics and
+execution controls no longer contain fuel, work or deadline fields. Rebuild
+every C client with the current header. Windows uses `ipropc-0.6.dll`; ELF and
+macOS use the 0.6 loader identity. Product, source, file, API and ABI versions
+are independent. Requests below product 2.0 are rejected by the installed
+CMake package. See the
 [ABI contract](../../docs/c-api-abi.md).
 
 The prefix includes all six CLI tools, examples, specifications, language/
@@ -56,7 +50,7 @@ set them locally before exporting, following its README.
 
 Current documentation uses manifest schema 2 with separate product, source
 language, emitted format, C API and C ABI versions. The generated handbook is
-`share/iprop/docs/language-v0.7.md`, named after the source language. See
+`share/iprop/docs/language-v2.0.md`, named after the source language. See
 [current export contracts](../../docs/export-contracts.md).
 
 The file format is unversioned, in plain or compressed form: the header bytes
@@ -110,7 +104,7 @@ directory in `PATH`. The static target propagates `IPROP_CAPI_STATIC` and its
 runtime dependencies. The panel reflects declarations without generating an
 image or constructing parameter handles.
 
-The standalone project uses `find_package(iprop 0.7 CONFIG REQUIRED)` and
+The standalone project uses `find_package(iprop 2.0 CONFIG REQUIRED)` and
 links `iprop::capi` / `iprop::capi_static`; the static executable selects the
 C++ linker, while its source is still compiled as C99.
 
@@ -121,8 +115,7 @@ C++ linker, while its source is still compiled as C99.
 - `iprop_program_load(bytes, length, &program, err, err_size)` — loads and
   validates an `.iprop` binary. The program handle owns its buffer; it is
   reusable across generations.
-- `iprop_program_meta(program, &meta)` — the declared size, origin,
-  fuel budget and declared inputs.
+- `iprop_program_meta(program, &meta)` — the declared size and origin.
 - `iprop_generate(program, &options, &result, err, err_size)` — one
   (seed, size, uniforms) tuple → RGBA8 pixels plus the
   named structured outputs.
@@ -161,15 +154,16 @@ message.
    guarantees; the C++ runtime, compiler and tools are implementation
    details and may change freely.
 2. **Independent versions.** `IPROP_API_VERSION_MAJOR`/`_MINOR` describe
-   the header's API feature set, currently `0.7`. Product, source language,
-   binary format and ABI loader identity are separate contracts. API `0.4`–`0.7` use ABI line `0.5`; its migration intentionally removes
-   variant/archetype fields and requires clients to rebuild.
+   the header's API feature set, currently `0.8`. Product, source language,
+   binary format and ABI loader identity are separate contracts. API `0.8`
+   uses ABI line `0.6`; its migration intentionally removes fuel, work and
+   deadline fields and requires clients to rebuild.
 3. **Opaque handles.** `iprop_program`/`iprop_result` are incomplete
    types to consumers; their layout is private.
 4. **Borrowed, not owned.** Pointers delivered to the host are valid
    until the owning handle's `_free`; handles are not shared between
    threads (no global state, so independent handles may run concurrently).
-5. **Current layouts.** API 0.4 layouts belong to ABI 0.5. Field offsets and
+5. **Current layouts.** API 0.8 layouts belong to ABI 0.6. Field offsets and
    array strides are checked by C99 clients against shared and static libraries.
    Older public layouts remain archived and are outside this ABI contract.
 6. **Ownership is explicit.** Success hands exactly one handle to the
@@ -177,8 +171,8 @@ message.
 
 The [ABI contract](../../docs/c-api-abi.md) records the current loader line,
 supported layouts, generation behavior and rules for sized descriptors, UTF-8
-views, collection strides and safe initialization. It specifies the API `0.4`/`0.5`
-conventions; the capability query identifies the loaded library's functions.
+views, collection strides and safe initialization. The capability query
+identifies the loaded library's functions.
 
 ## The loaded library
 
@@ -255,7 +249,7 @@ signatures; see [part geometry and signatures](../../docs/c-api-parts.md).
 container fields in the existing program descriptor; see
 [extended metadata](../../docs/c-api-metadata.md).
 `IPROP_CAP_RESULT_STATISTICS` advertises the sized completed-result query for
-VM fuel, owned pixel bytes and output element count; see
+owned pixel bytes and output element count; see
 [result statistics](../../docs/c-api-statistics.md).
 `IPROP_CAP_RESULT_OUTPUTS` and `IPROP_CAP_TYPED_OUTPUTS` independently advertise
 the [generated slot views and typed copies](../../docs/c-api-result-outputs.md).

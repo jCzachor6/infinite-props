@@ -37,7 +37,7 @@ constexpr double kLanczos[9] = {0.99999999999980993, 676.5203681218851, -1259.13
     9.9843695780195716e-6, 1.5056327351493116e-7};
 
 // The incomplete beta continued fraction (modified Lentz).
-double betaFraction(double a, double b, double x, u32& steps, detail::WorkBudget* work) {
+double betaFraction(double a, double b, double x, u32& steps, detail::WorkMeter* work) {
     const double qab = a + b, qap = a + 1.0, qam = a - 1.0;
     double c = 1.0;
     double d = 1.0 - qab * x / qap;
@@ -45,7 +45,7 @@ double betaFraction(double a, double b, double x, u32& steps, detail::WorkBudget
     d = 1.0 / d;
     double h = d;
     for (int m = 1;; ++m) {
-        if (work) work->spend();
+        if (work) work->add();
         ++steps;
         const double m2 = 2.0 * m;
         double aa = m * (b - m) * x / ((qam + m2) * (a + m2));
@@ -71,7 +71,7 @@ double betaFraction(double a, double b, double x, u32& steps, detail::WorkBudget
 double logBeta(double a, double b) { return logGamma(a) + logGamma(b) - logGamma(a + b); }
 
 // log I_t(a, b) for 0 < t < 1, without underflow in the lower tail.
-double logIncompleteBeta(double a, double b, double t, double lb, u32& steps, detail::WorkBudget* work) {
+double logIncompleteBeta(double a, double b, double t, double lb, u32& steps, detail::WorkMeter* work) {
     const double front = a * pinnedLog(t) + b * pinnedLog(1.0 - t) - lb;
     if (t < (a + 1.0) / (a + b + 2.0)) return front + pinnedLog(betaFraction(a, b, t, steps, work) / a);
     return pinnedLog(1.0 - pinnedExp(front) * betaFraction(b, a, 1.0 - t, steps, work) / b);
@@ -79,13 +79,13 @@ double logIncompleteBeta(double a, double b, double t, double lb, u32& steps, de
 
 // I_t(a, b) = p for t in [lo, hi]: Newton on log I over log t, falling back
 // to geometric or linear bisection.
-double betaQuantile(double a, double b, double p, double lo, double hi, u32& steps, detail::WorkBudget* work) {
+double betaQuantile(double a, double b, double p, double lo, double hi, u32& steps, detail::WorkMeter* work) {
     const double lb = logBeta(a, b);
     const double lp = pinnedLog(p);
     const double b1 = b - 1.0;
     double t = 0.5 * (lo + hi);
     for (int it = 1;; ++it) {
-        if (work) work->spend();
+        if (work) work->add();
         ++steps;
         const double h = logIncompleteBeta(a, b, t, lb, steps, work) - lp;
         if (std::fabs(h) <= kSolverTolerance) return t;
@@ -133,7 +133,7 @@ double upperSupport(const Family& f) {
          : f.kind == DistributionFamily::Triangular ? f.p2 : f.p3;
 }
 
-double cdf(const Family& f, double x, u32& steps, detail::WorkBudget* work) {
+double cdf(const Family& f, double x, u32& steps, detail::WorkMeter* work) {
     switch (f.kind) {
     case DistributionFamily::Gaussian: return normalCdf((x - f.p0) / f.p1, steps, work);
     case DistributionFamily::Triangular: {
@@ -148,7 +148,7 @@ double cdf(const Family& f, double x, u32& steps, detail::WorkBudget* work) {
 }
 
 // x in [lower, upper] with F(x) = p, for p <= 1/2.
-double quantile(const Family& f, double p, double lower, double upper, u32& steps, detail::WorkBudget* work) {
+double quantile(const Family& f, double p, double lower, double upper, u32& steps, detail::WorkMeter* work) {
     switch (f.kind) {
     case DistributionFamily::Gaussian: return f.p0 + f.p1 * normalQuantile(p);
     case DistributionFamily::Triangular: {
@@ -190,7 +190,7 @@ double pinnedLog(double x) {
     return e * kLn2Hi + (2.0 * s * q + e * kLn2Lo);
 }
 
-double normalCdf(double z, u32& steps, detail::WorkBudget* work) {
+double normalCdf(double z, u32& steps, detail::WorkMeter* work) {
     const double x = std::fabs(z) * kSqrt1_2;
     if (x < 1.5) {
         // erf(x) = 2/sqrt(pi) exp(-x^2) sum (2x^2)^n x / (2n+1)!!
@@ -198,7 +198,7 @@ double normalCdf(double z, u32& steps, detail::WorkBudget* work) {
         double term = x;
         double total = x;
         for (int n = 1;; ++n) {
-            if (work) work->spend();
+            if (work) work->add();
             ++steps;
             term = term * (2.0 * x2) / (2 * n + 1);
             total = total + term;
@@ -211,7 +211,7 @@ double normalCdf(double z, u32& steps, detail::WorkBudget* work) {
     // erfc(x) = exp(-x^2) / (sqrt(pi) K), K = x + (1/2)/(x + 1/(x + (3/2)/(x + ...)))
     double f = x, c = x, d = 0.0;
     for (int n = 1;; ++n) {
-        if (work) work->spend();
+        if (work) work->add();
         ++steps;
         const double a = n * 0.5;
         d = x + a * d;
@@ -275,7 +275,7 @@ double logGamma(double x) {
     return (kHalfLog2Pi + (x + 0.5) * pinnedLog(t)) - t + pinnedLog(a);
 }
 
-double incompleteBeta(double a, double b, double t, u32& steps, detail::WorkBudget* work) {
+double incompleteBeta(double a, double b, double t, u32& steps, detail::WorkMeter* work) {
     if (t <= 0.0) return 0.0;
     if (t >= 1.0) return 1.0;
     const double front = pinnedExp(a * pinnedLog(t) + b * pinnedLog(1.0 - t) - logBeta(a, b));
@@ -307,7 +307,7 @@ i32 roundRangeInt(double x) {
     return static_cast<i32>(t);
 }
 
-TruncatedDraw truncatedDraw(const Distribution& distribution, double lo, double hi, double u, detail::WorkBudget* work) {
+TruncatedDraw truncatedDraw(const Distribution& distribution, double lo, double hi, double u, detail::WorkMeter* work) {
     if (distribution.family == DistributionFamily::Weighted || distribution.family == DistributionFamily::Density)
         return pointDistributionDraw(distribution, lo, hi, u, work);
     TruncatedDraw result;

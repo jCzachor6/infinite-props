@@ -240,23 +240,23 @@ TEST_CASE("constant description loading charges each buffer once and preflights 
     const auto bytes=compileChecked("asset t{size 1x1 const sampler<i32> s=sampler(10 to 15) const list<sampler<i32>> specs=[s,s,s] draw{x=s items=specs}}",false);
     const auto file=loadFile(bytes);
     REQUIRE(file.collections.samplers.size()==1); REQUIRE(file.collections.lists.size()==1);
-    detail::Execution ex(file); ex.frames.push_back({}); ex.frame().stream=26; ex.fuel=100;
+    detail::Execution ex(file); ex.frames.push_back({}); ex.frame().stream=26;
     REQUIRE(detail::stepSamplers(ex,{Opcode::ConstSampler,0,0}));
     const auto sampler=std::get<SamplerValue>(ex.pop());
     CHECK(ex.resources.bytes==256); CHECK(ex.frame().stream==26);
     REQUIRE(detail::stepCollections(ex,{Opcode::ConstList,0,0}));
     const auto list=std::get<ListValue>(ex.pop());
     CHECK(std::get<SamplerValue>(list.data->elements[0]).data==sampler.data);
-    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3)); CHECK(ex.fuel==97);
+    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3));
     for (int i=0;i<100;++i) {
         REQUIRE(detail::stepSamplers(ex,{Opcode::ConstSampler,0,0})); ex.pop();
         REQUIRE(detail::stepCollections(ex,{Opcode::ConstList,0,0}));
         CHECK(std::get<ListValue>(ex.pop()).data==list.data);
     }
-    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3)); CHECK(ex.fuel==97); CHECK(ex.frame().stream==26);
-    for (const bool quota : {false,true}) {
-        detail::Execution fail(file); fail.frames.push_back({}); fail.frame().stream=26; fail.fuel=quota?100:2;
-        fail.resources.bytes=quota?kMaxGenerationData-ResourceArena::listBytes(3):0;
+    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3)); CHECK(ex.frame().stream==26);
+    {
+        detail::Execution fail(file); fail.frames.push_back({}); fail.frame().stream=26;
+        fail.resources.bytes=kMaxGenerationData-ResourceArena::listBytes(3);
         const auto before=fail.resources.bytes;
         const auto attempt = [&] { return detail::stepCollections(fail,{Opcode::ConstList,0,0}); };
         CHECK_THROWS_AS(attempt(),Trap);

@@ -10,13 +10,12 @@ compiled binaries, in the unversioned format. The weapon packs are written in
 the 1.1 language, with named seeds, and compiled by product 1.1.0 from the
 props repository at commit `65d3922`; they need a 1.1 runtime. The portrait
 packs are compiled by product 0.9.0 from the props working tree at commit
-`855ba99`, with its default fuel budget of 5,000,000. `showcase-manifest.json`
+`855ba99`. `showcase-manifest.json`
 records, for every binary, the product that compiled it, the full source
 commit, its byte size and SHA-256, and the hashes of all imported sources.
 `butterfly-benchmark.json` records the same for the butterfly. Its three
-programs are written in the 1.1 language and compiled by product 1.1.0, whose
-default budget of 25,000,000 they need (a 256×256 wing spends up to about
-11 million fuel), from the `butterfly` folder of the props repository at
+programs are written in the 1.1 language and compiled by product 1.1.0, from
+the `butterfly` folder of the props repository at
 commit `65d3922`; the source hashes in the manifest identify the exact files.
 Selection is implemented by ordinary inputs named after what they choose:
 `enchant` and `quality` (plus `bladeStyle`, `bladeSteel`, `headStyle` and

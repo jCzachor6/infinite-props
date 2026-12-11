@@ -1,11 +1,39 @@
 # Changelog
 
-## Unreleased
+## v2.0.0 — Unreleased
+
+Product/source, website, Unity/Python packages: **2.0.0**. C API **0.8**,
+ABI/SONAME **0.6**; binary format remains unversioned. Language-description
+schema **8**.
 
 ### Removed
 
 - The VS Code extension (`editor/`). The compiler's own checks, formatter and
   JSON diagnostics (`ipc --check`, `--format-only`, `--diagnostics=json`) stay.
+- Fuel, the work limit and the deadline. Nothing limits how long a program
+  runs: a host stops a generation by cancelling it. Sources compile unchanged,
+  and programs compiled by 1.x load and keep their image, outputs and RNG; the
+  runtime ignores their fuel budget. Programs compiled by 2.0 write zero there,
+  so 1.x runtimes reject them. Traps 3001 (fuel), 3015 (work) and 3017
+  (deadline) are retired. `ipgen` loses `--work-limit`, `--timeout-ms` and
+  `--work-stats`, and its JSON reports no fuel. The bindings' execution limits
+  hold only a cancellation.
+- The examples that ran out of fuel, and the execution-limit and fuel-tariff
+  benchmarks.
+
+### Changed
+
+- **C API 0.8 on ABI 0.6**, product floor 2.0.0: `iprop_meta`,
+  `iprop_program_info_ex` and `iprop_result_stats_ex` lose their fuel fields,
+  `iprop_execution_limits_ex` keeps only the cancellation and its poll, and
+  `iprop_work_stats_ex` with `iprop_result_query_work` is gone. Windows loads
+  `ipropc-0.6.dll`.
+- **Language description schema 8** has no fuel formulas; its
+  `resource_traps` are `call_depth_limit`, `stream_stack_limit`,
+  `generation_data_limit` and `cancelled`.
+- **Bounds that fuel used to provide.** A list output charges 32 bytes per
+  element to the 64 MiB generation arena, and `stream.push` traps with a stack
+  limit error when a frame already holds 512 saved streams.
 
 ## v1.1.0 — 2026-11-15
 

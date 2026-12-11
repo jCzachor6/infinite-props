@@ -75,7 +75,7 @@ asset t {
 
     // The hand-assembled .ipa reference.
     const std::string ipa = R"(
-meta: size=64x64 origin=0,0 fuel=1000000
+meta: size=64x64 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: vec2 vec2 f32 vec2 vec2

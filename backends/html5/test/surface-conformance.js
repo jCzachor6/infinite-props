@@ -87,11 +87,11 @@ function run(iprop,tool,directory) {
         assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);++traps;
     }
     for(const opt of [false,true])for(const source of ["asset t{size 1x1 draw{if(false){layer image{}}surface.paint(image)}}",
-        "asset t{input i32 v=0 size 1x1 draw{layer image{x=1/(v-v)}}}","asset t{size 2048x2048 draw{for i in 0..5{layer image{}surface.paint(image)}}}"])
-        trap(compile(source,opt),/layer is unassigned|divide by zero|fuel exhausted/);
+        "asset t{input i32 v=0 size 1x1 draw{layer image{x=1/(v-v)}}}"])
+        trap(compile(source,opt),/layer is unassigned|divide by zero/);
     function assembly(text) {fs.writeFileSync(base+".ipa",text);execFileSync(tool("ipa"),[base+".ipa","-o",base+"-asm.iprop"]);return base+"-asm.iprop";}
     trap(assembly("meta: size=1x1\ntypes: layer\nfn draw (  ) -> ( ):\ncall nested\nreturn\nendfn\nfn nested ( ) -> ( ):\nlocals: layer\nlayer.begin 0\ncall nested\nend\nreturn\nendfn\n"),/surface scope depth exceeds 32/);
-    trap(assembly("meta: size=1024x1024 fuel=100000000\ntypes: layer\nfn draw (  ) -> ( ):\nlocals: layer\n"+"layer.begin 0\n".repeat(16)+"end\n".repeat(16)+"return\nendfn\n"),/64 MiB/);
+    trap(assembly("meta: size=1024x1024\ntypes: layer\nfn draw (  ) -> ( ):\nlocals: layer\n"+"layer.begin 0\n".repeat(16)+"end\n".repeat(16)+"return\nendfn\n"),/64 MiB/);
     function reject(data) {const binary=base+"-bad.iprop";fs.writeFileSync(binary,data);const native=spawnSync(tool("ipval"),[binary],{encoding:"utf8"});
         assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;}
     const valid=Buffer.from(fs.readFileSync(compile("asset t{input i32 v=0 size 1x1 draw{layer image(alpha=surface.legacy){}surface.paint(image,blend=surface.legacy)}}",false,"-wire")));

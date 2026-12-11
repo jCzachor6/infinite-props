@@ -1,12 +1,11 @@
-# Auxiliary images and normal maps (C API 0.7, ABI 0.5)
+# Auxiliary images and normal maps (C API 0.8, ABI 0.6)
 
 A generation can publish images beside the main one. The first kind is the
 **normal map** of a prop whose root asset declares `output normal`; see
 [relief and normal maps](language/relief.md) for authoring and the
 [normal map contract](../spec/normal-maps-v1.1.md) for the exact bytes.
 `IPROP_CAP_AUX_IMAGES` (bit 21) advertises the queries and
-`IPROP_CAP_DERIVED_NORMAL` (bit 22) the derived fallback. Both use API 0.7 on
-ABI line 0.5: existing structures, enums and layouts are unchanged.
+`IPROP_CAP_DERIVED_NORMAL` (bit 22) the derived fallback.
 
 ```c
 uint32_t index;
@@ -100,10 +99,8 @@ apart.
 
 An initialized request is the recommended one. `flags` must be zero and a
 shorter prefix leaves the absent fields at their defaults. The derived image is
-as deterministic as the main image. It spends no fuel and leaves the main
-image, outputs and fuel statistics as they would be without the request; its
-work is charged to the generation's work budget, and the deadline and
-cancellation of the call apply. It is an approximation from colours: lighting
+as deterministic as the main image. It leaves the main image and outputs as
+they would be without the request, and the cancellation of the call applies. It is an approximation from colours: lighting
 painted into the image turns into relief. Prefer authored relief where the
 asset provides it.
 
@@ -121,6 +118,6 @@ flags, an index outside the list and a kind with no image return
 unreadable or short descriptor, nonzero flags or a value outside its range is
 `IPROP_EX_E_ARGUMENT` at the `ARGUMENTS` stage, and `*out_result` is untouched.
 An image whose derivation would need more than 64 MiB of scratch fails the
-generation with `IPROP_EX_E_OOM`; exhausting the work budget, the deadline or a
-cancellation during derivation fails it like the same event during execution.
+generation with `IPROP_EX_E_OOM`; a cancellation during derivation fails it
+like a cancellation during execution.
 No partial result is published.

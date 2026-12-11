@@ -31,7 +31,7 @@ Evaluate lower then upper once, then draw. RNG inside bounds uses the current
 stream. Equal bounds still draw. Reversed, NaN or infinite bounds trap;
 constants fail compilation at the range, as in `3 to 1`. Bounds are never
 swapped. Integer rejection sampling gives equal probabilities across the
-full `i32` range; redraws cost 1 fuel each. Rounded floats stay in bounds.
+full `i32` range. Rounded floats stay in bounds.
 See [random ranges](../../spec/iprop-v0.8.md#18-uniform-random-ranges).
 
 `to` binds below arithmetic/shifts/bitwise operators and above comparisons:
@@ -110,8 +110,7 @@ both endpoints remain possible through their half intervals.
 
 Evaluate lower, upper, distribution, then one stream step. Constructors check
 parameters even if unused; unset distributions trap on draw. Always-invalid
-constants such as `gaussian(0.0, -1.0)` fail compilation. Draws cost 1 fuel
-plus 1 per kernel iteration (typically 20–150); see the
+constants such as `gaussian(0.0, -1.0)` fail compilation; see the
 [specification](../../spec/iprop-v0.8.md#19-analytic-distributions).
 `gaussian`, `triangular` and `beta` are builtin names, unavailable to helpers.
 
@@ -153,9 +152,8 @@ The draw then filters keys to the inclusive bounds, sums their weights in
 binary64 in source order, and selects the first cumulative mass strictly above
 its target. A tie belongs to the next positive interval. Missing bounded mass
 traps after the step, including equal bounds without a positive atom there.
-There are no redraws. Construction pays base instruction fuel plus one per
-point; sampling pays its base draw plus two per point for the two full scans.
-Buffers share the generation's 64 MiB data quota and are charged once.
+There are no redraws. Buffers share the generation's 64 MiB data quota and
+are charged once.
 
 Asset `const distribution` and const samplers may use pure weighted literals,
 including forward numeric const references. Invalid static descriptions reject
@@ -202,8 +200,6 @@ it lies in the closed natural support, even at zero-height endpoints or gaps;
 equal bounds outside it trap. I32 draws round halves away from zero, while
 f32 and color/vec2 coefficients round once to binary32.
 
-Construction pays base instruction fuel plus one per point; an ordinary draw
-adds two per original segment for clipping/selection, reserved before work.
 Equal-bound support checks use no segment scan. The shared 64 MiB quota counts
 each retained point buffer once. Invalid static data reject before artifacts;
 invalid runtime snapshots trap when constructed, even unused. `density` is a
@@ -296,7 +292,7 @@ This example is intentionally rejected: write `s.fork(1)` for a next seed.
 ## seed.initial
 <!-- builtin: seed.initial -->
 
-The seed of the running asset or part call, as a `seed`; one fuel, never a
+The seed of the running asset or part call, as a `seed`; never a
 compile-time constant.
 
 ## unit

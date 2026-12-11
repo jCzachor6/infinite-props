@@ -71,20 +71,9 @@ final class NormalMapTests: XCTestCase {
             XCTAssertEqual(normal.name, "normal")
             XCTAssertEqual(normal.rgba, try bytes(name + ".normal.rgba"))
             XCTAssertEqual([normal.width, normal.height, normal.alphaMode], [8, 4, 2])
-            // The request leaves the main image, outputs and fuel alone and spends work.
+            // The request leaves the main image and outputs alone.
             XCTAssertEqual(result.rgba, plain.rgba)
             XCTAssertEqual(result.outputs.map(\.values), plain.outputs.map(\.values))
-            XCTAssertEqual(result.statistics.fuelUsed, plain.statistics.fuelUsed)
-            XCTAssertGreaterThan(result.statistics.workUsed, plain.statistics.workUsed)
-        }
-        // The derivation runs under the generation's work budget.
-        let used = try program.generate(seed: 5, deriveNormal: DerivedNormal()).statistics.workUsed
-        XCTAssertEqual(try program.generate(seed: 5, limits: ExecutionLimits(workLimit: used),
-                                            deriveNormal: DerivedNormal()).statistics.workRemaining, 0)
-        XCTAssertThrowsError(try program.generate(seed: 5, limits: ExecutionLimits(workLimit: used - 1),
-                                                  deriveNormal: DerivedNormal())) { error in
-            XCTAssertEqual((error as? IpropError)?.reason, 3015)
-            XCTAssertEqual((error as? IpropError)?.stage, 4)
         }
     }
 

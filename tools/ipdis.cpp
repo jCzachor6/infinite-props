@@ -246,8 +246,7 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
 
     std::ostringstream out;
     out << "meta: size=" << meta.sizeX << "x" << meta.sizeY
-        << " origin=" << floatText(meta.origin.x) << "," << floatText(meta.origin.y)
-        << " fuel=" << meta.fuel << "\n";
+        << " origin=" << floatText(meta.origin.x) << "," << floatText(meta.origin.y) << "\n";
     for (const auto& input : meta.inputs) {
         out << inputEntryText(input, pool) << "\n";
     }

@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
     const FormatError inconsistent("division by zero", ErrorReason::DivideByZero, ErrorStage::Execute,
         ErrorLocation::instruction(999, 7, 8));
     const FormatError missingStage("bad magic", ErrorReason::BadMagic, ErrorStage::None);
-    const Trap unknownStage("fuel exhausted", ErrorReason::FuelExhausted, static_cast<ErrorStage>(99));
+    const Trap unknownStage("generation cancelled", ErrorReason::Cancelled, static_cast<ErrorStage>(99));
     static_assert(std::is_nothrow_copy_constructible_v<FormatError>);
     static_assert(std::is_nothrow_copy_constructible_v<Trap>);
     context = {ErrorStage::Validate};

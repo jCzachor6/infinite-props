@@ -1,8 +1,11 @@
 "use strict";
+// Real generation pipelines through the public C entry and WASM: equal pixels
+// and outputs, structured cancellation, and a worker cancelling a running call.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const {execFileSync} = require("node:child_process");
 const {Worker} = require("node:worker_threads");
-const {instructions,sections}=require("./harness.js");
+const {decodePng}=require("./png.js");
+const {instructions}=require("./harness.js");
 const repo = path.resolve(__dirname, "../../..");
 const cases = JSON.parse(fs.readFileSync(path.join(repo,"backends/test/execution-limits-v0.9.json"))).cases;
 function hash(bytes) {
@@ -15,71 +18,63 @@ function compile(tool, directory, name, source) {
     const file = path.join(directory,name.replace(/\W+/g,"-"));
     fs.writeFileSync(file+".ips",source);
     execFileSync(tool("ipc"),[file+".ips","--no-opt","--no-compress","-o",file+".iprop"],{stdio:"pipe"});
-    const bytes = fs.readFileSync(file+".iprop");
-    bytes.writeBigUInt64LE(1000000000n,sections(bytes).get(1)+16);
-    fs.writeFileSync(file+".iprop",bytes);
-    return {file:file+".iprop",bytes};
+    return {file:file+".iprop",bytes:fs.readFileSync(file+".iprop")};
 }
-function workError(action, reason) {
-    assert.throws(action,e => e.reason === reason && e.stage === 4,"structured execution limit reason "+reason);
+function cancelled(action) {
+    assert.throws(action,e => e.reason === 3016 && e.stage === 4,"structured cancellation");
 }
+// Outputs in the C probe's shape: [kind, list, count, [value bits...]].
+const KINDS=["point","rect","circle"],KEYS=[["x","y"],["x","y","w","h"],["x","y","r"]];
+const wasmOutputs=result=>result.outputs.map(o=>[o.kind,o.isList?1:0,o.count,o.valueBits.flatMap(v=>KEYS[o.kind].map(k=>v[k]))]);
+const toolOutputs=outputs=>outputs.map(o=>{const kind=KINDS.indexOf(o.kind);
+    return [kind,o.list?1:0,o.values.length,o.values.flatMap(v=>KEYS[kind].map(k=>v[k]))];});
 function run(iprop, tool, directory, options={}) {
     const owned = !directory;
-    directory = directory || fs.mkdtempSync(path.join(os.tmpdir(),"iprop-work-"));
+    directory = directory || fs.mkdtempSync(path.join(os.tmpdir(),"iprop-cancel-"));
     const probe = options.native || path.resolve(path.dirname(tool("ipc")),"../tests/execution_limits_probe"+(process.platform==="win32"?".exe":""));
-    if(options.native) assert(fs.existsSync(probe),"requested public C work probe exists");
+    if(options.native) assert(fs.existsSync(probe),"requested public C generation probe exists");
     const hasNative = fs.existsSync(probe);
-    let nativePairs=0, boundaries=0, recoveries=0, repeatedCancellations=0;
+    let toolPairs=0, nativePairs=0, cancellations=0, recoveries=0, repeatedCancellations=0;
     try {
         for(const item of cases) {
             const {file,bytes}=compile(tool,directory,item.name,item.source);
-            const native=limit=>JSON.parse(execFileSync(probe,[file,String(limit),"0"],{encoding:"utf8"}));
-            const reference=hasNative?native(0):null;
-            if(reference) assert.equal(reference.status,0,item.name);
+            const reference=hasNative?JSON.parse(execFileSync(probe,[file],{encoding:"utf8"})):null;
+            if(reference) {
+                assert.equal(reference.status,0,item.name);
+                const png=file.replace(/\.iprop$/,".png");
+                const native=JSON.parse(execFileSync(tool("ipgen"),[file,"--seed","26","--float-bits","-o",png],{encoding:"utf8"}));
+                assert.equal(hash(decodePng(fs.readFileSync(png)).data),reference.rgbaHash,item.name+" C entry and ipgen pixels");
+                assert.deepEqual(toolOutputs(native.outputs),reference.outputs,item.name+" C entry and ipgen outputs");
+                ++toolPairs;
+            }
             if(iprop) {
                 const plain=iprop.generate(bytes,{seed:26});
-                assert(plain.work.used>0 && plain.work.budget===100000000);
                 if(reference) {
-                    assert.equal(plain.work.used,reference.workUsed,item.name+" deterministic C/native/WASM work");
-                    assert.equal(plain.fuel.used,reference.fuelUsed,item.name+" original fuel");
-                    assert.equal(hash(plain.data),reference.rgbaHash,item.name+" pixels");
+                    assert.equal(hash(plain.data),reference.rgbaHash,item.name+" C/WASM pixels");
+                    assert.deepEqual(wasmOutputs(plain),reference.outputs,item.name+" C/WASM outputs");
                     ++nativePairs;
                 }
-                const exact=iprop.generate(bytes,{seed:26,workLimit:plain.work.used,timeoutMs:60000});
-                assert.equal(exact.work.remaining,0);
-                assert.deepEqual(exact.data,plain.data); assert.deepEqual(exact.outputs,plain.outputs); assert.deepEqual(exact.fuel,plain.fuel);
-                workError(()=>iprop.generate(bytes,{seed:26,workLimit:plain.work.used-1}),3015);++boundaries;
-                workError(()=>iprop.generate(bytes,{seed:26,signal:{aborted:true}}),3016);
-                workError(()=>iprop.generate(bytes,{seed:26,timeoutMs:0.000001}),3017);
-                const recovered=iprop.generate(bytes,{seed:26,timeoutMs:60000});
-                assert.deepEqual(recovered.data,plain.data); assert.deepEqual(recovered.outputs,plain.outputs);
-                assert.deepEqual(recovered.work,plain.work); ++recoveries;
-            }
-            if(reference) {
-                assert.equal(native(reference.workUsed).status,0);
-                const short=native(reference.workUsed-1);
-                assert.equal(short.reason,3015); assert.equal(short.stage,4); ++boundaries;
+                cancelled(()=>iprop.generate(bytes,{seed:26,signal:{aborted:true}}));++cancellations;
+                const recovered=iprop.generate(bytes,{seed:26});
+                assert.deepEqual(recovered.data,plain.data); assert.deepEqual(recovered.outputs,plain.outputs); ++recoveries;
             }
         }
         if(iprop) {
             const {bytes}=compile(tool,directory,"repeated-cancel","asset T {size 1x1 draw {pixel(0,0,#abc)} }");
             for(let i=0;i<2048;++i) {
                 const signal={get aborted(){if(this.read)throw Error("host getter failed");this.read=true;return false;}};
-                workError(()=>iprop.generate(bytes,{signal}),3016);++repeatedCancellations;
+                cancelled(()=>iprop.generate(bytes,{signal}));++repeatedCancellations;
             }
             assert.equal(iprop.generate(bytes,{}).data[3],255,"module remains usable after cancellation/getter errors");
-            for(const workLimit of [-1,1.1,Number.MAX_SAFE_INTEGER+1,Infinity,"1",1n])
-                assert.throws(()=>iprop.generate(bytes,{workLimit}),/workLimit/);
-            for(const timeoutMs of [-1,Infinity,NaN,"1",Number.MAX_SAFE_INTEGER])
-                assert.throws(()=>iprop.generate(bytes,{timeoutMs}),/timeoutMs/);
+            assert.throws(()=>iprop.generate(bytes,{signal:{aborted:1}}),/boolean aborted/);
             assert.throws(()=>iprop.generate(bytes,{cancelFlag:new Int32Array(1)}),/shared memory/);
         }
-        return {pipelines:cases.length,nativePairs,boundaries,recoveries,repeatedCancellations,internalNative:hasNative};
+        return {pipelines:cases.length,toolPairs,nativePairs,cancellations,recoveries,repeatedCancellations,internalNative:hasNative};
     } finally {if(owned)fs.rmSync(directory,{recursive:true,force:true});}
 }
 async function workerCancellation(iprop,tool,directory) {
     const owned=!directory;
-    directory=directory||fs.mkdtempSync(path.join(os.tmpdir(),"iprop-work-worker-"));
+    directory=directory||fs.mkdtempSync(path.join(os.tmpdir(),"iprop-cancel-worker-"));
     let worker;
     try {
         const {bytes}=compile(tool,directory,"worker-scan",`asset Slow {size 1x1 output point state draw {
@@ -99,7 +94,6 @@ async function workerCancellation(iprop,tool,directory) {
         assert(failure.locationFlags&4,"cancellation reached an executing instruction");
         const opcode=bytes[instructions(bytes)[failure.pc]];
         assert.equal(opcode,0xe3,"worker interrupted inside noise.mask, before its return");
-        workError(()=>iprop.generate(bytes,{seed:26,timeoutMs:1}),3017);
         return {passed:true,opcode:"noise.mask",elapsedMs,sharedMemory:true};
     } finally {
         if(worker) await worker.terminate();
@@ -108,5 +102,5 @@ async function workerCancellation(iprop,tool,directory) {
 }
 module.exports={run,workerCancellation};
 if(require.main===module){const tools=path.resolve(process.argv[2]),tool=name=>path.join(tools,name+(process.platform==="win32"?".exe":""));
-    const result=run(null,tool,undefined,{native:process.argv[3]});assert.equal(result.boundaries,cases.length,"every pipeline has an exact C work boundary");
+    const result=run(null,tool,undefined,{native:process.argv[3]});assert.equal(result.toolPairs,cases.length,"every pipeline is compared with the public C entry");
     console.log(JSON.stringify(result));}

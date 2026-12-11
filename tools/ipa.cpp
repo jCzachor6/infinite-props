@@ -33,7 +33,7 @@ namespace {
 // .ipa text format:
 //
 //   ; comments
-//   meta: size=64x64 origin=32,60 fuel=1000000
+//   meta: size=64x64 origin=32,60
 //   input: color skin = #d9b58c          (type: color|f32|u32)
 //   output: point pupilCenter            (kind: point|rect|circle, opt. "list")
 //   output: list rect colliders
@@ -105,7 +105,6 @@ struct AsmPart {
 struct Program {
     u32 sizeX = 0, sizeY = 0;
     f32 originX = 0.f, originY = 0.f;
-    u64 fuel = kDefaultFuelBudget;
     std::vector<AsmInput> inputs;
     std::vector<AsmOutput> outputs;
     std::vector<AsmFunction> functions;
@@ -390,13 +389,7 @@ std::vector<u8> assemble(const std::string& source) {
                         } catch (...) {
                             throw error("bad origin");
                         }
-                    } else if (key == "fuel") {
-                        try {
-                            program.fuel = std::stoull(value);
-                        } catch (...) {
-                            throw error("bad fuel");
-                        }
-                    } else if (key != "size" && key != "origin" && key != "fuel") {
+                    } else if (key != "size" && key != "origin") {
                         throw error("unknown meta key '" + key + "'");
                     }
                 } else {
@@ -786,7 +779,7 @@ std::vector<u8> assemble(const std::string& source) {
     meta.writeU32(program.sizeY);
     meta.writeF32(program.originX);
     meta.writeF32(program.originY);
-    meta.writeU64(program.fuel);
+    meta.writeU64(0); // reserved
     meta.writeU16(0); // no emission in the assembler v1
     for (int i = 0; i < 6; ++i) {
         meta.writeU8(0);

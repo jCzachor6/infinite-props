@@ -1,6 +1,6 @@
 "use strict";
 // Normal maps (spec/normal-maps-v1.1.md): the frozen independent vectors, then
-// native and WASM agreement on both images, the image list, fuel and work.
+// native and WASM agreement on both images and the image list.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
 const {decodePng} = require("./png.js");
@@ -24,11 +24,11 @@ function run(iprop, tool, directory, options = {}) {
     const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/normal-map-v1.1.json"), "utf8"));
     assert.deepEqual(reference.fixture(), frozen, "the reference reproduces every frozen vector");
     const base = path.join(directory, "normal-map");
-    let generations = 0, pins = 0, traps = 0, rejections = 0, compilerErrors = 0, probePairs = 0, workPairs = 0, boundaries = 0;
+    let generations = 0, pins = 0, traps = 0, rejections = 0, compilerErrors = 0, probePairs = 0;
     // The public C entry the WASM binding uses, built with the native tests.
     const probe = options.native || path.resolve(path.dirname(tool("ipc")), "../tests/execution_limits_probe" + (process.platform === "win32" ? ".exe" : ""));
     const hasProbe = fs.existsSync(probe);
-    if (options.native) assert(hasProbe, "requested public C work probe exists");
+    if (options.native) assert(hasProbe, "requested public C generation probe exists");
     function compile(source, flags = ["--no-compress"], name = base) {
         fs.writeFileSync(name + ".ips", source);
         execFileSync(tool("ipc"), [name + ".ips", ...flags, "-o", name + ".iprop"], {stdio: "pipe"});
@@ -38,7 +38,6 @@ function run(iprop, tool, directory, options = {}) {
         const flags = ["--seed", String(options.seed ?? 26)];
         if (options.sizeX) flags.push("--size", `${options.sizeX}x${options.sizeY}`);
         for (const [name, value] of Object.entries(options.uniforms || {})) flags.push("--uniform", name + "=" + value);
-        if (options.workLimit) flags.push("--work-limit", String(options.workLimit));
         if (options.deriveNormal) {
             flags.push("--derive-normal");
             for (const [name, value] of Object.entries(options.deriveNormal === true ? {} : options.deriveNormal))
@@ -51,11 +50,11 @@ function run(iprop, tool, directory, options = {}) {
         options = {seed: 26, ...options};
         fs.writeFileSync(base + ".iprop", data);
         const png = base + ".png", normalPng = base + "-normal.png", flags = nativeArguments(options);
-        let native = JSON.parse(execFileSync(tool("ipgen"), [base + ".iprop", ...flags, "--float-bits", "--work-stats", "-o", png], {encoding: "utf8"}));
+        let native = JSON.parse(execFileSync(tool("ipgen"), [base + ".iprop", ...flags, "--float-bits", "-o", png], {encoding: "utf8"}));
         const listed = (native.images || []).map(({kind, source, name}) => ({kind, source, name}));
         let normal = null;
         if (listed.length) {
-            const again = JSON.parse(execFileSync(tool("ipgen"), [base + ".iprop", ...flags, "--float-bits", "--work-stats",
+            const again = JSON.parse(execFileSync(tool("ipgen"), [base + ".iprop", ...flags, "--float-bits",
                 "--normal-output", normalPng, "-o", png], {encoding: "utf8"}));
             assert.equal(again.images[0].path, normalPng);
             for (const image of again.images) delete image.path;
@@ -70,25 +69,21 @@ function run(iprop, tool, directory, options = {}) {
             assert.equal(fs.existsSync(base + "-refused.png"), false, "a refused normal output writes no image");
         }
         const rgba = Buffer.from(decodePng(fs.readFileSync(png)).data);
-        // The public C entry agrees with the tool on both images and on fuel.
-        // ipgen copies its result and the C API moves it, so their work counts
-        // differ by design: WASM is compared with the C entry it wraps.
-        const plain = options.seed === 26 && !options.sizeX && !options.uniforms && !options.workLimit &&
+        // The public C entry the WASM binding wraps agrees with the tool on both images.
+        const plain = options.seed === 26 && !options.sizeX && !options.uniforms &&
             (options.deriveNormal === undefined || options.deriveNormal === true);
         const c = hasProbe && plain
-            ? JSON.parse(execFileSync(probe, [base + ".iprop", "0", "0", ...(options.deriveNormal ? ["derive"] : [])], {encoding: "utf8"})) : null;
+            ? JSON.parse(execFileSync(probe, [base + ".iprop", ...(options.deriveNormal ? ["derive"] : [])], {encoding: "utf8"})) : null;
         if (c) {
-            assert.deepEqual([c.status, c.fuelUsed, c.rgbaHash, c.auxImages || 0], [0, native.fuel.spent, hash(rgba), listed.length], "C entry and ipgen");
+            assert.deepEqual([c.status, c.rgbaHash, c.auxImages || 0], [0, hash(rgba), listed.length], "C entry and ipgen");
             if (normal) assert.deepEqual([c.normalHash, SOURCE[c.normalSource]], [hash(normal), listed[0].source], "C entry normal image");
             ++probePairs;
         }
         if (iprop) {
             const wasm = iprop.generate(new Uint8Array(data), options);
-            if (c) { assert.equal(wasm.work.used, c.workUsed, "normal map C/WASM work"); ++workPairs; }
             assert.deepEqual(Buffer.from(wasm.data), rgba, "normal map native/WASM RGBA");
             assert.deepEqual({x: wasm.width, y: wasm.height}, native.size, "normal map dimensions");
             assert.deepEqual(outputBits(wasm.outputs), native.outputs, "normal map output bits");
-            assert.equal(wasm.fuel.used, native.fuel.spent, "normal map native/WASM fuel");
             assert.deepEqual(wasm.images.map(image => ({kind: KIND[image.kind], source: SOURCE[image.source], name: image.name})), listed);
             if (normal) {
                 const image = wasm.normal;
@@ -99,7 +94,7 @@ function run(iprop, tool, directory, options = {}) {
             } else assert.equal(wasm.normal, null);
         }
         ++generations;
-        return {rgba, normal, images: listed, outputs: native.outputs, fuel: native.fuel.spent, work: native.work.spent, size: native.size};
+        return {rgba, normal, images: listed, outputs: native.outputs, size: native.size};
     }
     function pinned(actual, expected, label) {
         assert.equal(Buffer.from(actual).toString("hex"), expected, label); ++pins;
@@ -163,9 +158,8 @@ function run(iprop, tool, directory, options = {}) {
         const request = Object.keys(v.request).length ? v.request : true, actual = generate(data, {deriveNormal: request});
         pinned(actual.normal, v.expected, "frozen derived image " + v.name);
         assert.deepEqual(actual.images, [{kind: "normal", source: "derived", name: "normal"}]);
-        // The request leaves the main image, outputs and fuel alone.
-        assert.deepEqual([actual.rgba, actual.outputs, actual.fuel], [plain.rgba, plain.outputs, plain.fuel]);
-        assert(actual.work > plain.work, "derivation spends work");
+        // The request leaves the main image and outputs alone.
+        assert.deepEqual([actual.rgba, actual.outputs], [plain.rgba, plain.outputs]);
     }
 
     // A direction turns with its pixels. The child marks every pixel with its
@@ -235,7 +229,6 @@ function run(iprop, tool, directory, options = {}) {
         if (iprop) assert.throws(() => iprop.generate(new Uint8Array(data), options), pattern);
         ++traps;
     }
-    const budget = (data, fuel) => { const copy = Buffer.from(data); copy.writeBigUInt64LE(BigInt(fuel), sections(copy).get(1) + 16); return copy; };
     for (const optimize of [false, true]) {
         const flags = [...(optimize ? [] : ["--no-opt"]), "--no-compress"];
         const program = body => compile(`asset t{size 3x3 output normal relief input f32 bad=-1 input f32 zero=0
@@ -258,41 +251,19 @@ function run(iprop, tool, directory, options = {}) {
         generate(program("n=image.normal(2.0,1.0) relief=n.blur(1.0)"));
         generate(program("n=image.normal(2.0) relief=mask.from(n).normal(1.0)"));
 
-        // The exact fuel boundary of a generation that converts a height.
-        const costly = compile(`asset t{size 16x16 output normal relief draw{layer image(alpha=surface.source_over){oval(8,8,5,5,#fff)}
-            relief=mask.from(image).normal(4.0,2.0)}}`, flags);
-        const spent = generate(costly).fuel;
-        assert.equal(generate(budget(costly, spent)).fuel, spent);
-        trap(budget(costly, spent - 1), /fuel exhausted/);
+        // A generation that converts a height.
+        generate(compile(`asset t{size 16x16 output normal relief draw{layer image(alpha=surface.source_over){oval(8,8,5,5,#fff)}
+            relief=mask.from(image).normal(4.0,2.0)}}`, flags));
         // The scratch plane counts toward the arena: capture and result fit, the three together do not.
         for (const receiver of ["image", "mask.from(image)"])
-            trap(budget(compile(`asset t{size 2896x1449 output normal relief draw{layer image{} relief=${receiver}.normal(1.0)}}`, flags), 20000000000),
+            trap(compile(`asset t{size 2896x1449 output normal relief draw{layer image{} relief=${receiver}.normal(1.0)}}`, flags),
                 /generation data exceeds 64 MiB/);
     }
-    // Derivation and publication run under the work budget of the generation.
-    // Each host has its own exact count: the limit passes there and fails one unit below.
+    // A derived and an authored image of the same shape.
     const flatProgram = compile("asset t{size 64x64 draw{rect(8,8,48,48,#c0a060)}}");
     const authoredProgram = compile(`asset t{size 64x64 output normal relief draw{layer image(alpha=surface.source_over){rect(8,8,48,48,#fff)}
         relief=mask.from(image).normal(4.0)}}`);
-    for (const [data, request] of [[flatProgram, {deriveNormal: true}], [authoredProgram, {}]]) {
-        const expected = generate(data, request);
-        fs.writeFileSync(base + "-work.iprop", data);
-        const limited = limit => spawnSync(tool("ipgen"), [base + "-work.iprop", ...nativeArguments({seed: 26, ...request, workLimit: limit}),
-            "--work-stats", "-o", base + "-work.png"], {encoding: "utf8"});
-        assert.equal(limited(expected.work).status, 0);
-        const short = limited(expected.work - 1);
-        assert.equal(short.status, 1); assert.match(short.stderr, /native work limit exhausted/); ++boundaries;
-        if (iprop) {
-            const bytes = new Uint8Array(data), plain = iprop.generate(bytes, {seed: 26, ...request});
-            const exact = iprop.generate(bytes, {seed: 26, ...request, workLimit: plain.work.used});
-            assert.equal(exact.work.remaining, 0); assert.deepEqual(exact.normal, plain.normal); assert.deepEqual(exact.data, plain.data);
-            assert.throws(() => iprop.generate(bytes, {seed: 26, ...request, workLimit: plain.work.used - 1}), e => e.reason === 3015 && e.stage === 4);
-            // Without the image the same generation needs less work.
-            const bare = iprop.generate(new Uint8Array(flatProgram), {seed: 26});
-            if (request.deriveNormal) assert(plain.work.used > bare.work.used && plain.fuel.used === bare.fuel.used);
-            ++boundaries;
-        }
-    }
+    for (const [data, request] of [[flatProgram, {deriveNormal: true}], [authoredProgram, {}]]) generate(data, request);
     // Invalid derive requests fail before execution on both sides.
     for (const request of [{depth: -1}, {rounding: -0.5}, {rounding: 64.5}, {detail: -0.1}, {detail: 1.5}])
         trap(flatProgram, /out of range/, {deriveNormal: request});
@@ -345,9 +316,9 @@ function run(iprop, tool, directory, options = {}) {
     reject(flagged(mixed, 1, 1), /an asset declares more than one normal output/);
     // The module still generates after traps and malformed files.
     pinned(generate(dynamic).normal, "8080ffff", "flat after failures");
-    if (hasProbe) assert(probePairs > 0 && (!iprop || workPairs === probePairs), "the C entry was compared");
+    if (hasProbe) assert(probePairs > 0, "the C entry was compared");
     return {generations, pins, vectors: frozen.cases.length + frozen.colours.length + frozen.derived.length,
-        orientations, traps, rejections, compilerErrors, probePairs, workPairs, boundaries, wasm: Boolean(iprop)};
+        orientations, traps, rejections, compilerErrors, probePairs, wasm: Boolean(iprop)};
 }
 module.exports = {run};
 if (require.main === module) {

@@ -74,16 +74,9 @@ int main(int argc, char** argv) {
                 const auto* normal = copy.normal();
                 require(normal != nullptr && normal->info.source == IPROP_AUX_IMAGE_DERIVED && normal->name == "normal", "derived tags");
                 require(normal->pixels == load(std::string(name) + ".normal.rgba"), std::string("native derived normal oracle: ") + name);
-                // The request leaves the main image and fuel alone and spends work.
-                require(copy.pixels == plain.pixels && copy.statistics.fuel_used == plain.statistics.fuel_used, "main image unchanged");
-                require(copy.work.work_used > plain.work.work_used, "derivation spends work");
+                // The request leaves the main image alone.
+                require(copy.pixels == plain.pixels, "main image unchanged");
             }
-            Result measured(generate(program.get(), 5, nullptr, 0, 0, {}, &defaults), iprop_result_free);
-            const auto used = copyResult(measured.get()).work.work_used;
-            Result exact(generate(program.get(), 5, nullptr, 0, 0, {used, 0, {}}, &defaults), iprop_result_free);
-            require(copyResult(exact.get()).work.work_remaining == 0, "exact work");
-            try { generate(program.get(), 5, nullptr, 0, 0, {used - 1, 0, {}}, &defaults); require(false, "work limit was ignored"); }
-            catch (const Failure& failure) { require(failure.reason == 3015 && failure.stage == 4, "work limit during derivation"); }
             const float infinity = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
             for (const DerivedNormal bad : {DerivedNormal{-1.f, 0.f, 0.f}, DerivedNormal{infinity, 0.f, 0.f}, DerivedNormal{0.f, 64.5f, 0.f},
                                             DerivedNormal{0.f, -0.5f, 0.f}, DerivedNormal{0.f, 0.f, 1.5f}, DerivedNormal{0.f, 0.f, nan}}) {
@@ -94,6 +87,6 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        std::cout << "SFML normal maps: PASS authored and derived images against the CLI, declarations, texture upload, work limits and argument errors\n";
+        std::cout << "SFML normal maps: PASS authored and derived images against the CLI, declarations, texture upload and argument errors\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

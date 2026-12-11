@@ -14,7 +14,6 @@
 #include "iprop/Validator.hpp"
 #include "iprop/Value.hpp"
 #include "iprop/ExecutionLimits.hpp"
-#include "iprop/FuelTariff.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -107,11 +106,7 @@ struct Execution {
     const LoadedFile& file;
     RenderTarget target;
     RenderTarget rootTarget; // preserves the existing failed-run canvas tooling hook
-    u64 budget = 0;
-    u64 fuel = 0;
-    u64 fuelUnits = 0, fuelPaid = 0;
-    u8 fuelRate = 100;
-    std::shared_ptr<WorkBudget> workBudget = std::make_shared<WorkBudget>();
+    std::shared_ptr<WorkMeter> workMeter = std::make_shared<WorkMeter>();
     std::vector<Frame> frames;
     // Snapshot before dispatch: call/part operations may advance the frame PC
     // before a trap. Structured locations identify the failing instruction.
@@ -142,7 +137,7 @@ struct Execution {
     // locals, stack and label buffers of an earlier one.
     std::vector<Frame> spareFrames;
 
-    explicit Execution(const LoadedFile& f) : file(f) { resources.workBudget = workBudget; }
+    explicit Execution(const LoadedFile& f) : file(f) { resources.workMeter = workMeter; }
     Canvas& canvas() { return target.canvas(); }
     const Canvas& canvas() const { return target.canvas(); }
 
@@ -208,29 +203,16 @@ struct Execution {
     MaskValue popMask(bool matchTarget = true);
     void allocateResource(u64 bytes);
 
-    // Fuel accounting (spec §8.3): traps with "fuel exhausted". Most opcodes
-    // pay the plain tariff; a discounted one rounds its cumulative units.
-    IPROP_ALWAYS_INLINE void spend(u64 cost) {
-        if (fuelRate != 100) [[unlikely]] cost = scaledCost(cost);
-        spendRaw(cost);
-    }
-    IPROP_ALWAYS_INLINE void spendRaw(u64 cost) {
-        if (cost > fuel) [[unlikely]] fuelExhausted();
-        fuel -= cost;
-    }
-    void beginInstruction(Opcode op) { fuelRate = kFuelPercent[static_cast<u8>(op)]; fuelUnits = fuelPaid = 0; }
-    IPROP_ALWAYS_INLINE void work(u64 units = 1) const { workBudget->location = activeInstruction; workBudget->spend(units); }
-    // `count` unit steps at once, exactly as `count` calls of work().
-    void workEach(u64 count) const { workBudget->location = activeInstruction; workBudget->spendEach(count); }
-    void checkpoint() const { workBudget->checkpoint(); }
-    // Reserves all the unit steps of a raster row when nothing in the row can
-    // trap: no clip is active, so compositing spends nothing, and the steps
-    // are affordable. The caller then visits only the pixels it has to. When
-    // this returns false it reserves each step where the per-pixel loop does,
-    // so a limit still stops at the same pixel.
+    // Counts work so the host's cancellation is polled regularly.
+    IPROP_ALWAYS_INLINE void work(u64 units = 1) const { workMeter->location = activeInstruction; workMeter->add(units); }
+    void checkpoint() const { workMeter->checkpoint(); }
+    // Counts all the unit steps of a raster row at once when no clip is
+    // active, so compositing has nothing to check per pixel. The caller then
+    // visits only the pixels it has to; otherwise it counts each step where
+    // the per-pixel loop does.
     bool prepayRow(u64 steps) const {
-        if (!target.clips.empty() || !workBudget->affords(steps)) return false;
-        workEach(steps);
+        if (!target.clips.empty()) return false;
+        work(steps);
         return true;
     }
 
@@ -264,9 +246,6 @@ struct Execution {
     [[noreturn]] void stackUnderflow() const;
     [[noreturn]] void stackLimit() const;
     [[noreturn]] void stackType(const char* mismatch) const;
-    [[noreturn]] void fuelExhausted() const;
-    // The increase of the rounded cumulative cost of a discounted opcode.
-    u64 scaledCost(u64 cost);
 };
 
 // Primitives, part blits and paint use the same rounded RGBA8 kernel.
@@ -277,7 +256,7 @@ void paintSurface(Execution& ex, const LayerValue& image,
 u8 clipCoverage(Execution& ex, i32 x, i32 y);
 // After a successful run: publishes the root's normal output, or the derived
 // normal image a host asked for when the program published none. Result
-// packing under the work budget; no fuel and no instruction location.
+// packing without an instruction location.
 void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived);
 // Checks a layer or mask view before use: representable i32 bounds, known
 // storage matching its extent and a finite positive raster scale, which must
@@ -289,10 +268,10 @@ void weatherPixel(Execution& ex, i32 x, i32 y, Color proposed);
 // A prepaid row has no work call per step; this keeps its polls at most
 // kWorkPollInterval physical steps apart.
 struct PrepaidSteps {
-    WorkBudget& budget;
+    WorkMeter& meter;
     u32 sincePoll = 0;
     void step() {
-        if (++sincePoll == kWorkPollInterval) { sincePoll = 0; budget.poll(); }
+        if (++sincePoll == kWorkPollInterval) { sincePoll = 0; meter.poll(); }
     }
 };
 
@@ -335,13 +314,12 @@ void retainDescriptionConstant(Execution& ex, const CapturedRangeData& descripti
 void captureDescription(Execution& ex, TypeDescriptor type, SamplerMode mode);
 // Pops a description handle of exactly `type`.
 std::shared_ptr<const CapturedRangeData> popDescription(Execution& ex, TypeDescriptor type);
-// *.pick.list: checks the count, then the handle, and charges element fuel and
-// the list before generating element `index` of `count`.
+// *.pick.list: checks the count, then the handle, and charges the list before
+// generating element `index` of `count`.
 using DescriptionElement = Value (*)(Execution&, const CapturedRangeData&, i32 index, i32 count);
 void pickDescriptionList(Execution& ex, TypeDescriptor type, DescriptionElement element);
 // A truncated distribution draw for the unit coefficient u (spec §19.4), shared
-// by random draws and stepper quantiles: point/segment work is reserved first,
-// failures trap with the sampler rules, then kernel iterations are charged.
+// by random draws and stepper quantiles; failures trap with the sampler rules.
 double checkedTruncatedDraw(Execution& ex, const Distribution& distribution, double lo, double hi, double u);
 
 // Compile-time evaluation of one stateless value operation. Uses the same

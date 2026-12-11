@@ -205,9 +205,7 @@ f32 configuredFbm(Execution& ex, f32 x, f32 y, i32 octaves,
     if (!std::isfinite(gain) || gain < 0.f || gain > 1.f)
         ex.trap("fbm gain out of range", ErrorReason::NumericRange);
     octaves = std::clamp(octaves, 1, 8);
-    // Including dispatch, one fuel per declared effective octave, even if
-    // gain=0 lets us skip the remaining samples. Reserve before any sampling.
-    ex.spend(static_cast<u64>(octaves - 1));
+    // gain=0 lets us skip the octaves after the first.
     const i32 samples = gain == 0.f ? 1 : octaves;
     f32 sum = 0.f, total = 0.f, amplitude = 1.f, frequency = 1.f;
     for (i32 i = 0; i < samples; ++i) {
@@ -222,7 +220,7 @@ f32 configuredFbm(Execution& ex, f32 x, f32 y, i32 octaves,
     return sum / total;
 }
 
-Vec2 warpVector(Execution& ex, f32 x, f32 y, f32 amount, u32 seed, bool charge = true) {
+Vec2 warpVector(Execution& ex, f32 x, f32 y, f32 amount, u32 seed) {
     if (!std::isfinite(amount))
         ex.trap("warp amount out of range", ErrorReason::NumericRange);
     const auto check = [&](f32 coordinate) {
@@ -233,7 +231,6 @@ Vec2 warpVector(Execution& ex, f32 x, f32 y, f32 amount, u32 seed, bool charge =
     check(y);
     // No offset, multiplication or sampling: retain even negative-zero bits.
     if (amount == 0.f) return {x, y};
-    if (charge) ex.spend(7); // Dispatch + eight inner gradient samples; no outer fBm.
     const f32 qx = fbmNoise(ex, x, y, 4, seed);
     const f32 qy = fbmNoise(ex, x + 3.7f, y + 9.1f, 4, seed);
     const Vec2 result{x + amount * qx, y + amount * qy};
@@ -276,7 +273,7 @@ f32 ridgeNoise(Execution& ex, f32 x, f32 y, i32 octaves, u32 seed) {
 
 // Uniform inclusive integer range (spec v0.5 §3.1): full u32 draws, values
 // past the largest multiple of the width are rejected. The last of
-// kRangeDraws draws is accepted; every draw after the first costs 1 fuel.
+// kRangeDraws draws is accepted.
 i32 uniformInt(Execution& ex, i32 lo, i32 hi) {
     constexpr u64 kDrawSpace = u64{1} << 32;
     const u64 width = static_cast<u64>(static_cast<i64>(hi) - lo) + 1; // 1 .. 2^32
@@ -289,7 +286,6 @@ i32 uniformInt(Execution& ex, i32 lo, i32 hi) {
         if (x < accepted || draw == kRangeDraws) {
             return static_cast<i32>(static_cast<u32>(lo) + static_cast<u32>(x % width));
         }
-        ex.spend(1);
     }
 }
 
@@ -361,12 +357,11 @@ f32 sampleNoise(Execution& ex, NoiseMode kind, Vec2 point, i32 octaves, u32 seed
 }
 
 Vec2 warpNoisePoint(Execution& ex, Vec2 point, f32 amount, u32 seed) {
-    return warpVector(ex, point.x, point.y, amount, seed, false);
+    return warpVector(ex, point.x, point.y, amount, seed);
 }
 
 double checkedTruncatedDraw(Execution& ex, const Distribution& distribution, double lo, double hi, double u) {
-    ex.spend(math::pointDrawWork(distribution, lo, hi));
-    const auto draw = math::truncatedDraw(distribution, lo, hi, u, ex.workBudget.get());
+    const auto draw = math::truncatedDraw(distribution, lo, hi, u, ex.workMeter.get());
     switch (draw.status) {
     case math::DrawStatus::Outside:
         ex.trap("random range lies outside the distribution", ErrorReason::NumericRange);
@@ -379,7 +374,6 @@ double checkedTruncatedDraw(Execution& ex, const Distribution& distribution, dou
     case math::DrawStatus::Ok: break;
     }
     // Kernel iterations are charged only after a successful draw.
-    ex.spend(draw.steps);
     return draw.value;
 }
 
@@ -399,7 +393,7 @@ Value drawSampler(Execution& ex, const SamplerData& sampler) {
         return distributionFloat(ex, sampler.distribution, lo, hi);
     }
     const auto t = with ? distributionFloat(ex, sampler.distribution, 0.f, 1.f) : uniformFloat(ex, 0.f, 1.f);
-    ex.spend(1); // The existing color/vec2 interpolation instruction.
+    // The existing color/vec2 interpolation instruction.
     if (item == ValueType::Color) return math::colorMixRgba(std::get<Color>(sampler.lower), std::get<Color>(sampler.upper), t);
     if (item == ValueType::Vec2) return math::vec2Mix(std::get<Vec2>(sampler.lower), std::get<Vec2>(sampler.upper), t);
     ex.trap("unsupported sampler element type", ErrorReason::StackType);
@@ -411,6 +405,8 @@ bool stepSeeded(Execution& ex, Instruction ins) {
     case Opcode::StreamPush: {
         const u32 seed = static_cast<u32>(ex.popI32());
         Frame& frame = ex.frame();
+        if (frame.savedStreams.size() >= kMaxStackDepth)
+            ex.trap("stream stack depth exceeds limit", ErrorReason::StackLimit);
         frame.savedStreams.push_back(frame.stream);
         frame.stream = seed;
         ++frame.ip;
@@ -580,7 +576,7 @@ bool stepSeeded(Execution& ex, Instruction ins) {
         const u32 seed = static_cast<u32>(ex.popI32());
         const f32 y = ex.popF32();
         const f32 x = ex.popF32();
-        ex.spend(24); // Dispatch + all 25 Worley feature candidates.
+        // Dispatch + all 25 Worley feature candidates.
         const auto sample = cellNoise(ex, x, y, seed);
         if (ins.opcode == Opcode::NoiseCell2) ex.push(sample.second);
         else ex.push(std::bit_cast<i32>(sample.winner));

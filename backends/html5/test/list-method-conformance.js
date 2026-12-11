@@ -121,10 +121,8 @@ function run(iprop, tool, directory) {
     for(const body of ["if(false){xs=[1]}xs.distinct()","if(false){xs=[1]}xs.sort()",
         "if(false){s=sampler(1)}xs=[s];xs.distinct()","if(false){d=gaussian(0,1)}xs=[d];xs.distinct()"])
         for(const optimized of [false,true])trap(compile(`asset t{size 1x1 draw{${body}}}`,optimized?[]:["--no-opt"]),/handle is unassigned/);
-    const construct="const.i32 4\nlist.begin 0\n"+[3,1,3,2].map(n=>`const.i32 ${n}\nlist.append 0\n`).join("")+"list.end 0\n";
-    trap(assemble("meta: size=1x1 fuel=29\ntypes: list<i32>\nfn draw (  ) -> ( ):\n"+construct+"list.distinct 0\ndrop\nendfn\n"),/fuel exhausted/);
     const reversed=Array.from({length:256},(_,i)=>`const.i32 ${255-i}\nlist.append 0\n`).join("");
-    trap(assemble("meta: size=1x1 fuel=100000000\ntypes: list<i32>\nfn draw (  ) -> ( ):\nlocals: list<i32>\n"+
+    trap(assemble("meta: size=1x1\ntypes: list<i32>\nfn draw (  ) -> ( ):\nlocals: list<i32>\n"+
         "const.i32 256\nlist.begin 0\n"+reversed+"list.end 0\nlocal.set 0\nloop\nlocal.get 0\nlist.sort 0\ndrop\nbr 0\nend\nendfn\n"),/generation data exceeds 64 MiB/);
 
     function reject(bytes, message) {

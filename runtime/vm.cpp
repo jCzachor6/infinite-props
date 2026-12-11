@@ -104,46 +104,11 @@ bool stepCore(Execution& ex, Instruction ins) {
 void Execution::stackUnderflow() const { trap("stack underflow", ErrorReason::StackUnderflow); }
 void Execution::stackLimit() const { trap("operand stack depth exceeds limit", ErrorReason::StackLimit); }
 void Execution::stackType(const char* mismatch) const { trap(mismatch, ErrorReason::StackType); }
-void Execution::fuelExhausted() const { trap("fuel exhausted", ErrorReason::FuelExhausted); }
 
-u64 Execution::scaledCost(u64 cost) {
-    if (cost > UINT64_MAX - fuelUnits) fuelExhausted();
-    fuelUnits += cost;
-    const auto total = fuelScaled(fuelUnits, fuelRate);
-    cost = total - fuelPaid;
-    fuelPaid = total;
-    return cost;
-}
-
-void WorkBudget::exhausted() const {
-    throw Trap("native work limit exhausted", ErrorReason::WorkExhausted, stage, location);
-}
-
-void WorkBudget::poll() const {
+void WorkMeter::poll() const {
     if ((limits_.cancellation && limits_.cancellation->cancelled()) ||
         (limits_.cancelled && limits_.cancelled(limits_.context)))
         throw Trap("generation cancelled", ErrorReason::Cancelled, stage, location);
-    if (limits_.deadline && ExecutionLimits::Clock::now() >= *limits_.deadline)
-        throw Trap("generation deadline exceeded", ErrorReason::DeadlineExceeded, stage, location);
-}
-
-// Replays unit steps in runs that end at the next poll or at exhaustion, so
-// the counters match a per-unit loop at every point where it could throw.
-void WorkBudget::spendEachSlow(u64 count) {
-    while (count != 0) {
-        if (remaining_ == 0) exhausted();
-        if (untilPoll_ <= 1) {
-            poll();
-            untilPoll_ = kWorkPollInterval - 1;
-            --remaining_;
-            --count;
-            continue;
-        }
-        const u64 run = std::min({count, untilPoll_ - 1, remaining_});
-        untilPoll_ -= run;
-        remaining_ -= run;
-        count -= run;
-    }
 }
 
 Frame Execution::spareFrame() {
@@ -167,7 +132,7 @@ void Execution::popArguments(Frame& next, const Function& callee) {
     auto& locals = next.locals;
     locals.reserve(callee.params.size() + callee.locals.size());
     // Pop parameters in reverse: the last parameter is on top.
-    initializeWork(locals, callee.params.size(), Value{}, *workBudget);
+    initializeWork(locals, callee.params.size(), Value{}, *workMeter);
     auto& stack = frames.back().stack;
     for (std::size_t p = callee.params.size(); p > 0; --p) {
         work();
@@ -232,7 +197,6 @@ void Execution::callPart(u16 partIndex, u8 transform) {
     } catch (const std::invalid_argument& error) {
         trap(error.what(), ErrorReason::InvalidPart);
     }
-    spend(render.blitCost);
     const auto partBytes = static_cast<u64>(render.sourceExtent.x) * static_cast<u64>(render.sourceExtent.y) * sizeof(Color);
     allocateResource(partBytes);
     PartCallState state;
@@ -240,7 +204,7 @@ void Execution::callPart(u16 partIndex, u8 transform) {
     state.render = render;
     auto nextTarget = RenderTarget::create(resources.makeSurface(partBytes),
         static_cast<u32>(render.sourceExtent.x), static_cast<u32>(render.sourceExtent.y),
-        render.sourceScale, target.mode, workBudget.get());
+        render.sourceScale, target.mode, workMeter.get());
     state.savedTarget = std::move(target);
     partCalls.push_back(std::move(state));
 
@@ -299,7 +263,7 @@ void Execution::leaveFrame() {
 
 void Execution::scanControl(u16 functionIndex) {
     if (functionIndex >= control.size()) {
-        initializeWork(control, file.code.functions.size(), std::vector<ControlInfo>{}, *workBudget);
+        initializeWork(control, file.code.functions.size(), std::vector<ControlInfo>{}, *workMeter);
     }
     if (!control[functionIndex].empty()) {
         return;
@@ -307,7 +271,7 @@ void Execution::scanControl(u16 functionIndex) {
     const auto& fn = file.code.functions[functionIndex];
     const auto count = fn.code.size() / 4;
     auto& info = control[functionIndex];
-    initializeWork(info, count, ControlInfo{}, *workBudget);
+    initializeWork(info, count, ControlInfo{}, *workMeter);
     std::vector<std::size_t> open;
     for (std::size_t i = 0; i < count; ++i) {
         work();
@@ -318,7 +282,7 @@ void Execution::scanControl(u16 functionIndex) {
         case Opcode::ClipBegin:
         case Opcode::Loop:
         case Opcode::If:
-            appendWork(open, i, *workBudget);
+            appendWork(open, i, *workMeter);
             break;
         case Opcode::Else: {
             if (open.empty()) {
@@ -386,11 +350,9 @@ VM::VM(const LoadedFile& file, const GenerationInputs& inputs, std::span<const U
 
 void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
                const std::span<const UniformValue>* rootValues) {
-    impl_->ex.budget = file.meta.fuel;
-    impl_->ex.fuel = file.meta.fuel;
-    impl_->ex.workBudget = std::make_shared<detail::WorkBudget>(inputs.limits);
-    impl_->ex.resources.workBudget = impl_->ex.workBudget;
-    impl_->ex.workBudget->poll();
+    impl_->ex.workMeter = std::make_shared<detail::WorkMeter>(inputs.limits);
+    impl_->ex.resources.workMeter = impl_->ex.workMeter;
+    impl_->ex.workMeter->poll();
 
     switch (checkGenerationArguments(file.meta, inputs.sizeX, inputs.sizeY)) {
     case ErrorReason::CanvasSize:
@@ -407,7 +369,7 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
     impl_->ex.target = RenderTarget::create(targetW, targetH,
         {static_cast<f32>(targetW) / static_cast<f32>(file.meta.sizeX),
          static_cast<f32>(targetH) / static_cast<f32>(file.meta.sizeY)},
-         CompositionMode::Legacy, impl_->ex.workBudget.get());
+         CompositionMode::Legacy, impl_->ex.workMeter.get());
     impl_->ex.rootTarget = impl_->ex.target;
     if (!file.resourceExports.empty()) {
         impl_->ex.allocateResource(static_cast<u64>(file.resourceExports.size()) * 64u);
@@ -482,7 +444,7 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
         slot.kind = decl.kind;
         slot.isList = decl.isList;
         impl_->ex.outputSlots.push_back(std::move(slot));
-        impl_->ex.outputNames.push_back(detail::copyStringWork(pool.strings[decl.nameIndex], *impl_->ex.workBudget));
+        impl_->ex.outputNames.push_back(detail::copyStringWork(pool.strings[decl.nameIndex], *impl_->ex.workMeter));
         impl_->ex.slotOwner.push_back(owner);
     };
     for (const auto& decl : file.meta.outputs) {
@@ -512,12 +474,12 @@ void VM::run() {
     if (impl_->finished) return;
     detail::Execution& ex = impl_->ex;
     try {
-    ex.workBudget->stage = ErrorStage::Execute;
-    ex.workBudget->poll();
+    ex.workMeter->stage = ErrorStage::Execute;
+    ex.workMeter->poll();
     while (!ex.frames.empty()) {
         detail::Frame& frame = ex.frames.back();
         const auto& fn = ex.file.code.functions[frame.functionIndex];
-        // The snapshot and the budget's copy are both written from registers:
+        // The snapshot and the meter's copy are both written from registers:
         // copying one out of the other would wait on the stores just made.
         const auto location = ErrorLocation::instruction(fn.fileOffset + frame.ip * 4,
             frame.functionIndex, static_cast<u32>(frame.ip));
@@ -529,10 +491,10 @@ void VM::run() {
             target.pc = location.pc;
             target.debugLine = location.debugLine;
         };
-        detail::WorkBudget& budget = *ex.workBudget;
+        detail::WorkMeter& meter = *ex.workMeter;
         locate(ex.activeInstruction);
-        locate(budget.location);
-        budget.spend();
+        locate(meter.location);
+        meter.add();
         if (frame.ip >= fn.code.size() / 4) {
             // Implicit return: the validated function ends with its declared
             // results on the stack.
@@ -540,15 +502,11 @@ void VM::run() {
             continue;
         }
         const auto ins = decodeInstruction(fn.code.subspan(frame.ip * 4, 4));
-        // Include dispatch in the whole-operation tariff. Every bounded
-        // reservation pays only the increase of the rounded cumulative cost.
-        ex.beginInstruction(ins.opcode);
-        ex.spend(1);
         if (!detail::step(ex, ins)) {
             ex.trap("reserved opcode", ErrorReason::RuntimeViolation);
         }
     }
-    ex.workBudget->poll();
+    ex.workMeter->poll();
     if (!ex.resourceSlots.empty() || impl_->derivedNormal)
         detail::publishAuxImages(ex, impl_->derivedNormal ? &*impl_->derivedNormal : nullptr);
     impl_->finished = true;
@@ -572,18 +530,14 @@ const Canvas& VM::canvas() const {
     if (impl_->taken) throw std::logic_error("VM result already consumed");
     return impl_->ex.canvas();
 }
-u64 VM::fuel() const { return impl_->ex.fuel; }
-u64 VM::fuelBudget() const { return impl_->ex.budget; }
-u64 VM::work() const { return impl_->ex.workBudget->remaining(); }
-u64 VM::workBudget() const { return impl_->ex.workBudget->budget(); }
-std::shared_ptr<detail::WorkBudget> VM::executionBudget() const { return impl_->ex.workBudget; }
+std::shared_ptr<detail::WorkMeter> VM::workMeter() const { return impl_->ex.workMeter; }
 const std::vector<Value>& VM::debugStack() const { return impl_->ex.entryStack; }
 
 GenerationResult VM::result() const {
     if (impl_->failed) throw std::logic_error("VM generation failed");
     if (impl_->taken) throw std::logic_error("VM result already consumed");
     GenerationResult result;
-    auto& work = *impl_->ex.workBudget;
+    auto& work = *impl_->ex.workMeter;
     const auto& canvas = impl_->ex.canvas();
     result.image.width = canvas.width; result.image.height = canvas.height;
     result.image.scaleX = canvas.scaleX; result.image.scaleY = canvas.scaleY;
@@ -591,7 +545,7 @@ GenerationResult VM::result() const {
     const auto& slots = impl_->ex.outputSlots;
     result.outputs.reserve(slots.size());
     for (std::size_t i = 0; i < slots.size(); ++i) {
-        work.spend();
+        work.add();
         NamedOutput output;
         output.name = detail::copyStringWork(impl_->ex.outputNames[i], work);
         output.kind = slots[i].kind;
@@ -604,7 +558,7 @@ GenerationResult VM::result() const {
     }
     result.images.reserve(impl_->ex.auxImages.size());
     for (const auto& published : impl_->ex.auxImages) {
-        work.spend();
+        work.add();
         AuxImage image;
         image.kind = published.kind;
         image.source = published.source;
@@ -629,8 +583,8 @@ GenerationResult VM::takeResult() {
     GenerationResult result;
     // The only allocation happens before any ownership is transferred.
     // Everything after resize is nonthrowing, including returning the result.
-    detail::initializeWork(result.outputs, ex.outputSlots.size(), NamedOutput{}, *ex.workBudget);
-    ex.workBudget->poll();
+    detail::initializeWork(result.outputs, ex.outputSlots.size(), NamedOutput{}, *ex.workMeter);
+    ex.workMeter->poll();
     result.image = std::move(ex.canvas());
     ex.target = {};
     ex.rootTarget = {};

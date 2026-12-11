@@ -12,7 +12,7 @@ int main() {
         for(std::size_t at=0;at<512;++at) {
             const auto baseline=live;
             {
-                detail::Execution ex(file);ex.fuel=100000000;
+                detail::Execution ex(file);
                 std::array<u8,81> pixels{};
                 for(u32 y=0;y<9;++y)for(u32 x=0;x<9;++x)
                     pixels[y*9+x]=(x==0||y==0||x==8||y==8||(x>=3&&x<=5&&y>=3&&y<=5))?255:0;

@@ -22,12 +22,12 @@ std::vector<u8> compile(const std::string& text,bool optimize=true) {
 }
 }
 TEST_CASE("regions conversion shares topology metadata holes and empty stores","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=100000000;
+    LoadedFile f;detail::Execution ex(f);
     for (const auto make:{geometry_fixture::adjacent,geometry_fixture::holes,geometry_fixture::fractional}) {
-        {const auto source=make(ex);const auto bytes=ex.resources.bytes,fuel=ex.fuel;
+        {const auto source=make(ex);const auto bytes=ex.resources.bytes;
         for(u32 i=0;i<100;++i) {
             const auto rs=detail::geometryRegions(ex,source);CHECK(rs.get()==source.get());
-            CHECK(ex.resources.bytes==bytes);CHECK(ex.fuel==fuel);
+            CHECK(ex.resources.bytes==bytes);
             for(u32 j=0;j<rs->regions.size();++j) {
                 CHECK(rs->regions[j].sourceId==source->regions[j].sourceId);
                 CHECK(rs->regions[j].area==source->regions[j].area);
@@ -40,7 +40,7 @@ TEST_CASE("regions conversion shares topology metadata holes and empty stores","
     CHECK(ex.resources.bytes==0);
 }
 TEST_CASE("regions filter net area preserve source IDs reparent islands and remap neighbors","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=100000000;
+    LoadedFile f;detail::Execution ex(f);
     {const auto source=geometry_fixture::holes(ex);const auto kept=detail::geometryRegions(ex,source,2);
     REQUIRE(kept->regions.size()==1);CHECK(kept->regions[0].sourceId==9);CHECK(kept->regions[0].area==76);
     CHECK(kept->holes.size()==1);CHECK(kept->source.get()==source.get());
@@ -99,7 +99,7 @@ TEST_CASE("region metadata frontend roundtrips sharing helper names and checked 
 }
 
 TEST_CASE("region offsets shrink vanish grow round holes and keep independent sources","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=1000000000;
+    LoadedFile f;detail::Execution ex(f);
     {const auto source=geometry_fixture::adjacent(ex);const auto before=ex.resources.bytes;
     {const auto rs=detail::offsetRegions(ex,source,0.25f);REQUIRE(rs->regions.size()==2);
     CHECK(rs->regions[0].area==2.25f);CHECK(rs->regions[0].center==Vec2{1,1});CHECK(rs->regions[1].center==Vec2{3,1});
@@ -118,7 +118,7 @@ TEST_CASE("region offsets shrink vanish grow round holes and keep independent so
     CHECK(ex.resources.bytes==0);
 }
 TEST_CASE("region masks retain holes off-target scale and geometric union coverage","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=1000000000;ex.target=RenderTarget::create(1,1,{1,1});
+    LoadedFile f;detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});
     {const auto source=geometry_fixture::adjacent(ex);const auto before=ex.resources.bytes;
     {const auto mask=detail::rasterRegions(ex,*source);CHECK(mask.buffer->raster.width==4);CHECK(mask.buffer->raster.height==2);
     CHECK(mask.mapping.origin.x==0);CHECK(mask.mapping.origin.y==0);for(const auto a:mask.buffer->coverage)CHECK(a==255);}
@@ -139,7 +139,7 @@ TEST_CASE("region masks retain holes off-target scale and geometric union covera
 }
 
 TEST_CASE("region offsets split narrow bridges and retain fragment IDs and ordering","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=1000000000;
+    LoadedFile f;detail::Execution ex(f);
     const std::array<Vec2,12> dumb{{{0,0},{4,0},{4,1.5f},{8,1.5f},{8,0},{12,0},{12,4},{8,4},{8,2.5f},{4,2.5f},{4,4},{0,4}}};
     const std::array<test_support::RegionRingInput,1> input{{{dumb,kNoGeometryIndex,7}}};
     {const auto source=test_support::regionFixture(ex,input);const auto rs=detail::offsetRegions(ex,source,0.6f);
@@ -152,7 +152,7 @@ TEST_CASE("region offsets split narrow bridges and retain fragment IDs and order
     CHECK(ex.resources.bytes==0);
 }
 TEST_CASE("region offset exhaustive binary masks are closed bounded and release their scratch","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=1000000000000ull;
+    LoadedFile f;detail::Execution ex(f);
     for(u32 bits=0;bits<512;++bits){
         const auto before=ex.resources.bytes;
         {std::array<u8,9> p{};for(u32 i=0;i<9;++i)p[i]=(bits&(1u<<i))?255:0;
@@ -172,7 +172,7 @@ TEST_CASE("region offset exhaustive binary masks are closed bounded and release 
 TEST_CASE("regions points rejects holes and 257 vertices without changing full geometry","[regions-v09]") {
     LoadedFile f;f.code.functions.emplace_back();
     for(const u32 n:{256u,257u,2048u}){
-        detail::Execution ex(f);ex.fuel=100000000;ex.target=RenderTarget::create(1,1,{1,1});ex.frames.emplace_back();ex.frames.back().stack.reserve(4);
+        detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});ex.frames.emplace_back();ex.frames.back().stack.reserve(4);
         std::vector<Vec2> polygon;for(u32 i=0;i<n;++i){const double a=6.283185307179586476925286766559*i/n;polygon.push_back({static_cast<f32>(16+12*std::cos(a)),static_cast<f32>(16+12*std::sin(a))});}
         const std::array<test_support::RegionRingInput,1> input{{{polygon,kNoGeometryIndex,0}}};const auto source=test_support::regionFixture(ex,input);const auto before=ex.resources.bytes;
         ex.push(Regions2dValue{source});ex.push(i32{0});
@@ -181,16 +181,16 @@ TEST_CASE("regions points rejects holes and 257 vertices without changing full g
         else{CHECK_THROWS(detail::stepRegions(ex,{Opcode::RegionsPoints,0,0}));CHECK(ex.resources.bytes==before);}
         CHECK(source->rings[0].count==n);const auto mask=detail::rasterRegions(ex,*source);CHECK(maskCoverage(mask,16,16)==255);
     }
-    {detail::Execution ex(f);ex.fuel=100000000;ex.target=RenderTarget::create(1,1,{1,1});ex.frames.emplace_back();
+    {detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});ex.frames.emplace_back();
     const auto source=geometry_fixture::holes(ex);const auto before=ex.resources.bytes;ex.push(Regions2dValue{source});ex.push(i32{0});
     CHECK_THROWS(detail::stepRegions(ex,{Opcode::RegionsPoints,0,0}));CHECK(ex.resources.bytes==before);CHECK(source->rings.size()==3);CHECK(source->holes.size()==1);
     CHECK(maskCoverage(detail::rasterRegions(ex,*source,0),2,2)==0);}
 }
 TEST_CASE("region limits apply after fragment filtering and bound discarded intermediates","[regions-v09]") {
-    LoadedFile f;detail::Execution ex(f);ex.fuel=10000000000ull;
+    LoadedFile f;detail::Execution ex(f);
     // Isolate geometry/quota boundaries from the independent work guard.
-    ExecutionLimits limits;limits.workLimit=10000000000ull;
-    ex.workBudget=std::make_shared<detail::WorkBudget>(limits);ex.resources.workBudget=ex.workBudget;
+    ExecutionLimits limits;
+    ex.workMeter=std::make_shared<detail::WorkMeter>(limits);ex.resources.workMeter=ex.workMeter;
     std::vector<Vec2> comb;
     for(u32 i=0;i<257;++i){const auto x=static_cast<f32>(i*4);comb.push_back({x,0});comb.push_back({x+3,0});if(i<256){comb.push_back({x+3,5});comb.push_back({x+4,5});}}
     comb.push_back({1027,6});comb.push_back({0,6});
@@ -208,7 +208,7 @@ TEST_CASE("region limits apply after fragment filtering and bound discarded inte
 }
 TEST_CASE("region masks and changed geometry survive execution destruction","[regions-v09]") {
     LoadedFile f;std::shared_ptr<const GeometryData> retained;MaskValue image;
-    {detail::Execution ex(f);ex.fuel=100000000;ex.target=RenderTarget::create(1,1,{2,4});
+    {detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{2,4});
     const auto source=geometry_fixture::holes(ex);retained=detail::offsetRegions(ex,source,0.25f);image=detail::rasterRegions(ex,*retained);}
     REQUIRE(retained->regions.size()==2);CHECK(retained->source->regions.size()==2);CHECK(retained->regions[1].area==0.25f);
     CHECK(maskCoverage(image,1,2)==255);retained.reset();CHECK(maskCoverage(image,1,2)==255);image={};

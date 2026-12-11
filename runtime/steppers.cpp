@@ -8,7 +8,7 @@
 namespace iprop::detail {
 namespace {
 double position(Execution& ex, const StepperData& data, double lo, double hi, double t) {
-    // Quantiles keep the sampler's failure rules and fuel order.
+    // Quantiles keep the sampler's failure rules.
     if (data.mode == SamplerMode::With) return checkedTruncatedDraw(ex, data.distribution, lo, hi, t);
     if (t == 0.0) return lo;
     if (t == 1.0) return hi;
@@ -29,7 +29,7 @@ Value stepValue(Execution& ex, const StepperData& data, double t) {
         return std::clamp(static_cast<f32>(position(ex, data, lo, hi, t)), lo, hi);
     }
     const auto coefficient = static_cast<f32>(position(ex, data, 0.0, 1.0, t));
-    ex.spend(1); // The same interpolation work as a color/vec2 sampler.
+    // The same interpolation work as a color/vec2 sampler.
     if (coefficient == 0.f) return data.lower;
     if (coefficient == 1.f) return data.upper;
     if (item == ValueType::Color)

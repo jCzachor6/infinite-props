@@ -26,7 +26,7 @@ function reference(v){
     const provenance=v.edges.map(e=>[...e,4294967295,-1,-1,0]);
     if(v.name==="adjacent")provenance[1]=[1,4,1,0,1,1];
     return {points:v.points.length,edges:v.edges.length,uses:v.rings.reduce((s,r)=>s+r.vertices.length,0),
-        rings:v.rings.length,regions,topology:v.rings,edge_provenance:provenance,bytes:v.retained_bytes,fuel:v.fuel};
+        rings:v.rings.length,regions,topology:v.rings,edge_provenance:provenance,bytes:v.retained_bytes};
 }
 
 function run(iprop,tool,directory,probes={}){
@@ -36,7 +36,7 @@ function run(iprop,tool,directory,probes={}){
         const vectors=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/geometry-v0.9.json"))).cases;
         const expected={};for(const v of vectors){assert.deepEqual(reference(v),v.expected,"independent topology/metadata "+v.name);expected[v.name]=v.expected;}
         expected.released_bytes=0;expected.limits={};
-        for(const v of vectors)expected.limits[v.name]={peak_bytes:v.peak_bytes,fuel_boundary:true};
+        for(const v of vectors)expected.limits[v.name]={peak_bytes:v.peak_bytes};
         expected.handles={types:names,bytes:1800,shared:true,helper_stream:26,released_bytes:0};
         const nativeProbe=probes.native||path.resolve(path.dirname(tool("ipc")),"../tests/geometry_representation_probe"+(process.platform==="win32"?".exe":""));
         const nativeRepresentation=!!probes.native||fs.existsSync(nativeProbe);

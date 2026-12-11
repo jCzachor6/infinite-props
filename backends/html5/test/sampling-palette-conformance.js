@@ -115,7 +115,7 @@ function run(iprop,tool,directory){
         [widths,"n=257 items=widths[0].pick(n)",/result count must be between/],
     ])for(const optimized of [false,true])trap(compile(asset(declaration,body,"selected(s:list<sampler<i32>>,i:i32)->sampler<i32>{return s[i]}"),optimized),message);
     for(const optimized of [false,true])trap(compile(asset(widths,"value=selected(widths,-1).pick()",sameNames),optimized),/list index out of range/);
-    fs.writeFileSync(base+".ipa","meta: size=1x1 fuel=100000000\ntypes: sampler<i32>\nsampler: sampler<i32> 000028000000\nfn draw (  ) -> ( ):\nloop\nconst.sampler 0\nconst.i32 256\nsampler.pick.list 0\ndrop\nbr 0\nend\nreturn\nendfn\n");
+    fs.writeFileSync(base+".ipa","meta: size=1x1\ntypes: sampler<i32>\nsampler: sampler<i32> 000028000000\nfn draw (  ) -> ( ):\nloop\nconst.sampler 0\nconst.i32 256\nsampler.pick.list 0\ndrop\nbr 0\nend\nreturn\nendfn\n");
     execFileSync(tool("ipa"),[base+".ipa","-o",base+"-quota.iprop"]);trap(base+"-quota.iprop",/generation data exceeds 64 MiB/);
     function reject(data,message){
         fs.writeFileSync(base+"-bad.iprop",data);const native=spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"});

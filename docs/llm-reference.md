@@ -12,7 +12,7 @@ the idioms chapter ([Writing idiomatic props](language/idioms.md)) and its
 examples, then before/after pairs that each fix one broken rule, then the
 compiler rules in plain sentences. The handbook follows: assets, syntax,
 types, control flow, helpers, randomness, colors, palettes, materials,
-collections, samplers, parts, surfaces, geometry and masks, execution limits
+collections, samplers, parts, surfaces, geometry and masks, cancellation
 and the grammar. Every builtin is listed, and checked repairs close the
 document. For source language 1.0 the default document has a **131,072-byte
 UTF-8 budget (128 KiB)**, with the same maximum allowed budget, and covers

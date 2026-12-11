@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate the current C ABI and its intentional package compatibility floor.
 
-Frozen clients remain archived. They are not loaded against ABI 0.5: their
+Frozen clients remain archived. They are not loaded against ABI 0.6: their
 public field offsets belong to an incompatible library identity.
 """
 import argparse

@@ -73,8 +73,8 @@ ErrorReason checkGenerationArguments(const AssetMeta& meta, u32 sizeX, u32 sizeY
 
 // The VM executes a LoadedFile. The caller MUST have run validate() first
 // (spec §14: validation completes before execution); the VM does not
-// re-validate. Execution consumes the fuel budget (§8.3) and raises Trap (a
-// FormatError) with located messages on runtime violations.
+// re-validate. Execution raises Trap (a FormatError) with located messages on
+// runtime violations; only the host's cancellation stops it otherwise.
 class VM {
 public:
     // Root uniforms come from `inputs.uniforms`, looked up by declared name.
@@ -102,13 +102,9 @@ public:
     void run();
 
     const Canvas& canvas() const;
-    u64 fuel() const;       // remaining budget
-    u64 fuelBudget() const; // total budget from meta.fuel
-    u64 work() const;
-    u64 workBudget() const;
-    // Shared through final host packing; internal adapters must finish it
-    // before publishing a result. Retaining this owner does not retain VM data.
-    std::shared_ptr<detail::WorkBudget> executionBudget() const;
+    // Shared through final host packing, which polls the same cancellation.
+    // Retaining this owner does not retain VM data.
+    std::shared_ptr<detail::WorkMeter> workMeter() const;
 
     // Tooling hook: the entry frame's operand stack as it was when run()
     // finished (empty for a validated draw, which has no results). Useful
@@ -125,7 +121,7 @@ public:
     // output payloads. Throws std::logic_error before a successful run or
     // after consumption. If allocating the output table fails, the VM remains
     // intact and this call can be retried. After success, run(), canvas() and
-    // result() reject further access; fuel/debugStack remain available.
+    // result() reject further access; debugStack remains available.
     GenerationResult takeResult();
 
 private:

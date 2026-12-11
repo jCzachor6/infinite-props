@@ -28,7 +28,7 @@ def compare(before, after):
         for key in ("seed", "generations_per_sample", "warmup"):
             if a["measurement"][key] != b["measurement"][key]:
                 raise ValueError(f"{name}: {key} differs")
-        # Allocation/fuel/hash determinism was checked by capture.py. Retain
+        # Allocation/hash determinism was checked by capture.py. Retain
         # the hashes here as a warning signal; correctness uses the bit gate.
         x, y = a["measurement"]["samples"][0], b["measurement"]["samples"][0]
         if x["rgba_fnv1a64"] != y["rgba_fnv1a64"]:
@@ -36,10 +36,6 @@ def compare(before, after):
         ratio = lambda n, d: n / d if d else None
         rows.append(dict(name=name, cpu_ratio=ratio(b["median_cpu_ns"], a["median_cpu_ns"]),
                          wall_ratio=ratio(b["median_wall_ns"], a["median_wall_ns"]),
-                         fuel_before=x["fuel_total"], fuel_after=y["fuel_total"],
-                         fuel_ratio=ratio(y["fuel_total"], x["fuel_total"]),
-                         operation_fuel_before=a["operation_fuel"]["fuel_per_call"] if a["operation_fuel"] else None,
-                         operation_fuel_after=b["operation_fuel"]["fuel_per_call"] if b["operation_fuel"] else None,
                          peak_bytes_before=x["cpp_peak_live_bytes"], peak_bytes_after=y["cpp_peak_live_bytes"]))
     return dict(schema_version=1, before_revision=before["revision"], after_revision=after["revision"],
                 environment_matches=all(before.get(k) == after.get(k) for k in ("platform", "architecture", "processor", "toolchain", "configuration")),

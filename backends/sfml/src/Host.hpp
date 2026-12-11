@@ -25,7 +25,6 @@ using Parameters = std::unique_ptr<iprop_parameters, decltype(&iprop_parameters_
 using Cancellation = std::shared_ptr<iprop_cancellation>;
 
 struct ExecutionLimits {
-    std::uint64_t workLimit = 0, timeoutNanoseconds = 0;
     Cancellation cancellation;
 };
 
@@ -184,7 +183,6 @@ struct GeneratedResult {
     std::vector<OutputSlot> outputs;
     std::vector<backend::ResultResource> resources;
     iprop_result_stats_ex statistics;
-    iprop_work_stats_ex work;
     std::vector<AuxiliaryImage> images;
     // The normal image published with this result, authored or derived.
     const AuxiliaryImage* normal() const { return backend::normalImage(images); }
@@ -203,8 +201,6 @@ inline GeneratedResult copyResult(const iprop_result* result) {
     error.check(backend::copyResources(result, candidate.resources, error.get()), "copyResources");
     error.check(iprop_result_stats_ex_init(&candidate.statistics, sizeof(candidate.statistics)), "stats init");
     error.check(iprop_result_query_stats(result, &candidate.statistics, error.get()), "stats query");
-    error.check(iprop_work_stats_ex_init(&candidate.work, sizeof(candidate.work)), "work init");
-    error.check(iprop_result_query_work(result, &candidate.work, error.get()), "work query");
     candidate.images = copyImages(result);
     return candidate;
 }
@@ -325,8 +321,6 @@ inline iprop_result* generate(const iprop_program* program, std::uint32_t seed,
     options.size_x = width; options.size_y = height;
     iprop_execution_limits_ex execution;
     error.check(iprop_execution_limits_ex_init(&execution, sizeof(execution)), "execution init");
-    execution.work_limit = limits.workLimit;
-    execution.timeout_ns = limits.timeoutNanoseconds;
     execution.cancellation = limits.cancellation.get();
     iprop_derived_normal_ex request;
     error.check(iprop_derived_normal_ex_init(&request, sizeof(request)), "derived normal init");

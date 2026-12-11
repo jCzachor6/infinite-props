@@ -222,7 +222,7 @@ func _init() -> void:
 	if lifecycle.load_file(args[0] + "/shapes.iprop") != OK or sprite.texture == null:
 		failures += 1
 	var old_size: Vector2i = lifecycle.size
-	var old_metadata := [lifecycle.size, lifecycle.origin, lifecycle.fuel]
+	var old_metadata := [lifecycle.size, lifecycle.origin]
 	var old_texture := sprite.texture
 	var old_outputs: Dictionary = lifecycle.outputs.duplicate(true)
 	if lifecycle.load_file(args[0] + "/missing.iprop") != ERR_FILE_NOT_FOUND \
@@ -242,7 +242,7 @@ func _init() -> void:
 		if lifecycle.load_file(invalid_path) != ERR_INVALID_DATA \
 				or not lifecycle.is_loaded() or sprite.texture != old_texture \
 				or lifecycle.outputs != old_outputs \
-				or [lifecycle.size, lifecycle.origin, lifecycle.fuel] != old_metadata:
+				or [lifecycle.size, lifecycle.origin] != old_metadata:
 			failures += 1
 			printerr("FAIL invalid binary reload replaced loaded asset")
 		DirAccess.remove_absolute(invalid_path)

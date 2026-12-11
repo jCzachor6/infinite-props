@@ -46,7 +46,7 @@ int numberCompare(const DistributionNumber& a, const DistributionNumber& b) {
     if(const auto* i=std::get_if<i32>(&a)) return compare(*i,std::get<i32>(b));
     return floatCompare(std::get<f32>(a),std::get<f32>(b),true);
 }
-int distributionCompare(const Distribution& a, const Distribution& b, detail::WorkBudget* work) {
+int distributionCompare(const Distribution& a, const Distribution& b, detail::WorkMeter* work) {
     if(const auto family=compare(a.family,b.family)) return family;
     for(std::size_t i=0;i<a.parameters.size();++i)
         if(const auto parameter=floatCompare(a.parameters[i],b.parameters[i],true)) return parameter;
@@ -55,15 +55,15 @@ int distributionCompare(const Distribution& a, const Distribution& b, detail::Wo
     if(const auto family=compare(a.points->family,b.points->family)) return family;
     if(const auto size=compare(a.points->points.size(),b.points->points.size())) return size;
     for(std::size_t i=0;i<a.points->points.size();++i) {
-        if(work) work->spend();
+        if(work) work->add();
         const auto& x=a.points->points[i]; const auto& y=b.points->points[i];
         if(const auto key=numberCompare(x.key,y.key)) return key;
         if(const auto value=numberCompare(x.value,y.value)) return value;
     }
     return 0;
 }
-int elementCompare(const Value& a, const Value& b, TypeDescriptor type, bool exact, detail::WorkBudget* work) {
-    if(work) work->spend();
+int elementCompare(const Value& a, const Value& b, TypeDescriptor type, bool exact, detail::WorkMeter* work) {
+    if(work) work->add();
     if(type==ValueType::I32) return compare(std::get<i32>(a),std::get<i32>(b));
     if(type==ValueType::F32) return floatCompare(std::get<f32>(a),std::get<f32>(b),exact);
     if(type==ValueType::Color) {
@@ -105,7 +105,7 @@ CheckedListSelection checkListSelection(const ListValue& source, bool sort) {
     if(sort) {u64 passes=0;for(std::size_t run=1;run<n;run*=2)++passes;comparisons=n*passes;}
     return {source,sort,2u*n+width*comparisons};
 }
-ListSelection selectList(const CheckedListSelection& list, detail::WorkBudget* work) {
+ListSelection selectList(const CheckedListSelection& list, detail::WorkMeter* work) {
     const auto& source=list.source;const bool sort=list.sort;
     ListSelection result;const auto n=source.data->elements.size();const auto type=source.type.item();
     if(!sort) {

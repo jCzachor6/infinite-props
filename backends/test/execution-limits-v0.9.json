@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Real generation pipelines for work boundaries and cancellation; successful counters are compared through the same C API on native and WASM.",
+  "description": "Real generation pipelines for cancellation; pixels and outputs are compared through the same C API on native and WASM.",
   "cases": [
     {
       "name": "capture",

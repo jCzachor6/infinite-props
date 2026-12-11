@@ -44,8 +44,7 @@ The 0.9 overload adds `lacunarity` and `gain` before `seed`, in both scalar and
 vec2 forms. Lacunarity must be finite in `(0,8]`, gain finite in `[0,1]`.
 Frequency and amplitude start at 1 and multiply by lacunarity and gain after
 each octave. The sum divides by the sum of amplitudes. With gain zero, only
-the first octave is sampled; all parameters are still validated and fuel
-uses the clamped declared octave count. The original shorter overload keeps
+the first octave is sampled; all parameters are still validated. The original shorter overload keeps
 its frozen behavior (lacunarity 2, gain 0.5).
 
 ## noise.cell
@@ -92,7 +91,7 @@ coordinate outside their domain traps there.
 
 `noise.cell2`, `noise.cell_id` and `noise.warp_vec` also accept `p: vec2`.
 All new overloads are available in asset constants. Their exact arithmetic,
-domains, fuel and reference vectors are in the
+domains and reference vectors are in the
 [0.9 noise contract](../../spec/noise-v0.9.md).
 
 <!-- example: ../../examples/language/noise-extensions.ips -->

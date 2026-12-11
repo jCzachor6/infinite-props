@@ -162,4 +162,4 @@ through [composition](composition.md); outputs themselves are write-only,
 and list outputs cannot be read as expressions.
 
 The VM validates executables and enforces resource limits. Hosts also bound
-canvas size and fuel; see [execution limits](tooling.md#execution-limits).
+canvas size and can cancel a generation; see [cancellation](tooling.md#cancellation).

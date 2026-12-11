@@ -51,15 +51,14 @@ getting-started guide with the documentation, and the source page.
   independently on the page. A dedicated worker keeps WASM generation off
   the animation thread. The button releases the preview, then generates and
   releases 50 fresh seeds in sequence, showing the completed count, mean
-  generation time and mean VM fuel for each part. When a run ends or auto
+  generation time and the mean time of each part. When a run ends or auto
   roll is stopped, a fresh preview settles on the stage once the last
   flight is over, ready for the next run. Preview generation,
   downloads and flight time are excluded from the averages. Reduced motion
   replaces flight and flapping with a short fade.
   The files and their byte sizes/hashes are in
   `examples/showcase/butterfly-benchmark.json`; `prepare.sh` copies them with
-  the existing showcase assets. The WASM build exports its actual VM fuel
-  counters and supports web workers.
+  the existing showcase assets. The WASM build supports web workers.
   **One strike, never the same twice**, between the forest and the live
   examples, plays `public/effects/lightning-strike.iprop`, the lightning strike
   from the iprop-asset-effects skill's examples (its source
@@ -192,7 +191,7 @@ this complete pipeline in its WASM job.
 | `src/butterfly.ts` | benchmark controls, live averages and canvas-part flight animation |
 | `src/lightning.ts` | the animated lightning strike: its inputs, seed, views, playback and the next seed |
 | `public/lightning-worker.js` | WASM rendering of the strike's frames, three passes each |
-| `public/butterfly-worker.js` | three-part WASM generation and measured fuel/time |
+| `public/butterfly-worker.js` | three-part WASM generation and measured time |
 | `src/site.ts` | the header and the mobile menu |
 | `src/styles/site.css` | every style of the site |
 | `scripts/build-docs.mjs` | Markdown rendering and generated search anchors |

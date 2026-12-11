@@ -17,7 +17,7 @@ uses the same descriptor and policy.
 
 Codes are assigned at the originating checks, rather than recovered by parsing
 human text. They describe cause categories: two different invalid metadata
-messages can share `INVALID_METADATA`, while division and fuel exhaustion have
+messages can share `INVALID_METADATA`, while division and cancellation have
 distinct codes. Published numbers are never reassigned. An unknown future
 code must be handled using its status/stage, without assuming its text.
 
@@ -26,8 +26,8 @@ code must be handled using its status/stage, without assuming its text.
 | 0 | No error |
 | 1000–1010 | Invalid format fallback, truncated input, bad magic, unsupported version, header, compression, layout, constants, metadata, code, debug |
 | 2000–2002 | Invalid instruction/stack/control validation, signature, part cycle |
-| 3000–3014 | Runtime fallback, fuel, stack underflow/type/limit, call depth, index, control, divide by zero, integer overflow, numeric range, output, missing part output, part render, stream underflow |
-| 3015–3017 | Independent native work exhausted, generation cancelled, monotonic deadline exceeded |
+| 3000, 3002–3014 | Runtime fallback, stack underflow/type/limit, call depth, index, control, divide by zero, integer overflow, numeric range, output, missing part output, part render, stream underflow; 3001 is retired |
+| 3016 | Generation cancelled; 3015 and 3017 are retired |
 | 4000, 4003–4007 | Invalid argument fallback, canvas size, uniform type, unknown parameter, duplicate parameter, parameters of another program; 4001/4002 are retired |
 | 5000–5001 | Out of memory, unexpected internal failure |
 
@@ -60,8 +60,8 @@ numeric cause range. A recognized typed failure retains its cause and location.
 
 VM construction still raises `Trap` for variant, archetype, canvas-size and
 uniform-type checks to preserve the legacy C++/C behavior. Their typed
-`ARGUMENTS` stage means the new boundary returns `E_ARGUMENT`; a real division,
-fuel or other instruction failure is an `EXECUTE`-stage `Trap`. The class name
+`ARGUMENTS` stage means the new boundary returns `E_ARGUMENT`; a real division
+or other instruction failure is an `EXECUTE`-stage `Trap`. The class name
 alone cannot distinguish these cases. A base format exception tagged as
 execution is an internal contract failure, rather than proof of a VM trap.
 

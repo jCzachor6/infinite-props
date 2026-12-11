@@ -1,9 +1,0 @@
-asset layer_fuel {
-  size 2048x2048
-  draw {
-    for i in 0..5 {
-      layer image {}
-      surface.paint(image)
-    }
-  }
-}

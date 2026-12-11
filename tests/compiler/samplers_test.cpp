@@ -156,7 +156,7 @@ TEST_CASE("sampler arena sharing and batch preflight preserve RNG and publish no
     file.collections.types = {type};
     file.code.functions.push_back({});
     detail::Execution ex(file);
-    ex.frames.push_back({}); ex.fuel = 10000; ex.frame().stream = 26;
+    ex.frames.push_back({}); ex.frame().stream = 26;
     ex.push(i32{10}); ex.push(i32{15});
     REQUIRE(detail::stepSamplers(ex,{Opcode::SamplerRange,0,0}));
     const auto handle = std::get<SamplerValue>(ex.pop());
@@ -184,28 +184,12 @@ TEST_CASE("sampler arena sharing and batch preflight preserve RNG and publish no
     trapped(ex,0,{type,{}},ErrorReason::RuntimeViolation);
     trapped(ex,-1,{type,{}},ErrorReason::NumericRange); // size precedes handle validity
     ex.frame().stack.clear(); ex.push(handle); ex.push(i32{0});
-    const auto fuel = ex.fuel;
     REQUIRE(detail::stepSamplers(ex,{Opcode::SamplerPickList,0,0}));
-    CHECK(ex.frame().stream == 26); CHECK(ex.fuel == fuel);
+    CHECK(ex.frame().stream == 26);
     CHECK(std::get<ListValue>(ex.pop()).data->elements.empty());
     CHECK(ex.resources.bytes == ResourceArena::descriptionBytes() + ResourceArena::listBytes(0));
     ex.resources.bytes = kMaxGenerationData;
     trapped(ex,1,handle,ErrorReason::OutOfMemory);
-    ex.resources.bytes = 0; ex.fuel = 2;
-    trapped(ex,3,handle,ErrorReason::FuelExhausted);
-    // Scalar batches now cost exactly one per element. Vec2 interpolation
-    // still has its own cost; failure after a private element never publishes.
-    const auto vectorType = ValueType::sampler(ValueType::Vec2);
-    file.collections.types[0] = vectorType;
-    auto data = std::make_shared<CapturedRangeData>();
-    data->type = vectorType; data->mode = SamplerMode::Uniform;
-    data->lower = Vec2{0,0}; data->upper = Vec2{1,1};
-    ex.frame().stack.clear(); ex.fuel=4;ex.push(SamplerValue{vectorType,data});ex.push(i32{3});
-    const auto before=ex.frame().stream;
-    CHECK_THROWS_AS(detail::stepSamplers(ex,{Opcode::SamplerPickList,0,0}),Trap);
-    CHECK(ex.frame().stream==before+2u*0x9e3779b9u);
-    CHECK(ex.frame().stack.empty());
-    CHECK(ex.resources.lists.size()==1); // only the earlier successful empty list
 }
 
 TEST_CASE("sampler captures validate dynamic bounds before allocating or drawing", "[sampler]") {
@@ -214,12 +198,12 @@ TEST_CASE("sampler captures validate dynamic bounds before allocating or drawing
     for (const auto& bad : std::vector<std::pair<u16,std::vector<Value>>>{
         {0,{i32{4},i32{2}}}, {1,{0.f,std::bit_cast<f32>(0x7f800000u)}},
         {2,{Vec2{0,0},Vec2{std::bit_cast<f32>(0x7fc00000u),1}}}}) {
-        detail::Execution ex(file); ex.frames.push_back({}); ex.fuel=100; ex.frame().stream=26;
+        detail::Execution ex(file); ex.frames.push_back({}); ex.frame().stream=26;
         for (const auto& value : bad.second) ex.push(value);
         CHECK_THROWS_AS(detail::stepSamplers(ex,{Opcode::SamplerRange,0,bad.first}),Trap);
         CHECK(ex.frame().stream==26); CHECK(ex.resources.bytes==0); CHECK(ex.resources.descriptions.empty());
     }
-    detail::Execution ex(file); ex.frames.push_back({}); ex.fuel=100;
+    detail::Execution ex(file); ex.frames.push_back({});
     ex.push(0.f); ex.push(1.f); ex.push(Distribution{});
     CHECK_THROWS_AS(detail::stepSamplers(ex,{Opcode::SamplerWith,0,1}),Trap);
     CHECK(ex.resources.bytes==0);
@@ -295,13 +279,12 @@ TEST_CASE("invalid dynamic sampler batches retain actual receiver and count effe
       draw{items=receiver().pick(count())}
     })",false);
     const auto file=loadFile(bytes);detail::Execution ex(file);
-    ex.frames.push_back({});ex.frame().stream=26;ex.fuel=ex.budget=2000000;
+    ex.frames.push_back({});ex.frame().stream=26;
     ex.frame().locals.assign(file.code.functions[0].params.size()+file.code.functions[0].locals.size(),i32{0});
     try{
         while(!ex.frames.empty()){
             if(ex.frame().ip>=ex.fn().code.size()/4){ex.leaveFrame();continue;}
             const auto instruction=decodeInstruction(ex.fn().code.subspan(ex.frame().ip*4,4));
-            ex.spend(1);
             const bool dispatched=detail::dispatch(ex,instruction);
             REQUIRE(dispatched);
         }

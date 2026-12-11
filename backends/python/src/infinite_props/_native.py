@@ -1,4 +1,4 @@
-"""C API 0.7 / ABI 0.5. Pointer-bearing records use native alignment."""
+"""C API 0.8 / ABI 0.6. Pointer-bearing records use native alignment."""
 import ctypes as c
 from ctypes.util import find_library
 import os
@@ -28,8 +28,7 @@ class Error(c.Structure):
 
 class Meta(c.Structure):
     _fields_ = [("struct_size", c.c_uint32), ("size_x", c.c_uint32), ("size_y", c.c_uint32),
-        ("origin_x", c.c_float), ("origin_y", c.c_float), ("fuel", c.c_uint64),
-        ("has_emission", c.c_uint32), ("emission_color", Color),
+        ("origin_x", c.c_float), ("origin_y", c.c_float), ("has_emission", c.c_uint32), ("emission_color", Color),
         ("emission_offset_x", c.c_float), ("emission_offset_y", c.c_float), ("emission_radius", c.c_float),
         ("format_major", c.c_uint32), ("format_minor", c.c_uint32), ("container_flags", c.c_uint32)]
 
@@ -50,13 +49,7 @@ class Options(c.Structure):
 
 class Limits(c.Structure):
     _fields_ = [("struct_size", c.c_uint32), ("flags", c.c_uint32),
-        ("work_limit", c.c_uint64), ("timeout_ns", c.c_uint64),
         ("cancellation", c.c_void_p), ("poll", c.c_void_p), ("poll_context", c.c_void_p)]
-
-
-class Work(c.Structure):
-    _fields_ = [("struct_size", c.c_uint32), ("flags", c.c_uint32)] + [
-        (name, c.c_uint64) for name in ("budget", "remaining", "used")]
 
 
 class Image(c.Structure):
@@ -81,8 +74,8 @@ class DerivedNormal(c.Structure):
 
 
 class Stats(c.Structure):
-    _fields_ = [("struct_size", c.c_uint32), ("flags", c.c_uint32)] + [(name, c.c_uint64) for name in
-        ("fuel_budget", "fuel_remaining", "fuel_used", "image_byte_count", "output_element_count")]
+    _fields_ = [("struct_size", c.c_uint32), ("flags", c.c_uint32),
+        ("image_byte_count", c.c_uint64), ("output_element_count", c.c_uint64)]
 
 
 class Output(c.Structure):
@@ -145,9 +138,9 @@ class IpropError(RuntimeError):
 
 class Native:
     def __init__(self, path=None):
-        path = path or os.environ.get("IPROP_LIBRARY") or find_library("ipropc-0.5" if sys.platform == "win32" else "ipropc")
+        path = path or os.environ.get("IPROP_LIBRARY") or find_library("ipropc-0.6" if sys.platform == "win32" else "ipropc")
         if not path:
-            raise OSError("Set IPROP_LIBRARY or pass library= with the C ABI 0.5 library path")
+            raise OSError("Set IPROP_LIBRARY or pass library= with the C ABI 0.6 library path")
         self.library = c.CDLL(os.fspath(path))
         p, u, error = c.c_void_p, c.c_uint32, c.POINTER(Error)
         signatures = {
@@ -166,7 +159,6 @@ class Native:
             "result_aux_image_count": [p, c.POINTER(u), error],
             "result_aux_image_get": [p, u, c.POINTER(AuxImage), error],
             "cancellation_create": [c.POINTER(p), error],
-            "result_query_work": [p, c.POINTER(Work), error],
             "result_query_image": [p, c.POINTER(Image), error],
             "result_query_stats": [p, c.POINTER(Stats), error],
             "result_output_count": [p, c.POINTER(u), error],
@@ -185,11 +177,11 @@ class Native:
         self.library_query_ex = query
         info = sized(LibraryInfo)
         self.call("library_query_ex", c.byref(info))
-        # Bits 18-22: part outputs, result resources, execution limits,
-        # auxiliary images and the derived normal image.
-        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 5) or info.api_minor < 7
+        # Bits 18-22: part outputs, result resources, execution limits
+        # (cancellation), auxiliary images and the derived normal image.
+        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 8
                 or info.capabilities & (31 << 18) != 31 << 18):
-            raise RuntimeError("Infinite Props requires C API 0.7 / ABI 0.5 with typed results, execution limits and auxiliary images")
+            raise RuntimeError("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images")
         for name, args in signatures.items():
             function = getattr(self.library, "iprop_" + name)
             function.argtypes, function.restype = args, u

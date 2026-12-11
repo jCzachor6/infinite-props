@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
             const DerivedNormal request{std::bit_cast<float>(depth), std::bit_cast<float>(rounding), std::bit_cast<float>(detail)};
             const auto expectedWidth = r.word(), expectedHeight = r.word(); const auto expected = r.blob();
             Result result(generate(program.get(), seed, parameters.get(), width, height,
-                                   {1'000'000'000, 0, {}}, derive ? &request : nullptr), iprop_result_free);
+                                   {}, derive ? &request : nullptr), iprop_result_free);
             const auto image = queryImage(result.get()); const std::string label = "case " + std::to_string(i);
             require(image.width == expectedWidth && image.height == expectedHeight, label + ": size");
             require(image.byte_count == expected.size() && std::memcmp(image.pixels, expected.data(), expected.size()) == 0, label + ": RGBA");

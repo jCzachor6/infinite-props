@@ -148,13 +148,10 @@ disassemble, render and compare seeds**.
 | [Building and installation](docs/building.md) | [CI and publication](docs/ci.md) |
 | [Website build](website/README.md) | [Changelog](CHANGELOG.md) |
 
-**Product 1.1.0 · Source language 1.1.0.** Binary format remains unversioned;
-C API 0.7 retains ABI/SONAME 0.5. 1.1 adds normal maps, published beside the
-image from the same seed so engines can light a prop, and named seeds:
-`seed.initial().fork("leaves")` instead of hand-picked hash keys. Nothing is
-renamed or removed: 1.0 sources compile to the same bytes and existing
-`.iprop` files keep their image, outputs, RNG, fuel and work. See
-[1.0 to 1.1 migration](docs/language/migration-v1.1.md).
+**Product 2.0.0 · Source language 2.0.0.** Binary format remains unversioned;
+C API 0.8 uses ABI/SONAME 0.6. 2.0 removes fuel, the work limit and the
+deadline: a host stops a long generation by cancelling it. Sources compile
+unchanged and existing `.iprop` files keep their image, outputs and RNG.
 
 ## License
 

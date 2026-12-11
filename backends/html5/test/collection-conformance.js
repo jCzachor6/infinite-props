@@ -87,9 +87,9 @@ function run(iprop, tool, directory) {
         execFileSync(tool("ipc"),[base+".ips",...(optimized?[]:["--no-opt"]),"-o",base+".iprop"]);
         trap(base+".iprop",message);
     }
-    // Exercise actual builders beyond the memory budget with ample fuel.
+    // Exercise actual builders beyond the memory budget.
     const append=Array.from({length:256},()=>"const.i32 1\nlist.append 0\n").join("");
-    const assembly="meta: size=1x1 fuel=100000000\ntypes: list<i32>\nfn draw (  ) -> ( ):\n"+
+    const assembly="meta: size=1x1\ntypes: list<i32>\nfn draw (  ) -> ( ):\n"+
         "locals: i32\nconst.i32 0\nlocal.set 0\nblock\nloop\nconst.i32 256\nlist.begin 0\n"+append+
         "list.end 0\ndrop\nlocal.get 0\nconst.i32 1\ni32.add\nlocal.tee 0\nconst.i32 5000\ni32.lt_s\nbr_if 0\nend\nend\nreturn\nendfn\n";
     fs.writeFileSync(base+".ipa",assembly);

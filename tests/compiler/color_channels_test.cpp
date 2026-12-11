@@ -53,7 +53,7 @@ bool usesChannelOpcode(const std::vector<u8>& bytes) {
 } // namespace
 
 TEST_CASE("color.r/g/b/a read every channel byte as a zero-extended i32") {
-    std::string ipa = "meta: size=1x1 origin=0,0 fuel=1000000\noutput: list point rg\noutput: list point ba\nfn draw ( ) -> ( ):\n";
+    std::string ipa = "meta: size=1x1 origin=0,0\noutput: list point rg\noutput: list point ba\nfn draw ( ) -> ( ):\n";
     for (u32 i = 0; i < 256; ++i) {
         const auto color = "const.color " + colorText(channelSample(i)) + "\n";
         for (const char* channel : {"r", "g", "b", "a"}) {
@@ -248,7 +248,7 @@ TEST_CASE("writers leave the reserved former version bytes zero") {
         CHECK(reserved(compileChecked(plain, optimize)));
         CHECK(reserved(compileChecked(channels, optimize)));
     }
-    const std::string ipa = "meta: size=1x1 origin=0,0 fuel=100\nfn draw ( ) -> ( ):\n  const.color #9c785aff\n";
+    const std::string ipa = "meta: size=1x1 origin=0,0\nfn draw ( ) -> ( ):\n  const.color #9c785aff\n";
     CHECK(reserved(assemble(ipa + "  drop\nendfn\n")));
     CHECK(reserved(assemble(ipa + "  color.b\n  drop\nendfn\n")));
     // The compressed envelope and the stripped file keep them zero too.
