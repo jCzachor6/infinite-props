@@ -71,6 +71,16 @@ class CurrentDocumentationTest(unittest.TestCase):
         self.assertEqual(release["language_version"], "2.0.0")
         self.assertEqual(release["c_api_version"], "0.8")
         self.assertEqual(release["c_abi_soversion"], "0.6")
+        # The handbook and the export contracts name the versions they describe.
+        for name in ("docs/language/index.md", "docs/export-contracts.md"):
+            text = re.sub(r"\s+", " ", re.sub(r"\*\*", "", (ROOT / name).read_text(encoding="utf-8")))
+            with self.subTest(document=name):
+                self.assertIn("source language " + release["language_version"], text)
+                self.assertIn("product " + release["product_version"], text)
+                self.assertIn("C API " + release["c_api_version"], text)
+                self.assertIn("ABI " + release["c_abi_soversion"], text)
+        values = "`{product_version}`, `{language_version}`, `{c_api_version}` and `{c_abi_soversion}`".format(**release)
+        self.assertIn("Current values are " + values + ".", (ROOT / "docs/export-contracts.md").read_text(encoding="utf-8"))
 
     def test_authored_documentation_links_and_fragments_resolve(self):
         paths = [ROOT / "README.md", ROOT / "CHANGELOG.md", *ROOT.glob("docs/**/*.md"),
