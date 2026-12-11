@@ -105,7 +105,7 @@ def main():
     assert process.returncode == 0 and not process.stderr
     language = read_language(parse_json(process.stdout))
     corpus = parse_json((ROOT/'tests/fixtures/export-contract-mutations.json').read_bytes())
-    results, diagnostic_cases = [], []
+    results = []
     with tempfile.TemporaryDirectory(prefix='iprop-export-contract-') as temporary:
         temp = Path(temporary)
         source = temp/'source.ips'
@@ -184,8 +184,6 @@ def main():
                 if validators:
                     assert validators[kind].is_valid(value) == case['schema'], (kind,case['id'],'schema')
                 results.append({'kind':kind,'case':case['id'],'passed':True})
-                if kind=='diagnostics':
-                    diagnostic_cases.append({'document':value,'exit':case.get('exit',1),'accept':case['accept'],'id':case['id']})
         # A complete current archive is accepted before semantic corruption.
         manifest['working_tree_dirty']=False  # explicit clean fixture identity, not a release claim
         (bundle/'docs/language-manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
@@ -237,11 +235,6 @@ def main():
         manifest['files']['docs/compiler-diagnostics.schema.json']=hashlib.sha256(schema_path.read_bytes()).hexdigest()
         (bundle/'docs/language-manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
         assert not accepts(lambda _:language_docs.verify(bundle),None)
-        fixture = temp/'diagnostics.json'
-        fixture.write_text(json.dumps(diagnostic_cases),encoding='utf-8')
-        node = shutil.which('node')
-        assert node, 'Node is required to check editor consumer agreement'
-        subprocess.run([node,str(ROOT/'editor/test/contract-corpus.js'),str(fixture)],check=True,timeout=30)
     report = {'passed':True,'schema_validation':args.schema,
               'builtin_count':len(language['builtins']),'registered_examples':len(examples),
               'missing_current_config_rejected':True,'source_version_mismatch_rejected':True,'rehashed_catalog_rejected':True,

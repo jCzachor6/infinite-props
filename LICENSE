@@ -13,7 +13,7 @@ below; the full texts are in licenses/.
 
   Toolchain: FSL-1.1-ALv2 (licenses/FSL-1.1-ALv2.md)
     compiler/, language/, tools/ (ipc, ipgen, ipsheet, ipdis, ipval, ipa),
-    editor/, scripts/, tests/, benchmarks/, website/ and .github/.
+    scripts/, tests/, benchmarks/, website/ and .github/.
     Use it for any purpose except a Competing Use: you may not offer it, or
     a substitute with the same or similar functionality, to others as a
     commercial product or service. Each version also becomes available under

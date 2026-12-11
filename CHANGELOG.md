@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- The VS Code extension (`editor/`). The compiler's own checks, formatter and
+  JSON diagnostics (`ipc --check`, `--format-only`, `--diagnostics=json`) stay.
+
 ## v1.1.0 — 2026-11-15
 
 Product/source and editor, website, Unity/Python packages: **1.1.0**.

@@ -272,18 +272,9 @@ if(IPROP_NODE_EXECUTABLE)
         "${CMAKE_SOURCE_DIR}/backends/html5/test/noise-v09-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME compatibility_v08 COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/compat-v08-conformance.js" "$<TARGET_FILE_DIR:ipc>")
-    add_test(NAME editor_diagnostics COMMAND ${CMAKE_COMMAND} -E env
-        "IPROP_COMPILER=$<TARGET_FILE:ipc>"
-        ${IPROP_NODE_EXECUTABLE} --test "${CMAKE_SOURCE_DIR}/editor/test/diagnostics.test.js")
     add_test(NAME compiler_output_defaults COMMAND ${CMAKE_COMMAND} -E env
         "IPROP_COMPILER=$<TARGET_FILE:ipc>"
-        ${IPROP_NODE_EXECUTABLE} --test "${CMAKE_SOURCE_DIR}/editor/test/production.test.js")
-    add_test(NAME editor_formatting COMMAND ${CMAKE_COMMAND} -E env
-        "IPROP_COMPILER=$<TARGET_FILE:ipc>"
-        ${IPROP_NODE_EXECUTABLE} --test "${CMAKE_SOURCE_DIR}/editor/test/formatting.test.js")
-    add_test(NAME editor_authoring COMMAND ${CMAKE_COMMAND} -E env
-        "IPROP_COMPILER=$<TARGET_FILE:ipc>"
-        ${IPROP_NODE_EXECUTABLE} --test "${CMAKE_SOURCE_DIR}/editor/test/authoring.test.js")
+        ${IPROP_NODE_EXECUTABLE} --test "${CMAKE_SOURCE_DIR}/tests/compiler/output_defaults.test.js")
 endif()
 
 if(Python3_Interpreter_FOUND)

@@ -112,17 +112,16 @@ None of this trivia affects execution or the byte/codepoint locations of
 syntax tokens.
 
 The C++ compilation API retains debug information so callers can select an
-artifact policy. The editor requests it for inspection; binary exports use
-production defaults. Optimization folds eligible constants, removes unused
-pure computations and compacts pools/locals while preserving image/output bits,
-RNG order, drawing effects and runtime traps. `--no-opt` exposes the reference
+artifact policy; binary exports use production defaults. Optimization folds
+eligible constants, removes unused pure computations and compacts pools/locals
+while preserving image/output bits, RNG order, drawing effects and runtime
+traps. `--no-opt` exposes the reference
 lowering; emitted instruction counts and total fuel may differ.
 
 ## Diagnostics
 
 Errors identify the file and one-based line/Unicode codepoint column; tabs
-count as one column. The VS Code extension maps these locations to UTF-16
-positions. Close misspellings suggest canonical names, including transpositions.
+count as one column. Close misspellings suggest canonical names, including transpositions.
 Parsing/type errors fail compilation without producing a valid executable.
 Runtime traps are distinct: the program can compile but a given invocation
 can exceed a resource limit or encounter invalid data.

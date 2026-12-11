@@ -112,7 +112,6 @@ class DocumentationTest(unittest.TestCase):
             "runtime/iprop/Fixture.hpp": "// fixture\n",
             "examples/showcase/readme-collection.png": "fixture image",
             "examples/showcase/LICENSE.md": "# License\n",
-            "editor/README.md": "# Editor\n",
             "website/README.md": "# Website\n",
             "website/public/favicon.svg": "<svg/>\n",
             "licenses/fixture.txt": "License\n",

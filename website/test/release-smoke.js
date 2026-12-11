@@ -88,7 +88,7 @@ async function main() {
     // A correct manifest must not mask stale files left by a previous build.
     const inventory = directory => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry =>
         entry.isDirectory() ? inventory(path.join(directory, entry.name)) : [path.relative(site, path.join(directory, entry.name)).replaceAll(path.sep, "/")]);
-    for (const directory of ["docs", "examples", "spec", "backends", "editor", "website", "tests"]) {
+    for (const directory of ["docs", "examples", "spec", "backends", "website", "tests"]) {
         const expected = Object.keys(docs.files).filter(file => file.startsWith(directory + "/"));
         if (directory === "docs") expected.push("docs/language-manifest.json", "docs/nav.js", "docs/language-index.js");
         assert.deepEqual(inventory(path.join(site, directory)).filter(file => !file.endsWith(".html")).sort(), expected.sort());

@@ -61,7 +61,7 @@ export function syncDocumentation(bundle, publicDir) {
     }
     for (const directory of ["examples", "spec", "reference", "backends", "editor", "website", "tests"])
         fs.rmSync(path.join(publicDir, directory), { recursive: true, force: true });
-    for (const directory of ["docs", "examples", "spec", "backends", "editor", "website", "tests"])
+    for (const directory of ["docs", "examples", "spec", "backends", "website", "tests"])
         if (fs.existsSync(path.join(bundle, directory)))
             fs.cpSync(path.join(bundle, directory), path.join(publicDir, directory), { recursive: true });
     fs.copyFileSync(path.join(bundle, "LLM_REFERENCE.md"), path.join(publicDir, "LLM_REFERENCE.md"));

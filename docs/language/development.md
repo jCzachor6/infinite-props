@@ -82,8 +82,8 @@ commit. Historical versions remain in their Git tags, rather than copies
 updated accidentally alongside the current chapters.
 
 Parameterized list types and collection rules are emitted from the shared type
-descriptors. Keep schema-4 readers, editor highlighting, fixed list overloads
-and the polygon variadic template aligned when extending collections.
+descriptors. Keep schema-4 readers, fixed list overloads and the polygon
+variadic template aligned when extending collections.
 
 Point distribution capabilities are emitted as `source_rules.point_distributions`,
 separate from global callable signatures. Update their schema, strict readers,
@@ -99,5 +99,5 @@ default and maximum are fixed at 100 KiB through the 0.7 release.
 
 `source_rules.masks` adds coverage views, A8 results, bounds, radius and disk
 rules, clip inheritance and normative logical sample costs. Keep the schema,
-strict reader, editor, overload argument names and real compiler probes aligned.
+strict reader, overload argument names and real compiler probes aligned.
 The mask/clip opcodes and limits come from the same runtime registries.

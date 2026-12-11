@@ -42,7 +42,6 @@ def repository(root):
     git(root, "config", "core.eol", "lf")
     for file, text in {
         "CMakeLists.txt": "project(iprop VERSION 0.4.0)\n",
-        "editor/package.json": '{"version":"0.4.0"}',
         "backends/unity/Packages/dev.infiniteprops.runtime/package.json": '{"version":"0.4.0"}',
         "backends/python/pyproject.toml": '[project]\nversion = "0.4.0"\n',
         "website/package.json": '{"version":"0.4.0"}',
@@ -186,7 +185,6 @@ class ReleaseGatesTest(unittest.TestCase):
             repository(root)
             for file, text in {
                 "CMakeLists.txt": "project(iprop VERSION 0.5.0)\n",
-                "editor/package.json": '{"version":"0.5.0"}',
                 "backends/unity/Packages/dev.infiniteprops.runtime/package.json": '{"version":"0.5.0"}',
                 "backends/python/pyproject.toml": '[project]\nversion = "0.5.0"\n',
                 "website/package.json": '{"version":"0.5.0"}',

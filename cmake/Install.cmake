@@ -84,10 +84,7 @@ install(FILES backends/test/bindings.ips backends/test/binding-trap.ips backends
     backends/test/python-asan.supp backends/test/part_bindings.py
     backends/test/part-bindings-v0.9.json backends/test/check-part-outputs.py
     DESTINATION ${CMAKE_INSTALL_DATADIR}/iprop/backends/test)
-foreach(guide editor website)
-    install(FILES ${guide}/README.md
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/iprop/${guide})
-endforeach()
+install(FILES website/README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/iprop/website)
 install(FILES LICENSE README.md CHANGELOG.md DESTINATION ${CMAKE_INSTALL_DATADIR}/iprop)
 install(FILES website/public/favicon.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/iprop/website/public)
 install(DIRECTORY licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/iprop/licenses)

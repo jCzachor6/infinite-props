@@ -8,7 +8,7 @@ and documentation-manifest schema **3**.
 | Payload | Formal contract | Consumer |
 | --- | --- | --- |
 | `ipc --describe-language` | [Language description](language-description.schema.json) | Documentation and LLM generators, catalog checks |
-| `ipc --check --diagnostics=json` | [Compiler diagnostics](compiler-diagnostics.schema.json) | Editor and executable example checks |
+| `ipc --check --diagnostics=json` | [Compiler diagnostics](compiler-diagnostics.schema.json) | Executable example checks |
 | Generated `docs/language-manifest.json` (schema 3) | [Documentation manifest](documentation-manifest.schema.json) | SDK/archive verification and website rendering |
 
 The schema documents every emitted field. Builtin names, overloads, parameter

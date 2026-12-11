@@ -120,7 +120,7 @@ commit. Every manual CI run exercises this collection gate as well.
 `.github/workflows/release.yml` runs on a pushed `vX.Y.Z` tag. It first requires:
 
 - An existing tag identifying the checked-out commit, present in `main` history.
-- Matching product, editor, website, lockfile, Unity package and Python package versions.
+- Matching product, website, lockfile, Unity package and Python package versions.
 - A dated changelog heading: `## vX.Y.Z — YYYY-MM-DD`.
 - A format specification whose status is frozen rather than a draft/candidate.
 

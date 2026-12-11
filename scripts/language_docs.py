@@ -215,7 +215,7 @@ def resources(root):
                   and (p.suffix in suffixes or p.name in {"LICENSE", "CMakeLists.txt"})]
     files += [root / "backends/test" / name for name in ("bindings.ips", "binding-trap.ips", "binding-unicode.ips", "binding-normal.ips", "execution-slow.ips", "prepare-bindings.py", "result_fixture.py", "check-python.py", "check-csharp.py", "python-asan.supp", "part_bindings.py", "part-bindings-v0.9.json", "check-part-outputs.py")
               if (root / "backends/test" / name).is_file()]
-    files += [p for p in (root / "editor/README.md", root / "website/README.md") if p.is_file()]
+    files += [p for p in (root / "website/README.md",) if p.is_file()]
     files += list((root / "examples/c").glob("*.c"))
     if (root / "examples/c/CMakeLists.txt").is_file():
         files.append(root / "examples/c/CMakeLists.txt")

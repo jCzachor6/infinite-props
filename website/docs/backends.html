@@ -31,8 +31,8 @@ cmake --build build --parallel</code></pre>
 <code>ipa</code> (assemble). Each prints <code>--help</code>.</p>
 
 <h2 id="html5">HTML5 / WASM</h2>
-<p>The reference interpreter compiled to WebAssembly. It runs the live examples on the home page and
-the editor preview. Building it requires Emscripten:</p>
+<p>The reference interpreter compiled to WebAssembly. It runs the live examples on the home page.
+Building it requires Emscripten:</p>
 <pre><code>emcmake cmake -S backends/html5 -B build/wasm -DCMAKE_BUILD_TYPE=Release
 cmake --build build/wasm --parallel</code></pre>
 <p>One call renders a file: <code>generate(fileBytes, seed, sizeX, sizeY[, uniforms])</code>
@@ -89,13 +89,6 @@ legacy destination alpha; display helpers document their interpretation separate
 SDKs for product {{PRODUCT_VERSION}} include these binding source packages under
 <code>share/iprop/backends/</code>. Each integration guide explains how to build
 its platform-specific native artifacts.</p>
-
-<h2 id="vscode">VS Code</h2>
-<pre><code>cd editor
-sh install.sh</code></pre>
-<p>Reload VS Code for syntax highlighting, compiler diagnostics, the live preview with seed controls,
-the atlas, the bytecode inspector and exports. The integrated terminal is the console for coding
-agents.</p>
     </article>
   </div>
 </main>

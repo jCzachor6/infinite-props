@@ -136,8 +136,7 @@ behavior of the Apple, Unity, Android and Python integrations.
 | Typed constants, immutable lists and distributions. | Nested parts, isolated RNG and exact D4 transforms. | Named geometry, validated bytecode and bounded generation. |
 
 The toolchain takes you through the whole loop: **compile, assemble, validate,
-disassemble, render and compare seeds**. The [VS Code extension](editor/README.md)
-brings the language into your editor.
+disassemble, render and compare seeds**.
 
 ## Keep exploring
 
@@ -165,8 +164,8 @@ to its license and [licenses/](licenses/) holds the full texts.
 - **Runtime** (`runtime/` and `backends/`, including all language and engine
   integrations): [MPL-2.0](licenses/MPL-2.0.txt). Embed it in any game or engine,
   commercial or closed; changes to these files stay open when distributed.
-- **Toolchain** (`compiler/`, `language/`, `tools/`, `editor/`, `scripts/`,
-  `tests/`, `benchmarks/`, `website/`): [FSL-1.1-ALv2](licenses/FSL-1.1-ALv2.md).
+- **Toolchain** (`compiler/`, `language/`, `tools/`, `scripts/`, `tests/`,
+  `benchmarks/`, `website/`): [FSL-1.1-ALv2](licenses/FSL-1.1-ALv2.md).
   Use it for anything, including commercial games, except offering it or a
   substitute to others as a competing product or service. Each version
   becomes Apache-2.0 two years after its release.

@@ -16,7 +16,7 @@ def metadata(root, tag=None, publishing=False):
     version = release["product_version"]
     if tag is not None and tag != "v" + version:
         raise RuntimeError("Tag must match the product version: v" + version)
-    for file in ("editor/package.json", "website/package.json", "website/package-lock.json",
+    for file in ("website/package.json", "website/package-lock.json",
                  "backends/unity/Packages/dev.infiniteprops.runtime/package.json"):
         package = json.loads((root / file).read_text(encoding="utf-8"))
         if package.get("version") != version:

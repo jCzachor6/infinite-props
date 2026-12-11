@@ -114,7 +114,7 @@ by interpreting message strings. UTF-8 CLI arguments are validated before
 including them in JSON. Fix-its always carry their owning snapshot identity.
 For a negative U32 default in signed range, the compiler suggests `input i32`
 and supplies an exact edit of the type token; out-of-range defaults do not
-receive that edit, because changing the type cannot repair them. The editor
+receive that edit, because changing the type cannot repair them. A client
 must verify `source_id` before applying the replacement.
 
 ## Current source examples
