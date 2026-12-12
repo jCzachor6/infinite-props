@@ -13,9 +13,9 @@ function(iprop_warnings target)
         # GCC 15 (ubuntu-26.04, the ubuntu-latest image since November 2026)
         # reports two diagnostics on code that GCC 13 and Clang accept:
         # -Wmaybe-uninitialized inside std::variant copies, such as copying a
-        # compilation plan, and -Wmismatched-new-delete where a test or a
-        # benchmark replaces the global operator new/delete with malloc/free
-        # to count or fail allocations. Both stay visible warnings there,
+        # compilation plan, and -Wmismatched-new-delete where a test replaces
+        # the global operator new/delete with malloc/free to count or fail
+        # allocations. Both stay visible warnings there,
         # without failing the build; AddressSanitizer still checks real
         # allocation mismatches at run time.
         if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)

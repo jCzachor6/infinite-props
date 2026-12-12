@@ -57,8 +57,9 @@ schema **8**.
   (deadline) are retired. `ipgen` loses `--work-limit`, `--timeout-ms` and
   `--work-stats`, and its JSON reports no fuel. The bindings' execution limits
   hold only a cancellation.
-- The examples that ran out of fuel, and the execution-limit and fuel-tariff
-  benchmarks.
+- The examples that ran out of fuel, the 0.6 preview scenes and `benchmarks/`:
+  its timing and allocation tools and its historical measurements of 0.5 to
+  0.8 remain in the history.
 
 ### Changed
 

@@ -163,7 +163,7 @@ to its license and [licenses/](licenses/) holds the full texts.
   integrations): [MPL-2.0](licenses/MPL-2.0.txt). Embed it in any game or engine,
   commercial or closed; changes to these files stay open when distributed.
 - **Toolchain** (`compiler/`, `language/`, `tools/`, `scripts/`, `tests/`,
-  `benchmarks/`, `website/`): [FSL-1.1-ALv2](licenses/FSL-1.1-ALv2.md).
+  `website/`): [FSL-1.1-ALv2](licenses/FSL-1.1-ALv2.md).
   Use it for anything, including commercial games, except offering it or a
   substitute to others as a competing product or service. Each version
   becomes Apache-2.0 two years after its release.

@@ -50,6 +50,4 @@ empty slots and three destination-table allocations. It observes zero
 allocations for a result with no outputs. C99 conformance also keeps the first
 result alive while generating and freeing a second result and the program.
 
-Packing briefly holds both typed and packed values. The source checkout retains
-historical allocation samples in `benchmarks/capi/packing-comparison-macos-arm64.json`;
-those samples measure allocation traffic, rather than retained or peak memory.
+Packing briefly holds both typed and packed values.

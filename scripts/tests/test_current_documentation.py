@@ -85,7 +85,7 @@ class CurrentDocumentationTest(unittest.TestCase):
     def test_authored_documentation_links_and_fragments_resolve(self):
         paths = [ROOT / "README.md", ROOT / "CHANGELOG.md", *ROOT.glob("docs/**/*.md"),
                  *ROOT.glob("spec/*.md"), *ROOT.glob("backends/*/README.md"),
-                 ROOT / "website/README.md", *ROOT.glob("benchmarks/**/README.md")]
+                 ROOT / "website/README.md"]
         for source in paths:
             for destination, _ in links(source.read_text(encoding="utf-8")):
                 url = urlsplit(destination)
