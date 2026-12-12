@@ -37,11 +37,30 @@ asset BindingD4 {{
     return cases
 
 
+def expand(case):
+    """The resource-limit scene repeats one resource and one part: part i has
+    entry and id i and draws resources 2i+1 (shape) and 2i+2 (appearance)."""
+    repeat = case.pop('repeat', None)
+    if repeat:
+        expected = case['expected']
+        expected['resources'] = expected['resources'] * repeat['resources']
+        first = expected['outputs'][0]['parts'][0]
+        expected['outputs'][0]['parts'] = [
+            dict(first, entry=i, id=i, shape=[3, 2 * i + 1, first['shape'][2]],
+                 appearance=[2, 2 * i + 2, *first['appearance'][2:]]) for i in range(repeat['parts'])]
+    return case
+
+
+def pinned(observation):
+    encoded = json.dumps(observation, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def prepare(tools, output, record_probe=None):
     tools, output = Path(tools), Path(output)
     output.mkdir(parents=True, exist_ok=True)
     suffix = '.exe' if __import__('os').name == 'nt' else ''
-    expected = [] if record_probe else json.loads(REFERENCE.read_text())['cases']
+    expected = [] if record_probe else [expand(case) for case in json.loads(REFERENCE.read_text())['cases']]
     cases = scenes()
     if not record_probe:
         assert len(expected) == len(cases)
@@ -62,16 +81,16 @@ def prepare(tools, output, record_probe=None):
         if record_probe:
             observation = json.loads(subprocess.check_output([record_probe, binary, str(case['seed']), *map(str, case['size'])]))
             if 'pin' in case:
-                encoded = json.dumps(observation, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
-                assert hashlib.sha256(encoded).hexdigest() == case['pin'], case['name']
+                assert pinned(observation) == case['pin'], case['name']
             expected.append(dict(name=case['name'], seed=case['seed'], size=case['size'], expected=observation))
         else:
             assert (expected[index]['name'], expected[index]['seed'], expected[index]['size']) == (case['name'], case['seed'], case['size'])
+            assert 'pin' not in case or pinned(expected[index]['expected']) == case['pin'], case['name']
         (directory / 'expected.json').write_text(json.dumps(expected[index]['expected'], separators=(',', ':'), ensure_ascii=False) + '\n')
     manifest = [dict(name=c['name'], seed=c['seed'], size=c['size'], directory='part-binding-' + c['name']) for c in cases]
     (output / 'part-bindings.json').write_text(json.dumps(manifest, indent=2) + '\n')
     if record_probe:
-        REFERENCE.write_text(json.dumps({'schema': 1, 'reference': 'C++ full result and checked C API; stage 10 semantic pins verified before recording', 'cases': expected}, separators=(',', ':'), ensure_ascii=False) + '\n')
+        REFERENCE.write_text(json.dumps({'schema': 1, 'reference': 'C++ full result and checked C API; semantic pins verified before recording', 'cases': expected}, separators=(',', ':'), ensure_ascii=False) + '\n')
     return len(cases)
 
 

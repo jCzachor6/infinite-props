@@ -24,9 +24,6 @@ ListValue list(TypeDescriptor item, std::vector<Value> values) {
     return {data->type,std::move(data)};
 }
 ListValue transformed(const ListValue& input, bool sort) {return transformList(input,sort);}
-std::vector<u8> compile(const std::string& source, bool optimize=false) {
-    auto program=ips::parse(source);ips::checkAsset(program,{});return compileProgram(program,{},optimize);
-}
 GenerationResult generate(const std::vector<u8>& bytes, u32 seed=26) {
     auto file=loadFile(bytes);validate(file);VM vm(file,{seed, 0, 0, {}});vm.run();return vm.result();
 }
@@ -44,10 +41,10 @@ TEST_CASE("list methods retain stable first occurrences and never mutate aliases
     })";
     const std::array<OutputPoint,8> expected{{{3,3},{1,1},{3,3},{2,2},{3,1},{1,2},{2,3},{3,0}}};
     for(const bool optimize:{false,true}) {
-        const auto bytes=compile(source,optimize);const auto result=generate(bytes);
+        const auto bytes=compiler_test::compileChecked(source,optimize);const auto result=generate(bytes);
         REQUIRE(result.outputs[0].points.size()==expected.size());
         for(std::size_t i=0;i<expected.size();++i){CHECK(result.outputs[0].points[i].x==expected[i].x);CHECK(result.outputs[0].points[i].y==expected[i].y);}
-        const auto reference=generate(compile("asset t{size 1x1 output point state draw{pixel(0,0,#112233)x=unit();y=unit();state={seed&65535,seed>>16}}}"));
+        const auto reference=generate(compiler_test::compileChecked("asset t{size 1x1 output point state draw{pixel(0,0,#112233)x=unit();y=unit();state={seed&65535,seed>>16}}}",false));
         CHECK(result.outputs[1].points[0].x==reference.outputs[0].points[0].x);
         CHECK(result.outputs[1].points[0].y==reference.outputs[0].points[0].y);
         const auto restored=generate(assemble(disassemble(bytes)));CHECK(restored.image.pixels==result.image.pixels);
@@ -101,7 +98,7 @@ TEST_CASE("distinct description snapshots compare contents without draws or buff
 }
 
 TEST_CASE("list methods share unchanged data and preflight the actual result quota", "[list-methods]") {
-    const auto file=loadFile(compile("asset t{size 1x1 draw{items=[3,1,3,2]copy=items.distinct().sort()}}"));
+    const auto file=loadFile(compiler_test::compileChecked("asset t{size 1x1 draw{items=[3,1,3,2]copy=items.distinct().sort()}}",false));
     const auto descriptor=static_cast<u16>(std::find(file.collections.types.begin(),file.collections.types.end(),ValueType::list(ValueType::I32))-file.collections.types.begin());
     const auto input=list(ValueType::I32,{i32{3},i32{1},i32{3},i32{2}});const auto work=checkListSelection(input,false).work;CHECK(work==14);
     detail::Execution ex(file);ex.frames.emplace_back();ex.frame().stream=26;ex.push(input);
@@ -135,7 +132,7 @@ TEST_CASE("list methods support typed empty constants forward dependencies and f
       draw{p={sorted[0],list.len(descriptions)+list.len(dice)} x=sort(distinct(1))}
     })";
     const auto formatted=ips::formatProgram(ips::parse(source));CHECK(ips::formatProgram(ips::parse(formatted))==formatted);
-    for(const bool optimize:{false,true}){const auto a=generate(compile(source,optimize)),b=generate(compile(formatted,optimize));
+    for(const bool optimize:{false,true}){const auto a=generate(compiler_test::compileChecked(source,optimize)),b=generate(compiler_test::compileChecked(formatted,optimize));
         CHECK(a.outputs[0].points[0].x==1);CHECK(a.outputs[0].points[0].y==2);CHECK(a.image.pixels==b.image.pixels);}
 }
 
@@ -148,7 +145,7 @@ TEST_CASE("list method invalid receivers arguments unsupported sorts and unset v
     rejected("draw{x=[].sort()}","empty list");
     for(const auto& body:{"if(false){items=[1]}items.distinct()","if(false){items=[1]}items.sort()",
         "if(false){dice=sampler(1)}items=[dice].distinct()","if(false){d=gaussian(0,1)}items=[d].distinct()"}){
-        const auto file=loadFile(compile("asset t{size 1x1 draw{"+std::string(body)+"}}"));VM vm(file,{});CHECK_THROWS_AS(vm.run(),Trap);CHECK_THROWS_AS(vm.result(),std::logic_error);
+        const auto file=loadFile(compiler_test::compileChecked("asset t{size 1x1 draw{"+std::string(body)+"}}",false));VM vm(file,{});CHECK_THROWS_AS(vm.run(),Trap);CHECK_THROWS_AS(vm.result(),std::logic_error);
     }
     for(const auto& dead:{"list.distinct 65535","list.sort 65535"})
         CHECK_THROWS_AS(assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\n"+std::string(dead)+"\nendfn\n"),std::exception);

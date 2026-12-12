@@ -62,69 +62,6 @@ asset t {
   }
 })";
 
-// The hand-assembled .ipa equivalent of kFixture.
-const std::string kFixtureIpa = R"(
-meta: size=8x8 origin=0,0
-input: color base = #3355aa
-output: point p
-fn draw ( color ) -> ( ):
-  locals: i32 i32 i32
-  const.i32 14
-  local.set 1
-  local.get 1
-  const.i32 6
-  i32.sub
-  local.set 2
-  const.i32 0
-  i32.to.f32
-  const.i32 0
-  i32.to.f32
-  local.get 2
-  i32.to.f32
-  local.get 2
-  i32.to.f32
-  local.get 0
-  rect
-  local.get 1
-  i32.to.f32
-  local.get 2
-  i32.to.f32
-  out.point p
-  local.get 1
-  const.i32 14
-  i32.eq
-  if
-  const.i32 0
-  const.i32 0
-  local.get 0
-  const.i32 10
-  color.shade
-  pixel
-  end
-  const.i32 0
-  local.set 3
-  block
-  loop
-  local.get 3
-  const.i32 2
-  i32.lt_s
-  const.i32 0
-  i32.eq
-  br_if 1
-  local.get 3
-  const.i32 1
-  const.color #ffffff
-  pixel
-  local.get 3
-  const.i32 1
-  i32.add
-  local.set 3
-  br 0
-  end
-  end
-endfn
-)";
-
 } // namespace
 
 TEST_CASE("compiled rock validates and runs") {
@@ -146,24 +83,13 @@ TEST_CASE("compiled rock validates and runs") {
     REQUIRE(collider->rects.size() == 1);
 }
 
-TEST_CASE("compiled output executes identically to the hand-assembled fixture") {
-    const auto fromIps = execute(compileChecked(kFixture));
-    const auto fromIpa = execute(assemble(kFixtureIpa));
-
-    REQUIRE(fromIps.canvas.width == fromIpa.canvas.width);
-    REQUIRE(fromIps.canvas.height == fromIpa.canvas.height);
-    for (std::size_t i = 0; i < fromIps.canvas.pixels.size(); ++i) {
-        INFO("pixel " << i);
-        REQUIRE(fromIps.canvas.pixels[i] == fromIpa.canvas.pixels[i]);
-    }
-
-    REQUIRE(fromIps.outputs.size() == fromIpa.outputs.size());
-    REQUIRE(fromIps.outputs[0].name == fromIpa.outputs[0].name);
-    REQUIRE(fromIps.outputs[0].points.size() == 1);
-    REQUIRE(fromIps.outputs[0].points[0].x == 14.f); // x = 2 + 3*4
-    REQUIRE(fromIps.outputs[0].points[0].y == 8.f);  // w = 14 - 6
-    REQUIRE(fromIps.outputs[0].points[0].x == fromIpa.outputs[0].points[0].x);
-    REQUIRE(fromIps.outputs[0].points[0].y == fromIpa.outputs[0].points[0].y);
+TEST_CASE("optimized and unoptimized compilations execute identically") {
+    // disasm_test pins the unoptimized instructions of this fixture.
+    sameOutcome(compileChecked(kFixture, true), compileChecked(kFixture, false), 42);
+    const auto outcome = execute(compileChecked(kFixture));
+    REQUIRE(outcome.outputs[0].points.size() == 1);
+    REQUIRE(outcome.outputs[0].points[0].x == 14.f); // x = 2 + 3*4
+    REQUIRE(outcome.outputs[0].points[0].y == 8.f);  // w = 14 - 6
 }
 
 TEST_CASE("two compilations are byte-identical") {

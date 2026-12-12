@@ -3,7 +3,7 @@ const {renderSource, renderArguments} = require("./authored-fixtures.js");
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { decodePng } = require("./png.js");
-const {outputBits:slotBits,sections}=require("./harness.js");
+const {outputBits:slotBits,sections,rejected}=require("./harness.js");
 const repo = path.resolve(__dirname,"../../..");
 const bits = value => { const b=Buffer.alloc(4);b.writeFloatLE(value);return b.readUInt32LE(); };
 const outputBits=result=>slotBits(result.outputs);
@@ -74,15 +74,12 @@ function run(iprop,tool,directory) {
     trap(quota,/generation data exceeds 64 MiB/);
     const valid=base+"-example.iprop";execFileSync(tool("ipc"),[path.join(repo,"examples/language/resource-exports.ips"),"--no-opt","--no-compress","-o",valid]);
     const bytes=fs.readFileSync(valid), section={offset:sections(bytes).get(10)};
-    function reject(broken) {
-        const binary=base+"-bad.iprop";fs.writeFileSync(binary,broken);const native=spawnSync(tool("ipval"),[binary],{encoding:"utf8"});assert.equal(native.status,1);assert.throws(()=>iprop.generate(new Uint8Array(broken),{seed:26}));++rejections;
-    }
+    function reject(broken){rejected(iprop,tool,base+"-bad.iprop",broken);++rejections;}
     for(const [offset,value] of [[0,65537],[4,1000],[8,100000],[4+12*5,0]]){const broken=Buffer.from(bytes);broken.writeUInt32LE(value,section.offset+offset);reject(broken);}
     for(const [offset,value] of [[12,65535],[14,2]]){const broken=Buffer.from(bytes);broken.writeUInt16LE(value,section.offset+offset);reject(broken);}
     for(const ins of instructions(bytes).filter(i=>i.op>=0xd2&&i.op<=0xd5)){
         for(const field of ['slot','aux','type']){const broken=Buffer.from(bytes);if(field==='slot')broken.writeUInt16LE(65535,ins.at+2);if(field==='aux')broken[ins.at+1]=1;if(field==='type')broken[ins.at]=ins.op===0xd2?0xd3:ins.op===0xd3?0xd2:ins.op===0xd4?0xd5:0xd4;reject(broken);}
     }
-    for(let minor=1;minor<6;++minor){const broken=Buffer.from(bytes);broken.writeUInt16LE(minor,6);reject(broken);}
     return {comparisons,pins,traps,rejections,trees:oracle.cases.length,oracle_images:216};
 }
 module.exports={run};

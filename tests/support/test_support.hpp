@@ -137,9 +137,8 @@ std::vector<u8> codeSection(const std::vector<FuncSpec>& funcs,
 // A minimal valid meta (8x8, no I/O).
 std::vector<u8> minimalMeta();
 
-// `meta` section bytes (spec §4). `reserved` fills the eight bytes where
-// programs of 1.x keep a fuel budget; readers ignore them.
-std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 reserved, bool emission, Color emColor,
+// `meta` section bytes (spec §4), with the eight reserved bytes at 16 zero.
+std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, bool emission, Color emColor,
                             f32 emX, f32 emY, f32 emR,
                             const std::vector<InputSpec>& inputs,
                             const std::vector<OutputSpec>& outputs,

@@ -125,13 +125,17 @@ int main(int argc, char** argv) {
       CHECK(iprop_generate(uniforms,&old,&legacy,NULL,0)==IPROP_OK);
       request=options_ex(3,0,0);
       CHECK(iprop_generate_ex(uniforms,&request,values,&checked,&error)==IPROP_EX_OK && same(legacy,checked)==0);
-      { iprop_image image; iprop_result_image(checked,&image); CHECK(image.pixels[0]==0xff && image.pixels[3]==0xff); }
+      /* base on (0,0); shade(base, 10) on (1,1) and shade(base, 7) on (2,2): the first ux wins. */
+      { iprop_image image; iprop_result_image(checked,&image); CHECK(image.pixels[0]==0xff && image.pixels[3]==0xff);
+        CHECK(image.pixels[36]==0x3d && image.pixels[37]==0x5f && image.pixels[38]==0xb4);
+        CHECK(image.pixels[72]==0x3a && image.pixels[73]==0x5c && image.pixels[74]==0xb1); }
       iprop_result_free(checked); checked=NULL;
       /* The default set differs: overrides really came from the handle. */
       CHECK(iprop_parameters_create(uniforms,&foreign,NULL)==IPROP_EX_OK);
       CHECK(iprop_generate_ex(uniforms,&request,foreign,&checked,&error)==IPROP_EX_OK);
       { iprop_image a,b; iprop_result_image(legacy,&a); iprop_result_image(checked,&b);
-        CHECK(memcmp(a.pixels,b.pixels,(size_t)a.width*a.height*4)!=0); }
+        CHECK(memcmp(a.pixels,b.pixels,(size_t)a.width*a.height*4)!=0);
+        CHECK(b.pixels[0]==0x33 && b.pixels[1]==0x55 && b.pixels[2]==0xaa && b.pixels[3]==0xff); }
       iprop_result_free(checked); iprop_parameters_free(foreign); checked=NULL; foreign=NULL;
 
       /* Generation reads the set without changing it; the result is then

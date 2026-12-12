@@ -59,10 +59,7 @@ std::vector<u8> staleExportScale(const std::string& use, bool optimize) {
             "image=leaf.outputs.image region=leaf.outputs.region " + use + "}}"},
         {"leaf.ips", "asset t{size 2x2 output layer image output mask region draw{"
             "if(seed==1){layer captured{pixel(0,0,#ffffff)}image=captured region=mask.from(captured)}}}"}};
-    SourceCompilationOptions options; options.optimize = optimize; options.compress = false;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    REQUIRE(result.succeeded());
-    return result.bytes;
+    return compileFiles(sources, optimize);
 }
 }
 

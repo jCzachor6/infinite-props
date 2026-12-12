@@ -18,6 +18,7 @@
 #include "ips/Parser.hpp"
 #include "ips/Printer.hpp"
 #include "ips/Semantics.hpp"
+#include "support/semantic_support.hpp"
 #include "ips/SourceError.hpp"
 
 #include "support/compiler_support.hpp"
@@ -64,7 +65,6 @@ TEST_CASE("color.r/g/b/a read every channel byte as a zero-extended i32") {
     }
     ipa += "endfn\n";
     const auto bytes = assemble(ipa);
-    CHECK(bytes[6] == 0);
     CHECK(assemble(disassemble(bytes)) == bytes);
     const auto result = run(bytes, 0, 0);
     REQUIRE(result.outputs.size() == 2);
@@ -96,7 +96,6 @@ TEST_CASE("source channel reads return every byte of runtime colors as i32") {
 })";
     for (const bool optimize : {false, true}) {
         const auto bytes = compileChecked(source, optimize);
-        CHECK(bytes[6] == 0);
         CHECK(usesChannelOpcode(bytes));
         const auto result = execute(bytes);
         REQUIRE(result.outputs.size() == 2);
@@ -185,9 +184,7 @@ TEST_CASE("a channel read evaluates its base once and each read is its own call"
 }
 
 TEST_CASE("channel diagnostics name the expected type and the available channels") {
-    const auto wrap = [](const std::string& body) {
-        return "asset t { size 8x8 draw { " + body + " } }";
-    };
+    using semantic_test::wrap;
     CHECK(checkErrorMessage(wrap("c = #336699 r = c.red")) ==
           "color has only .r, .g, .b and .a channels, got '.red'");
     CHECK(checkErrorMessage(wrap("c = #336699 r = c.x")) ==
@@ -238,25 +235,22 @@ TEST_CASE("channel reads format canonically and survive the assembler roundtrip"
     CHECK(disassemble(compileChecked(source, false)).find("color.r\n") != std::string::npos);
 }
 
-TEST_CASE("writers leave the reserved former version bytes zero") {
-    const auto reserved = [](const std::vector<u8>& bytes) {
-        return std::all_of(bytes.begin() + 4, bytes.begin() + 8, [](u8 byte) { return byte == 0; });
-    };
-    const std::string plain = "asset t { size 1x1 output point p draw { c = #9c785a pixel(0, 0, c) p = {1, 2} } }";
-    const std::string channels = "asset t { size 1x1 output point p draw { c = #9c785a pixel(0, 0, c) p = {c.r, c.a} } }";
-    for (const bool optimize : {false, true}) {
-        CHECK(reserved(compileChecked(plain, optimize)));
-        CHECK(reserved(compileChecked(channels, optimize)));
-    }
-    const std::string ipa = "meta: size=1x1 origin=0,0\nfn draw ( ) -> ( ):\n  const.color #9c785aff\n";
-    CHECK(reserved(assemble(ipa + "  drop\nendfn\n")));
-    CHECK(reserved(assemble(ipa + "  color.b\n  drop\nendfn\n")));
-    // The compressed envelope and the stripped file keep them zero too.
-    const auto packed = compressFile(compileChecked(channels, false));
-    REQUIRE(parseHeader(packed).hasCompression());
-    CHECK(reserved(packed));
-    CHECK(reserved(stripDebug(compileChecked(channels, false))));
-    const auto loaded = loadFile(packed);
-    CHECK(reserved(std::vector<u8>(loaded.bytes().begin(), loaded.bytes().end())));
-    CHECK(pointBits(packed, 0) == pointBits(compileChecked(channels, true), 0));
+TEST_CASE("color namespace helpers preserve mix and shade semantics") {
+    const auto bytes = compileChecked(R"(asset colors {
+      size 8x8
+      input color color = #1496ff
+      draw {
+        pixel(0, 0, color.shade(color, 10))
+        pixel(1, 0, color.shade(color, -256))
+        pixel(2, 0, color.mix(#0080ff, #ff8000, 0.5))
+        pixel(3, 0, color.mix(color, #ff8000, 0))
+        pixel(4, 0, color.mix(color, #ff8000, 1))
+      }
+    })");
+    const auto result = execute(bytes);
+    CHECK(result.canvas.at(0, 0) == Color{30, 160, 255, 255});
+    CHECK(result.canvas.at(1, 0) == Color{0, 0, 0, 255});
+    CHECK(result.canvas.at(2, 0) == Color{127, 128, 127, 255});
+    CHECK(result.canvas.at(3, 0) == Color{20, 150, 255, 255});
+    CHECK(result.canvas.at(4, 0) == Color{255, 128, 0, 255});
 }

@@ -21,7 +21,7 @@
 using namespace iprop;
 using namespace compiler_test;
 
-TEST_CASE("shifted comparisons match grouped legacy expressions in both compiler modes") {
+TEST_CASE("shifted comparisons match their parenthesized forms in both compiler modes") {
     struct Case {
         const char* expression;
         const char* grouped;
@@ -148,7 +148,7 @@ endfn
     REQUIRE(fromIps.canvas.at(3, 1) == Color{0, 255, 0, 255});
 }
 
-TEST_CASE("the math builtins compile and match the hand-assembled reference") {
+TEST_CASE("the math builtins compute their documented values") {
     const std::string source = R"(
 asset t {
   size 8x8
@@ -171,7 +171,7 @@ asset t {
 }
 
 TEST_CASE("the math builtins emit the pinned opcodes") {
-    // The .ipa reference now speaks f32.floor/ceil/min/max/pow/exp/atan2;
+    // The .ipa reference uses f32.floor/ceil/min/max/pow/exp/atan2;
     // the .ips builtins must produce identical pixels.
     const std::string source = R"(
 asset t {
@@ -309,8 +309,9 @@ asset t {
     p = {y, 0}
   }
 })";
-    const RunOutcome outcome = execute(compileChecked(source));
-    REQUIRE(outcome.outputs[0].points[0].x == 1.f); // 2.5 < 3.0
+    CHECK(disassemble(compileChecked(source, false)).find("f32.lt") != std::string::npos);
+    for (const bool optimize : {false, true})
+        CHECK(execute(compileChecked(source, optimize)).outputs[0].points[0].x == 1.f); // 2.5 < 3.0
 }
 
 TEST_CASE("reference integer division stays in the emitted instruction stream") {

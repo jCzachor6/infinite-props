@@ -1,4 +1,4 @@
-// Frozen from dc67f33 / runtime 0.8. Add new IDs; do not edit these pins.
+// The numbers compiled programs depend on. Add new IDs; never edit these pins.
 #include <catch2/catch_test_macros.hpp>
 #include "iprop/Constants.hpp"
 #include "iprop/Instruction.hpp"
@@ -6,7 +6,7 @@
 #include <string>
 using namespace iprop;
 
-TEST_CASE("0.8 opcode numbers and mnemonics remain frozen", "[compat-v08]") {
+TEST_CASE("pinned opcode numbers and mnemonics never change", "[frozen-ids]") {
     struct Pin { Opcode opcode; u8 number; const char* mnemonic; };
     const Pin pins[] = {
         {Opcode::Nop, 0x00, "nop"},
@@ -211,7 +211,7 @@ TEST_CASE("0.8 opcode numbers and mnemonics remain frozen", "[compat-v08]") {
     }
 }
 
-TEST_CASE("1.1 adds two opcodes and leaves eleven values unassigned", "[compat-v08]") {
+TEST_CASE("surface.normal and seed.initial keep their numbers; eleven values stay unassigned", "[frozen-ids]") {
     CHECK(static_cast<u8>(Opcode::SurfaceNormal) == 0x6A);
     REQUIRE(opcodeMnemonic(Opcode::SurfaceNormal));
     CHECK(std::string(opcodeMnemonic(Opcode::SurfaceNormal)) == "surface.normal");
@@ -229,7 +229,11 @@ TEST_CASE("1.1 adds two opcodes and leaves eleven values unassigned", "[compat-v
     }
 }
 
-TEST_CASE("0.8 format type section input and output IDs remain frozen", "[compat-v08]") {
+TEST_CASE("the magic, header, section, input, output and type IDs never change", "[frozen-ids]") {
+    CHECK(kMagic[0] == 0x49);
+    CHECK(kMagic[1] == 0x50);
+    CHECK(kMagic[2] == 0x52);
+    CHECK(kMagic[3] == 0x50);
     CHECK(kHeaderSize == 20);
     CHECK(kFlagDebug == 1);
     CHECK(kFlagCompressed == 2);

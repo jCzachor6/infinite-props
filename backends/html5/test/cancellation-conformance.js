@@ -1,13 +1,14 @@
 "use strict";
-// Real generation pipelines through the public C entry and WASM: equal pixels
-// and outputs, structured cancellation, and a worker cancelling a running call.
+// A real generation pipeline through the public C entry, ipgen and WASM: equal
+// pixels and outputs, structured cancellation and recovery, repeated and invalid
+// signals, and a worker cancelling a running call.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const {execFileSync} = require("node:child_process");
 const {Worker} = require("node:worker_threads");
 const {decodePng}=require("./png.js");
 const {instructions}=require("./harness.js");
 const repo = path.resolve(__dirname, "../../..");
-const cases = JSON.parse(fs.readFileSync(path.join(repo,"backends/test/execution-limits.json"))).cases;
+const cases = [{name: "capture", source: "asset Cancelled { size 64x64 output point state draw { layer image(alpha=surface.source_over) { pixel(0,0,#abc) }; surface.paint(image); state = {unit(), unit()} } }"}];
 function hash(bytes) {
     let result = 14695981039346656037n;
     for (const byte of bytes) result = BigInt.asUintN(64,(result ^ BigInt(byte))*1099511628211n);

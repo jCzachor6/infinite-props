@@ -22,7 +22,7 @@ std::vector<u8> compile(const std::string& text,bool optimize=true) {
     const auto p=ips::parse(text);ips::checkAsset(p,{});return compileProgram(p,{},optimize);
 }
 }
-TEST_CASE("dynamic instances share sources and use a lifetime independent creation counter","[dynamic-parts-v09]") {
+TEST_CASE("dynamic instances share sources and use a lifetime independent creation counter","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(16,16,{1,1});
     {const Regions2dValue source{geometry_fixture::holes(ex)};const auto bytes=ex.resources.bytes;
@@ -45,7 +45,7 @@ TEST_CASE("dynamic instances share sources and use a lifetime independent creati
         CHECK(detail::partsFromRegions(ex,empty).data->parts.empty());CHECK(ex.dynamicPartCreations==256);}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("dynamic raster capture retains soft alpha and validates empty sources before publication","[dynamic-parts-v09]") {
+TEST_CASE("dynamic raster capture retains soft alpha and validates empty sources before publication","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(5,4,{1,1});
     auto buffer=std::make_shared<SurfaceBuffer>();buffer->format=SurfaceBuffer::Format::A8;
@@ -62,7 +62,7 @@ TEST_CASE("dynamic raster capture retains soft alpha and validates empty sources
         CHECK(p.data->center==Vec2{2.5f,1.5f});CHECK(std::get<LayerValue>(p.data->source).buffer==rgba);}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("dynamic creation frontend transfers handles and roundtrips without drawing or RNG","[dynamic-parts-v09]") {
+TEST_CASE("dynamic creation frontend transfers handles and roundtrips without drawing or RNG","[dynamic-parts]") {
     const std::string text=R"(asset t{size 8x4 output list point trace
         pass(p:part2d)->part2d{return p}
         many(ps:parts2d)->parts2d{return ps}
@@ -89,7 +89,7 @@ TEST_CASE("dynamic creation frontend transfers handles and roundtrips without dr
     CHECK_THROWS(compile("asset t{size 1x1 draw{part.create(1)}}"));
     CHECK_THROWS(compile("asset t{size 1x1 const p=part.create(1) draw{}}"));
 }
-TEST_CASE("dynamic appearance and placement views are independent and preserve identity","[dynamic-parts-v09]") {
+TEST_CASE("dynamic appearance and placement views are independent and preserve identity","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(32,32,{1,1});
     {const Regions2dValue source{geometry_fixture::holes(ex)};const auto original=detail::createPart(ex,source,0);
@@ -122,7 +122,7 @@ TEST_CASE("dynamic appearance and placement views are independent and preserve i
     CHECK(ex.resources.bytes==bytes);}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("raster placement keeps exact pixel anchors and composes existing source D4","[dynamic-parts-v09]") {
+TEST_CASE("raster placement keeps exact pixel anchors and composes existing source D4","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(24,24,{3,3});
     auto buffer=std::make_shared<SurfaceBuffer>();buffer->raster.resize(2,3);
@@ -154,7 +154,7 @@ TEST_CASE("raster placement keeps exact pixel anchors and composes existing sour
         ex.target=RenderTarget::create(24,24,{3,2});CHECK_NOTHROW(detail::placePart(ex,p,{0,0},90,0,0));}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("dynamic view builtins compile roundtrip and expose effective cached metadata","[dynamic-parts-v09]") {
+TEST_CASE("dynamic view builtins compile roundtrip and expose effective cached metadata","[dynamic-parts]") {
     const std::string text=R"(asset t{size 8x4 output list point trace
         pass(p:part2d)->part2d{return p}
         draw{rs=regions(voronoi({0,0},{8,4},[{2,2},{6,2}])) p=part.create(rs,0)
@@ -174,7 +174,7 @@ TEST_CASE("dynamic view builtins compile roundtrip and expose effective cached m
         CHECK(disassemble(compile(ips::formatProgram(ips::parse(text)),optimize))==disassemble(bytes));
     }
 }
-TEST_CASE("layer parts use default alpha once while overrides retain the original shape alpha","[dynamic-parts-v09]") {
+TEST_CASE("layer parts use default alpha once while overrides retain the original shape alpha","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(4,3,{1,1},CompositionMode::SourceOver);
     auto image=std::make_shared<SurfaceBuffer>();image->raster.resize(4,3);
@@ -198,7 +198,7 @@ TEST_CASE("layer parts use default alpha once while overrides retain the origina
     CHECK(ex.dynamicPartCreations==1);}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("part masks ignore appearance and construction clips while draws honor current clips","[dynamic-parts-v09]") {
+TEST_CASE("part masks ignore appearance and construction clips while draws honor current clips","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(16,16,{1,1},CompositionMode::SourceOver);
     {const Regions2dValue source{geometry_fixture::holes(ex)};const auto p=detail::createPart(ex,source,0);
@@ -219,7 +219,7 @@ TEST_CASE("part masks ignore appearance and construction clips while draws honor
     CHECK(ex.dynamicPartCreations==2);}
     ex.target.clips.clear();CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("dynamic drawing coexists with a static component and shares the ID counter","[dynamic-parts-v09]") {
+TEST_CASE("dynamic drawing coexists with a static component and shares the ID counter","[dynamic-parts]") {
     // The part namespace belongs to dynamic parts: an import cannot take it.
     const std::map<std::string,std::string> aliased{
         {"root.ips",R"(import part from "leaf.ips" asset t{size 8x4 draw{part.draw(seed=7,at={0,0})}})"},
@@ -251,7 +251,7 @@ TEST_CASE("dynamic drawing coexists with a static component and shares the ID co
         CHECK(disassemble(assemble(disassemble(compiled.bytes)))==disassemble(compiled.bytes));
     }
 }
-TEST_CASE("bulk creation is atomic at the cumulative limit even after old handles are released","[dynamic-parts-v09]") {
+TEST_CASE("bulk creation is atomic at the cumulative limit even after old handles are released","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(16,16,{1,1});
     {const Regions2dValue source{geometry_fixture::holes(ex)};
@@ -267,7 +267,7 @@ TEST_CASE("bulk creation is atomic at the cumulative limit even after old handle
     const auto zero=detail::partsFromRegions(ex,empty);CHECK(zero.data->parts.empty());CHECK(ex.dynamicPartCreations==256);}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("actual part views retain immutable geometry texture and A8 beyond execution lifetime","[dynamic-parts-v09]") {
+TEST_CASE("actual part views retain immutable geometry texture and A8 beyond execution lifetime","[dynamic-parts]") {
     Part2dValue old,placed;MaskValue mask;std::weak_ptr<const GeometryData> geometry;
     std::weak_ptr<const SurfaceBuffer> texture;
     {
@@ -294,7 +294,7 @@ TEST_CASE("actual part views retain immutable geometry texture and A8 beyond exe
     old={};placed={};CHECK(geometry.expired());CHECK(texture.expired());
     CHECK(retained->coverage[0]==255);CHECK(retained->coverage[22]==0);
 }
-TEST_CASE("dynamic builtin arguments evaluate once in signature order with IDs and RNG effects","[dynamic-parts-v09]") {
+TEST_CASE("dynamic builtin arguments evaluate once in signature order with IDs and RNG effects","[dynamic-parts]") {
     const auto path=std::filesystem::path(__FILE__).parent_path()/"fixtures/dynamic-parts-arguments.ips";
     std::ifstream input(path);const std::string source{std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>()};
     REQUIRE_FALSE(source.empty());
@@ -309,7 +309,7 @@ TEST_CASE("dynamic builtin arguments evaluate once in signature order with IDs a
         for(u32 i=0;i<metrics.size();++i){CHECK(result.outputs[1].points[i].x==metrics[i].x);CHECK(result.outputs[1].points[i].y==metrics[i].y);}
     }
 }
-TEST_CASE("vector parts choose the inverse D4 target grid while raster sources keep their scale","[dynamic-parts-v09]") {
+TEST_CASE("vector parts choose the inverse D4 target grid while raster sources keep their scale","[dynamic-parts]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     ex.target=RenderTarget::create(32,32,{2,3},CompositionMode::SourceOver);
     {const Regions2dValue source{geometry_fixture::holes(ex)};const auto p=detail::createPart(ex,source,0);

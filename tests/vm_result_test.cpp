@@ -55,7 +55,7 @@ void comparePaths(const std::vector<u8>& bytes) {
         VM copiedVm(file, inputs), consumedVm(file, inputs);
         copiedVm.run(); consumedVm.run();
         const auto copied = copiedVm.result();
-        sameResult(copiedVm.result(), copied); // The old accessor remains reusable.
+        sameResult(copiedVm.result(), copied); // result() can be read again.
         const Color* pixels = consumedVm.canvas().pixels.data();
         auto moved = consumedVm.takeResult();
         sameResult(moved, copied);
@@ -101,11 +101,11 @@ TEST_CASE("VM result consumption requires successful completion", "[vm-result]")
         "asset T { size 8x8; output point p; draw { p = {-0.0, 1}; } }"));
     validate(file);
     VM vm(file, {});
-    const auto before = vm.result(); // Preserve the existing pre-run accessor.
+    const auto before = vm.result(); // result() works before run().
     CHECK_THROWS_AS(vm.takeResult(), std::logic_error);
     sameResult(vm.result(), before);
     vm.run();
-    CHECK_NOTHROW(vm.run()); // Existing repeat-run no-op remains supported.
+    CHECK_NOTHROW(vm.run()); // A repeated run() does nothing.
     CHECK(vm.takeResult().outputs[0].points.size() == 1);
 
     GenerationInputs cancelled;

@@ -24,20 +24,11 @@
 
 using namespace iprop;
 using compiler_test::compileChecked;
+using compiler_test::compileFiles;
+using compiler_test::Sources;
 using compiler_test::rejectSource;
 
 namespace {
-
-using Sources = std::map<std::string, std::string>;
-std::vector<u8> compileFiles(const Sources& sources, bool optimize = false) {
-    SourceCompilationOptions options; options.optimize = optimize; options.compress = false;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    std::string diagnostics;
-    for (const auto& diagnostic : result.diagnostics) diagnostics += diagnostic.message + "\n";
-    INFO(diagnostics);
-    REQUIRE(result.succeeded());
-    return result.bytes;
-}
 
 struct Generated { GenerationResult result; };
 Generated produce(const std::vector<u8>& bytes, u32 seed = 5, bool derive = false) {

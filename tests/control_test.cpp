@@ -17,7 +17,7 @@ namespace {
 // output `trace`, where a body records the path it takes.
 std::vector<u8> fileWith(const std::vector<u8>& body, const std::vector<u8>& locals = {},
                          const std::vector<i32>& ints = {0}) {
-    const auto meta = metaSection(8, 8, 0, 0, 0, false, {}, 0, 0, 0, {}, {{0, 1, 1}});
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {}, {{0, 1, 1}});
     const auto pool = constSection({"draw", "trace"}, ints, {0.f, 1.f, 2.f, 3.f}, {{0, 0, 0, 255}});
     return fullFile(meta, pool, codeSection({{0, {}, {}, locals, body}}, {}));
 }

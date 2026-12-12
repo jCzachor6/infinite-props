@@ -79,7 +79,7 @@ TEST_CASE("multi-function file with parts parses") {
     REQUIRE(code.parts.size() == 2);
 
     REQUIRE(pool.strings[code.functions[1].nameIndex] == "hair");
-    REQUIRE(code.functions[1].params.size() == 3); // variant, archetype, tint
+    REQUIRE(code.functions[1].params.size() == 3); // two i32 inputs and the tint
     REQUIRE(code.functions[1].params[2] == ValueType::Color);
     REQUIRE(code.functions[1].locals.size() == 2);
     REQUIRE(code.functions[1].locals[0] == ValueType::F32);
@@ -125,7 +125,7 @@ TEST_CASE("invalid code fixtures fail with located errors") {
         Writer w; w.writeU32(1); w.writeU32(0); w.writeU32(0); w.writeU32(0); w.writeU16(1); w.writeU8(9);
         expectCodeError(w.data(), pool, 18, "parameter type");
     }
-    { // Unknown local type (4 is distribution since v0.5) at 22.
+    { // Unknown local type (4 is distribution) at 22.
         Writer w; w.writeU32(1); w.writeU32(0); w.writeU32(0); w.writeU32(0); w.writeU16(0); w.writeU16(0); w.writeU16(1); w.writeU8(5);
         expectCodeError(w.data(), pool, 22, "local type");
     }

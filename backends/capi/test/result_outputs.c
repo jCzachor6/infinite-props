@@ -403,7 +403,7 @@ static int slots(const iprop_program* program, const iprop_result* result, uint3
         }
         if (expected_count == 0) CHECK(view.values != NULL); /* exact nonempty packed array begin pointer */
         /* Part values are published in root coordinates: the D4 image in
-           the part, then the blit origin {3, 4} (spec v0.5 section 6). */
+           the part, then the blit origin {3, 4} (spec/format.md §10.3). */
         if (i == 6 || i == 8) {
             CHECK(view.values[0] == point[transform[variant]][0] + 3.0f &&
                   view.values[1] == point[transform[variant]][1] + 4.0f);

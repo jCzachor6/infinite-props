@@ -20,7 +20,8 @@ function sharedBindingCases(iprop,tool,directory) {
         const folder=path.join(directory,item.directory),bytes=fs.readFileSync(path.join(folder,'root.iprop'));
         assert.deepEqual([item.name,item.seed,item.size],[reference[index].name,reference[index].seed,reference[index].size]);
         const expected=JSON.parse(fs.readFileSync(path.join(folder,'expected.json')));
-        assert.deepEqual(expected,reference[index].expected,'use the frozen shared C++/C observation');
+        if(reference[index].repeat) assert.equal(digest(expected),pins.cases.find(p=>p.name===item.name).semantic_sha256,'the repeated shared observation keeps its pin');
+        else assert.deepEqual(expected,reference[index].expected,'use the frozen shared C++/C observation');
         const options={seed:item.seed,sizeX:item.size[0],sizeY:item.size[1]};
         const result=iprop.generate(bytes,options);
         assert.deepEqual(observeBinding(result),expected,'shared public WASM part fixture: '+item.name);

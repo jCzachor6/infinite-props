@@ -56,7 +56,7 @@ Vec2 jitterAt(i32 cx, i32 cy, u32 seed) {
     return std::get<Vec2>(stack[0]);
 }
 
-Prog noiseV2Program(u8 opcode, f32 x, f32 y) {
+Prog noiseProgram(u8 opcode, f32 x, f32 y) {
     Prog prog;
     prog.F(x).F(y);
     if (opcode == 0x8A || opcode == 0x8E) prog.I(8);
@@ -92,9 +92,9 @@ TEST_CASE("noise v2 rejects nonfinite and unindexable coordinates in validated f
                                      -std::numeric_limits<f32>::max(),
                                      2147483648.f, -2147483904.f}) {
             CAPTURE(opcode, coordinate);
-            expectValidatedTrap(noiseV2Program(opcode, coordinate, 0.5f),
+            expectValidatedTrap(noiseProgram(opcode, coordinate, 0.5f),
                                 "noise coordinate out of range");
-            expectValidatedTrap(noiseV2Program(opcode, 0.5f, coordinate),
+            expectValidatedTrap(noiseProgram(opcode, 0.5f, coordinate),
                                 "noise coordinate out of range");
         }
     }
@@ -157,7 +157,7 @@ TEST_CASE("cell jitter remains in its half-open cell after binary32 rounding") {
             }
         }
     }
-    // Both used to round exactly to the next cell's lower boundary.
+    // Both stay below the next cell's lower boundary instead of rounding onto it.
     REQUIRE(bitsOf(jitterAt(1571, 0, 7).x) == bitsOf(std::nextafter(1572.f, 1571.f)));
     REQUIRE(bitsOf(jitterAt(1048576, 0, 7).x) ==
             bitsOf(std::nextafter(1048577.f, 1048576.f)));
@@ -171,7 +171,7 @@ TEST_CASE("cell jitter remains in its half-open cell after binary32 rounding") {
 
 TEST_CASE("Worley finds the nearest feature two cells away without a lattice seam") {
     // At the origin seed 2070's nearest feature lies in (-2, 0), outside
-    // the old 3x3 search. The expected bits come from that feature's distance.
+    // a 3x3 search. The expected bits come from that feature's distance.
     REQUIRE(bitsOf(cellAt(0.f, 0.f, 2070)) == 0x3F8F7256u);
     const Vec2 point = jitterAt(-2, 0, 2070);
     REQUIRE(bitsOf(cellAt(0.f, 0.f, 2070)) ==
@@ -344,7 +344,7 @@ TEST_CASE("call frames share the caller's stream like a reference (spec §8.2)")
         {0, {0, 0}, {}, {}, drawBody},
         {kAnonymousName, {}, {1}, {}, helperBody}, // result: f32
     };
-    const auto meta = metaSection(8, 8, 0, 0, 100000, false, {}, 0, 0, 0, {}, {});
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {}, {});
     const auto pool = constSection({"draw"}, {1}, {0.f}, {{0, 0, 0, 255}});
     const auto bytes = fullFile(meta, pool, codeSection(funcs, {}));
 

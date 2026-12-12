@@ -69,7 +69,7 @@ TEST_CASE("const samplers and palette captures replay existing single and batch 
     }
 }
 
-TEST_CASE("range palettes lift constants and select once with legacy fallback", "[sampling-palette]") {
+TEST_CASE("range palettes lift constants and select once with the out-of-range fallback", "[sampling-palette]") {
     const std::string declarations = R"(
       const sampler<i32> fixed=sampler(40)
       palette widths=[low to high,20 to 30 with shape,fixed]
@@ -265,7 +265,7 @@ TEST_CASE("constant description loading charges each buffer once and preflights 
     }
 }
 
-TEST_CASE("sampler pools reject malformed constants references aux and older formats", "[sampling-palette]") {
+TEST_CASE("sampler pools reject malformed constants, references and aux bytes", "[sampling-palette]") {
     const auto bytes=stripDebug(compileChecked("asset t{size 1x1 const sampler<f32> s=sampler(0.0 to 1.0 with beta(2,3)) const list<sampler<f32>> specs=[s] draw{items=specs t=s}}",false));
     const auto file=loadFile(bytes);
     const auto pool=file.layout.find(SectionId::Samplers)->offset;
@@ -278,7 +278,6 @@ TEST_CASE("sampler pools reject malformed constants references aux and older for
     bad=bytes;patch32(bad,pool+8,0x7f800000);CHECK_THROWS_AS(loadFile(bad),FormatError);
     bad=bytes;patch32(bad,pool+8,0x40000000);CHECK_THROWS_AS(loadFile(bad),FormatError);
     bad=bytes;patch32(bad,pool+17,0);CHECK_THROWS_AS(loadFile(bad),FormatError); // beta alpha
-    for (u16 minor=1;minor<6;++minor) {bad=bytes;patch16(bad,6,minor);CHECK_THROWS_AS(loadFile(bad),FormatError);}
     for (const auto& function : file.code.functions) for (std::size_t i=0;i<function.code.size()/4;++i)
         if (decodeInstruction(function.code.subspan(i*4,4)).opcode==Opcode::ConstSampler) {
             const auto at=function.fileOffset+i*4;
@@ -294,7 +293,7 @@ TEST_CASE("sampler pools reject malformed constants references aux and older for
     CHECK_THROWS_AS(loadFile(bad),FormatError);
 }
 
-TEST_CASE("sampling palette and constant list limits preserve large legacy palettes", "[sampling-palette]") {
+TEST_CASE("sampling palette and constant list limits allow large palettes", "[sampling-palette]") {
     const auto repeated = [](int count,const std::string& value) {
         std::string result="["; for (int i=0;i<count;++i) {if(i)result+=",";result+=value;} return result+"]";
     };

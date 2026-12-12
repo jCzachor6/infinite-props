@@ -59,7 +59,7 @@ void checkPoint(Vec2 actual,ReferencePoint expected) {
 }
 }
 
-TEST_CASE("nested part exports compose actual pixel edges for every D4 and source grid", "[part-outputs-v09]") {
+TEST_CASE("nested part exports compose actual pixel edges for every D4 and source grid", "[part-outputs]") {
     const std::string leaf=R"(asset t{size 7x5 origin 0.5,1.25 output list part geometry output list part rasters
         save(p:part2d){geometry=p}
         draw{g=part.create(regions(voronoi({-1.5,-0.5},{6,4},[{1.5,1.5}])),0)
@@ -144,7 +144,7 @@ TEST_CASE("nested part exports compose actual pixel edges for every D4 and sourc
     }
 }
 
-TEST_CASE("rendering and snapshot order stay independent including empty clips", "[part-outputs-v09]") {
+TEST_CASE("rendering and snapshot order stay independent including empty clips", "[part-outputs]") {
     const auto source=[](bool draw,bool output) {
         return "asset t{size 4x3 output list part pieces draw{layer image(alpha=surface.source_over){pixel(1,1,#12345680)}"
             "p=part.create(image) q=part.fill(part.place(p,{2.5,1.5},0,0,0),#ffeecc80)"
@@ -176,7 +176,7 @@ TEST_CASE("rendering and snapshot order stay independent including empty clips",
     }
 }
 
-TEST_CASE("static output slots retain earlier calls and share creation and append counters", "[part-outputs-v09]") {
+TEST_CASE("static output slots retain earlier calls and share creation and append counters", "[part-outputs]") {
     for(const bool optimize:{false,true}) {
         const Sources sources{{"root.ips",R"(import child from "child.ips" asset t{size 8x8 output list part root
             draw{p=part.create(regions(voronoi({0,0},{2,2},[{1,1}])),0)root=p
@@ -208,7 +208,7 @@ TEST_CASE("static output slots retain earlier calls and share creation and appen
     }
 }
 
-TEST_CASE("list part output compiles formats and roundtrips as a typed append", "[part-outputs-v09]") {
+TEST_CASE("list part output compiles formats and roundtrips as a typed append", "[part-outputs]") {
     for(const bool optimize:{false,true}) {
         const auto bytes=compile(scene,optimize);
         const auto file=loadFile(bytes);validate(file);
@@ -248,7 +248,7 @@ TEST_CASE("list part output compiles formats and roundtrips as a typed append", 
     CHECK_THROWS(assemble("size: 1x1\noutput: part p\nfunc draw\nreturn\nendfunc\n"));
 }
 
-TEST_CASE("part exports retain holes rasters and immutable views without copying resources", "[part-outputs-v09]") {
+TEST_CASE("part exports retain holes rasters and immutable views without copying resources", "[part-outputs]") {
     std::shared_ptr<const PartOutputData> retained;
     std::weak_ptr<const GeometryData> geometryWeak;
     {
@@ -278,7 +278,7 @@ TEST_CASE("part exports retain holes rasters and immutable views without copying
     retained.reset();CHECK(geometryWeak.expired());
 }
 
-TEST_CASE("all part slots share the 256 snapshot cap independently of creation IDs", "[part-outputs-v09]") {
+TEST_CASE("all part slots share the 256 snapshot cap independently of creation IDs", "[part-outputs]") {
     for(const bool optimize:{false,true}) {
         const auto source=[](int last) {return "asset t{size 2x2 output list part a output list part b draw{"
             "p=part.create(regions(voronoi({0,0},{2,2},[{1,1}])),0)"
@@ -293,7 +293,7 @@ TEST_CASE("all part slots share the 256 snapshot cap independently of creation I
     }
 }
 
-TEST_CASE("part export bytecode validates kinds flags ownership and dead instructions", "[part-outputs-v09]") {
+TEST_CASE("part export bytecode validates kinds flags ownership and dead instructions", "[part-outputs]") {
     const auto bytes=compile(scene,false);const auto file=loadFile(bytes);
     const auto invalid=[&](std::size_t at,u8 value) {auto changed=bytes;changed.at(at)=value;CHECK_THROWS(validate(loadFile(changed)));};
     for(const auto& fn:file.code.functions) for(std::size_t pc=0;pc<fn.code.size();pc+=4)

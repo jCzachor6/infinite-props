@@ -2,11 +2,11 @@
 
 // Independent model of spec/maps.md. It calls no native tool and
 // no runtime kernel. The Gaussian is two plain passes over separate arrays,
-// publication is the rational source-over of iprop-v0.8 §30, and a painted
+// publication is the rational source-over of spec/format.md §30, and a painted
 // direction is re-oriented from where its pixels move, not from a table.
 const f = Math.fround;
 
-// exp of the pinned binary64 kernels (iprop-v0.8 §19.5): correctly rounded
+// exp of the pinned binary64 kernels (spec/format.md §19.5): correctly rounded
 // operations only, so every IEEE host computes the same weights.
 const LN2_HI = 6.93147180369123816490e-01, LN2_LO = 1.90821492927058770002e-10, INV_LN2 = 1.4426950408889634;
 const power = new DataView(new ArrayBuffer(8));
@@ -142,7 +142,7 @@ function pattern(width, height_, salt) {
     return out;
 }
 
-// The frozen contents of tests/fixtures/normal-map.json.
+// The frozen vectors; normal-map-conformance.js pins their digest.
 function fixture() {
     const cases = [], hex = data => Buffer.from(data).toString("hex");
     const shapes = [[1, 1], [5, 1], [1, 5], [4, 3], [9, 7]];

@@ -59,7 +59,7 @@ are visited in a single scan. `noise.cell` returns F1 from this kernel,
 with the arithmetic and traps of format §12.10.
 
 The three equal-distance witnesses in the
-`tests/fixtures/compat-v0.8.json` vectors have winners
+`tests/fixtures/compatibility.json` vectors have winners
 `(0,0)` rather than `(1,0)`; their IDs are therefore `hash32(seed)`.
 
 ### 2.2 Configurable fBm

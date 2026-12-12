@@ -37,7 +37,7 @@ TEST_CASE("slot and part violations") {
 
     // Slot index out of range (one point slot, out.point 5 at instruction 2).
     {
-        const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {},
+        const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                       {{0, 0, 1}});
         std::vector<u8> body;
         for (const auto& b : ins(0x11, 0, 0)) body.push_back(b);
@@ -47,7 +47,7 @@ TEST_CASE("slot and part violations") {
     }
     // Slot kind mismatch (out.point on a rect slot).
     {
-        const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {},
+        const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                       {{1, 0, 1}});
         std::vector<u8> body;
         for (const auto& b : ins(0x11, 0, 0)) body.push_back(b);
@@ -57,7 +57,7 @@ TEST_CASE("slot and part violations") {
     }
     // Singular op on a list slot, and list op on a singular slot.
     {
-        const auto listMeta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {},
+        const auto listMeta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                           {{0, 1, 1}});
         std::vector<u8> body;
         for (const auto& b : ins(0x11, 0, 0)) body.push_back(b);
@@ -66,7 +66,7 @@ TEST_CASE("slot and part violations") {
         expectValidateError(fullFile(listMeta, pool, codeSection({drawSpec(body)}, {})), 30,
                             "expected a singular");
 
-        const auto singularMeta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {},
+        const auto singularMeta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                               {{0, 0, 1}});
         std::vector<u8> listBody;
         for (const auto& b : ins(0x11, 0, 0)) listBody.push_back(b);
@@ -77,7 +77,7 @@ TEST_CASE("slot and part violations") {
     }
     // part.get on a root-owned slot.
     {
-        const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {},
+        const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                       {{0, 0, 1}});
         expectValidateError(fullFile(meta, pool, codeSection({drawSpec(ins(0x96, 0, 0))}, {})),
                             22, "root-owned");
@@ -113,7 +113,7 @@ TEST_CASE("part signature violations are located at the part function") {
     expectValidateError(bytes, rel, "part function signature");
 }
 
-TEST_CASE("part transform kinds are bounded and require format 0.3") {
+TEST_CASE("part transform kinds are bounded") {
     for (u8 kind = 0; kind <= 8; ++kind) {
         auto body = partCall(0);
         const std::size_t callOffset = body.size() - 4;
@@ -130,11 +130,6 @@ TEST_CASE("part transform kinds are bounded and require format 0.3") {
             continue;
         }
         CHECK_NOTHROW(validate(loadFile(bytes)));
-        for (const u8 minor : {u8{1}, u8{2}}) {
-            auto legacy = bytes;
-            legacy[6] = minor;
-            CHECK_THROWS_AS(loadFile(legacy),FormatError);
-        }
     }
 }
 

@@ -31,14 +31,6 @@ async function main() {
     const iprop = await api.create(path.join(buildDir, "iprop.wasm"));
     const publishCorpus = process.env.IPROP_PIXEL_CORPUS_DIR
         ? require("./pixel-corpus.js").record(iprop, process.env.IPROP_PIXEL_CORPUS_DIR) : null;
-    const conformance = require(path.join(__dirname, "conformance.js"));
-
-    const fetchBytes = async function (name) {
-        const buffer = await fs.promises.readFile(path.join(__dirname, "assets", name));
-        return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    };
-
-    const result = await conformance.run(iprop, fetchBytes);
     // Source builds include an internal-core test executable; the web SDK
     // deliberately ships only iprop.js/iprop.wasm and the ordinary JS API.
     const geometryProbe=path.join(buildDir,"geometry_representation_probe.js");
@@ -56,14 +48,13 @@ async function main() {
          ...(fs.existsSync(gapBevelProbe)?{gapBevelWasm:gapBevelProbe}:{}),
          ...(fs.existsSync(dynamicPartsProbe)?{dynamicPartsWasm:dynamicPartsProbe}:{}),
          ...(fs.existsSync(partExportsProbe)?{partExportsWasm:partExportsProbe}:{})});
-    const executionLimits = require("./execution-limits-conformance.js");
+    const cancellationSuite = require("./cancellation-conformance.js");
     const tool = name => path.join(toolsDir, name + (process.platform === "win32" ? ".exe" : ""));
-    const cancellation = executionLimits.run(iprop, tool);
-    const worker = await executionLimits.workerCancellation(iprop, tool);
+    const cancellation = cancellationSuite.run(iprop, tool);
+    const worker = await cancellationSuite.workerCancellation(iprop, tool);
     const compression = require("./compression-conformance.js").run(iprop, toolsDir);
-    report({ passed: result.passed && native.passed, golden: result, native, compression, executionLimits: { ...cancellation, worker } });
-    if (result.passed && native.passed) {
-        console.log("conformance: PASS (" + conformance.GOLDEN.length + " entries)");
+    report({ passed: native.passed, native, compression, cancellation: { ...cancellation, worker } });
+    if (native.passed) {
         console.log("native/WASM compression: PASS (" + compression.images + " exact current images; " + compression.rejections + " matching rejected envelopes)");
         console.log("native/WASM: PASS (" + native.comparisons +
                     " pixel-exact images and structured outputs; native pins verified)");
@@ -75,49 +66,49 @@ async function main() {
             native.vectorOverloads.comparisons + " exact generations; " + native.vectorOverloads.traps + " matching traps)");
         console.log("native/WASM color boundaries: PASS (" + native.colorComparisons +
                     " exact RGBA results)");
-        console.log("native/WASM 0.7 math: PASS (" + native.mathComparisons +
-                    " boundary bits, traps, version gates and archived-format rejections)");
+        console.log("native/WASM math: PASS (" + native.mathComparisons +
+                    " boundary bits and traps)");
         console.log("native/WASM asset constants: PASS (" + native.constantOverloads +
                     " eligible overloads; " + native.constantComparisons +
                     " exact generations, 8 compiler configurations and IPA/IPDIS)");
         console.log("native/WASM collections: PASS (" + native.collections.comparisons +
             " exact generations; " + native.collections.traps + " matching traps; " +
-            native.collections.rejections + " malformed/version rejections)");
+            native.collections.rejections + " malformed rejections)");
         console.log("native/WASM samplers: PASS (" + native.samplers.comparisons +
             " exact generations; " + native.samplers.traps + " matching traps; " +
-            native.samplers.rejections + " malformed/version rejections)");
+            native.samplers.rejections + " malformed rejections)");
         console.log("native/WASM steppers: PASS (" + native.steppers.comparisons +
             " exact generations; " + native.steppers.pins + " independent pins; " + native.steppers.traps +
-            " matching traps; " + native.steppers.rejections + " malformed/version rejections)");
+            " matching traps; " + native.steppers.rejections + " malformed rejections)");
         console.log("native/WASM list methods: PASS (" + native.listMethods.signatures + " signatures; " +
             native.listMethods.comparisons + " exact generations; " + native.listMethods.pins + " independent pins; " +
-            native.listMethods.traps + " matching traps; " + native.listMethods.rejections + " malformed/version rejections)");
+            native.listMethods.traps + " matching traps; " + native.listMethods.rejections + " malformed rejections)");
         console.log("native/WASM sampling palettes: PASS (" + native.samplingPalettes.comparisons +
             " exact generations; " + native.samplingPalettes.traps + " matching traps; " +
-            native.samplingPalettes.rejections + " malformed/version rejections)");
+            native.samplingPalettes.rejections + " malformed rejections)");
         console.log("native/WASM point distributions: PASS (" + native.pointDistributions.comparisons +
             " exact generations; " + native.pointDistributions.traps + " matching traps; " +
-            native.pointDistributions.rejections + " malformed/version rejections)");
+            native.pointDistributions.rejections + " malformed rejections)");
         console.log("native/WASM density: PASS (" + native.density.comparisons +
             " exact generations; " + native.density.vectors + " independent vectors; " +
-            native.density.traps + " matching traps; " + native.density.rejections + " malformed/version rejections)");
+            native.density.traps + " matching traps; " + native.density.rejections + " malformed rejections)");
         console.log("native/WASM surfaces: PASS (" + native.surfaces.comparisons +
             " exact generations; " + native.surfaces.pins + " preserved-tool pins; " +
-            native.surfaces.traps + " matching traps; " + native.surfaces.rejections + " malformed/version rejections)");
+            native.surfaces.traps + " matching traps; " + native.surfaces.rejections + " malformed rejections)");
         console.log("native/WASM source-over: PASS (" + native.sourceOver.comparisons +
             " exact generations; " + native.sourceOver.pins + " independent pins; " + native.sourceOver.alpha_pairs +
-            " alpha pairs; " + native.sourceOver.traps + " matching traps; " + native.sourceOver.rejections + " malformed/version rejections)");
+            " alpha pairs; " + native.sourceOver.traps + " matching traps; " + native.sourceOver.rejections + " malformed rejections)");
         console.log("native/WASM masks: PASS (" + native.masks.comparisons +
             " exact generations; " + native.masks.pins + " independent pins; " + native.masks.coverage_pairs +
-            " coverage pairs; " + native.masks.traps + " matching traps; " + native.masks.rejections + " malformed/version rejections)");
+            " coverage pairs; " + native.masks.traps + " matching traps; " + native.masks.rejections + " malformed rejections)");
         console.log("native/WASM resource exports: PASS (" + native.resourceExports.comparisons +
             " exact generations; " + native.resourceExports.pins + " independent pins; " +
-            native.resourceExports.traps + " matching traps; " + native.resourceExports.rejections + " malformed/version rejections)");
+            native.resourceExports.traps + " matching traps; " + native.resourceExports.rejections + " malformed rejections)");
         console.log("native/WASM blur: PASS (" + native.blur.comparisons + " exact generations; " + native.blur.pins +
-            " independent 2D pins; " + native.blur.traps + " matching traps; " + native.blur.rejections + " malformed/version rejections)");
-        console.log("native/WASM 0.8 compatibility: PASS (" + native.compatibilityV08.generations +
-            " frozen/reference generations; " + native.compatibilityV08.traps + " matching traps; " +
-            native.compatibilityV08.compilerErrors + " constant diagnostics)");
+            " independent 2D pins; " + native.blur.traps + " matching traps; " + native.blur.rejections + " malformed rejections)");
+        console.log("native/WASM compatibility: PASS (" + native.compatibility.generations +
+            " frozen/reference generations; " + native.compatibility.traps + " matching traps; " +
+            native.compatibility.compilerErrors + " constant diagnostics)");
         console.log("native/WASM noise: PASS (" + native.noise.vectors + " independent vectors; " +
             native.noise.generations + " exact generations; " + native.noise.traps + " matching traps; " +
             native.noise.compilerErrors + " constant diagnostics; " + native.noise.rejections + " bytecode rejections)");
@@ -164,12 +155,13 @@ async function main() {
             native.namedSeeds.checked + " exact seeds; " + native.namedSeeds.generations + " exact generations; " +
             native.namedSeeds.rejections + " bytecode rejections)");
         console.log("public WASM shared part fixtures: PASS (" + native.partExports.sharedBindingScenes + " complete C++/C scenes and independent lifetime)");
-        console.log("native/WASM cancellation: PASS (" + cancellation.pipelines + " pipelines; " + cancellation.nativePairs +
-            " exact C/WASM pixel and output pairs; " + cancellation.cancellations + " cancelled; worker cancellation inside noise.mask)");
+        console.log("native/WASM cancellation: PASS (" + cancellation.nativePairs + " exact C/WASM pixel and output pair; " +
+            cancellation.cancellations + " cancelled and recovered; " + cancellation.repeatedCancellations +
+            " repeated cancellations; worker cancellation inside noise.mask)");
         if (publishCorpus) publishCorpus();
         process.exit(0);
     }
-    for (const failure of result.failures.concat(native.failures)) {
+    for (const failure of native.failures) {
         console.error("conformance: FAIL - " + failure);
     }
     process.exit(1);

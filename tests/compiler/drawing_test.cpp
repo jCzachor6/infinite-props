@@ -85,7 +85,7 @@ endfn
     }
 }
 
-TEST_CASE("the noise v2 builtins compile and match the hand-assembled reference") {
+TEST_CASE("noise.grad and the cell builtins compile and match the hand-assembled reference") {
     const std::string source = R"(
 asset t {
   size 8x8

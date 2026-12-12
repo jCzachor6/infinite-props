@@ -58,7 +58,7 @@ TEST_CASE("size and origin are declared once") {
 
 namespace {
 
-// The README §7.2 sketches.
+// Asset sketches.
 const std::string kRockSketch = R"(asset rock {
   size 192x192
   origin 96,170

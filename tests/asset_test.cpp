@@ -62,12 +62,14 @@ TEST_CASE("f32 NaN payload survives the const pool bit-exactly") {
 
 TEST_CASE("meta without emission parses completely and ignores the reserved bytes") {
     const auto poolBytes = namesPool({"palette", "scale", "count", "collider", "anchors"});
-    const auto metaBytes = metaSection(192, 192, 96.f, 170.f, 0x123456789ABull, false,
-                                       {}, 0, 0, 0,
-                                       {{0, 0, {10, 20, 30, 255}, 0, 0},
-                                        {1, 1, {}, 2.5f, 0},
-                                        {2, 2, {}, 0, 7}},
-                                       {{0, 0, 3}, {1, 1, 4}});
+    auto metaBytes = metaSection(192, 192, 96.f, 170.f, false,
+                                 {}, 0, 0, 0,
+                                 {{0, 0, {10, 20, 30, 255}, 0, 0},
+                                  {1, 1, {}, 2.5f, 0},
+                                  {2, 2, {}, 0, 7}},
+                                 {{0, 0, 3}, {1, 1, 4}});
+    // Programs of 1.x keep a fuel budget in the eight reserved bytes at 16.
+    for (int i = 0; i < 8; ++i) metaBytes[16 + i] = static_cast<u8>(0x123456789ABull >> (8 * i));
     const auto bytes = fullFile(metaBytes, poolBytes);
     const auto layout = parseLayout(bytes);
     const auto pool = parseConsts(bytes, *layout.find(SectionId::Const));
@@ -102,7 +104,7 @@ TEST_CASE("meta without emission parses completely and ignores the reserved byte
 
 TEST_CASE("meta with emission parses the emission block") {
     const auto poolBytes = namesPool({});
-    const auto metaBytes = metaSection(64, 64, 0, 0, 1000, true,
+    const auto metaBytes = metaSection(64, 64, 0, 0, true,
                                        {255, 83, 8, 255}, 0.f, -30.f, 7.f, {}, {});
     const auto bytes = fullFile(metaBytes, poolBytes);
     const auto layout = parseLayout(bytes);
@@ -119,7 +121,7 @@ TEST_CASE("meta with emission, inputs and outputs combined") {
     // Exercises the inputCount-at-56 path (spec §4): emission block present
     // and followed by a full I/O signature.
     const auto poolBytes = namesPool({"tint", "weight", "flags", "hit", "glow"});
-    const auto metaBytes = metaSection(128, 96, 64.f, 80.f, 5000, true,
+    const auto metaBytes = metaSection(128, 96, 64.f, 80.f, true,
                                        {10, 200, 40, 255}, 0.f, -12.f, 5.5f,
                                        {{0, 0, {1, 2, 3, 255}, 0, 0},
                                         {1, 1, {}, 0.25f, 0},
@@ -151,7 +153,7 @@ TEST_CASE("meta with emission, inputs and outputs combined") {
 
 TEST_CASE("root output slots keep declaration order (spec §4.3)") {
     const auto poolBytes = namesPool({"first", "second", "third"});
-    const auto metaBytes = metaSection(8, 8, 0, 0, 10, false, {}, 0, 0, 0, {},
+    const auto metaBytes = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                        {{1, 0, 0}, {0, 0, 1}, {2, 1, 2}});
     const auto bytes = fullFile(metaBytes, poolBytes);
     const auto layout = parseLayout(bytes);
@@ -172,37 +174,37 @@ TEST_CASE("invalid meta fixtures fail with located errors") {
     const auto pool = namesPool({"a", "b"});
 
     // sizeX = 0 (size block starts at meta offset 0).
-    expectMetaError(metaSection(0, 64, 0, 0, 10, false, {}, 0, 0, 0, {}, {}), pool,
+    expectMetaError(metaSection(0, 64, 0, 0, false, {}, 0, 0, 0, {}, {}), pool,
                     0, "positive");
     // Unknown flag bit (flags at 24).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {}, {}, 2),
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {}, {}, 2),
                     pool, 24, "flag");
     // Unknown input type (first input entry: count at 32, entry at 34).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0,
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0,
                                 {{3, 0, {}, 0, 0}}, {}),
                     pool, 34, "input type");
     // Input name outside the pool (name index at entry+1).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0,
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0,
                                 {{0, 99, {}, 0, 0}}, {}),
                     pool, 35, "outside");
     // Duplicate input name (second entry starts at 34 + 9).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0,
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0,
                                 {{0, 0, {}, 0, 0}, {0, 0, {}, 0, 0}}, {}),
                     pool, 43, "duplicate input");
     // Unknown output kind (no inputs: outputCount at 34, entry at 36).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {},
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {},
                                 {{9, 0, 0}}),
                     pool, 36, "output kind");
     // Invalid list flag (flag byte at entry+1).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {},
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {},
                                 {{0, 9, 0}}),
                     pool, 37, "list flag");
     // Output name outside the pool (name at entry+4).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {},
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {},
                                 {{0, 0, 99}}),
                     pool, 40, "outside");
     // Duplicate output name (second entry starts at 36 + 8).
-    expectMetaError(metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {},
+    expectMetaError(metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {},
                                 {{0, 0, 0}, {0, 0, 0}}),
                     pool, 44, "duplicate output");
     // Truncated meta: only 4 bytes — sizeY read fails at offset 4.
@@ -212,7 +214,7 @@ TEST_CASE("invalid meta fixtures fail with located errors") {
 TEST_CASE("meta reserved bytes must be zero") {
     const auto pool = namesPool({});
     // Flip reserved[1] (offset 27 within the section).
-    auto metaBytes = metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {}, {});
+    auto metaBytes = metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {}, {});
     metaBytes[27] = 0x01;
     expectMetaError(metaBytes, pool, 27, "reserved");
 }
@@ -220,7 +222,7 @@ TEST_CASE("meta reserved bytes must be zero") {
 TEST_CASE("output entry reserved bytes must be zero") {
     const auto pool = namesPool({"a"});
     // One output: entry at 36; reserved bytes at 38..39.
-    auto metaBytes = metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {},
+    auto metaBytes = metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {},
                                  {{0, 0, 0}});
     metaBytes[39] = 0x01;
     expectMetaError(metaBytes, pool, 39, "reserved");
@@ -228,7 +230,7 @@ TEST_CASE("output entry reserved bytes must be zero") {
 
 TEST_CASE("trailing bytes in meta fail") {
     const auto pool = namesPool({});
-    auto metaBytes = metaSection(64, 64, 0, 0, 10, false, {}, 0, 0, 0, {}, {});
+    auto metaBytes = metaSection(64, 64, 0, 0, false, {}, 0, 0, 0, {}, {});
     metaBytes.push_back(0xEE); // trailing garbage after the last output
     expectMetaError(metaBytes, pool, metaBytes.size() - 1, "trailing");
 }
@@ -268,7 +270,7 @@ TEST_CASE("trailing bytes in const fail") {
 
 TEST_CASE("parsers reject sections of the wrong id") {
     const auto poolBytes = namesPool({});
-    const auto metaBytes = metaSection(8, 8, 0, 0, 10, false, {}, 0, 0, 0, {}, {});
+    const auto metaBytes = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {}, {});
     const auto bytes = fullFile(metaBytes, poolBytes);
     const auto layout = parseLayout(bytes);
 

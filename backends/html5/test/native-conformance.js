@@ -28,7 +28,7 @@ const sources = [
     ["round", "backends/html5/test/fixtures/round.ips"],
     ["ramp-large", "backends/html5/test/fixtures/ramp-large.ips"],
     ["bezier", "backends/html5/test/fixtures/bezier.ips"],
-    ["noise-v2", "backends/html5/test/fixtures/noise-v2.ips"],
+    ["noise-builtins", "backends/html5/test/fixtures/noise-builtins.ips"],
     ["curves", "backends/html5/test/fixtures/curves.ips"],
     ["curve-toolkit", "backends/html5/test/fixtures/curve-toolkit.ips"],
     ["colors", "backends/html5/test/fixtures/colors.ips"],
@@ -134,10 +134,12 @@ function run(iprop, toolsDir, geometryProbes = {}) {
     let listMethodEvidence = {};
     let samplerEvidence = {};
     let stepperEvidence = {};
-    let blurEvidence = {}, compatibilityV08 = {}, noise = {}, noiseMasks = {}, geometry = {}, voronoi = {}, contours = {}, regions = {}, gapBevel = {}, dynamicParts = {}, partExports = {}, normalMaps = {}, materialMaps = {}, namedSeeds = {};
+    let blurEvidence = {}, compatibility = {}, noise = {}, noiseMasks = {}, geometry = {}, voronoi = {}, contours = {}, regions = {}, gapBevel = {}, dynamicParts = {}, partExports = {}, normalMaps = {}, materialMaps = {}, namedSeeds = {};
     let samplingPaletteEvidence = {}, pointDistributionEvidence = {}, densityEvidence = {}, surfaceEvidence = {}, sourceOverEvidence = {}, maskEvidence = {}, resourceExportEvidence = {};
     const failures = [];
-    const declaredInputs = require("./declared-input-conformance.js").run(iprop, tool, temporary);
+    // The WASM API names an option it does not know.
+    for (const name of ["variant", "archetype"])
+        assert.throws(() => iprop.generate(new Uint8Array(fs.readFileSync(path.join(__dirname, "assets", "shapes.iprop"))), {[name]: 0}), /unknown.*option/i);
     function compare(file, seed, golden, options = {}) {
         const label = path.basename(file) + " seed " + seed + " " + JSON.stringify(options);
         try {
@@ -187,7 +189,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
                 assert.deepEqual(result.outputs.map(slot => [slot.values[0].x, slot.values[0].y]),
                                  expected, label + ": independent SDF/Bezier pins");
             }
-            if (path.basename(file) === "noise-v2.iprop") {
+            if (path.basename(file) === "noise-builtins.iprop") {
                 const expected = [
                     [0x3e800000, 0xbe1e1180], [0x3e088889, 0x3e124925],
                     [0x3e14d03e, 0x3f19a4ab], [0x3e29272c, 0x3e800000],
@@ -241,7 +243,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
                                [1.5,.25,2,1], [.5,.75,2,1], [.25,.5,1,2], [.75,1.5,1,2]];
                 // Part outputs are in the caller's asset units: the local D4
                 // value plus the blit origin round(at - origin * scale) / scale
-                // (spec v0.5 section 6), all in binary32.
+                // all in binary32.
                 const f32 = Math.fround;
                 const roundAway = value => Math.sign(value) * Math.round(Math.abs(value));
                 const scale = [f32((options.sizeX || 12) / 12), f32((options.sizeY || 8) / 8)];
@@ -310,7 +312,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
                     {x: 0x3f800000, y: 0x3f800000}, {x: 0x3f19999a, y: 0x3f4ccccd}, {x: 0, y: 0}
                 ], label + ": constant exact integers and normalization pins");
                 const baseline = JSON.parse(fs.readFileSync(path.join(repo,
-                    "tests/fixtures/legacy-oracles-v0.6.json"), "utf8")).cases.find(c => c.source === "inline runtime reference");
+                    "tests/fixtures/frozen-generations.json"), "utf8")).cases.find(c => c.source === "inline runtime reference");
                 const expected = baseline.generations.find(g => g.seed === seed);
                 if (expected) assert.deepEqual(result.outputs, expected.outputs,
                     label + ": preserved runtime constructor outputs and RNG state");
@@ -373,14 +375,14 @@ function run(iprop, toolsDir, geometryProbes = {}) {
                     }
                 }
             }
-            if (name === "bezier" || name === "noise-v2" || name === "curves" ||
+            if (name === "bezier" || name === "noise-builtins" || name === "curves" ||
                 name === "colors" || name === "fold" || name === "curve-toolkit") {
                 compare(file, 26, null, {sizeX: 16, sizeY: 24});
             }
         }
-        const errors = path.join(temporary, "noise-v2-errors.iprop");
+        const errors = path.join(temporary, "noise-builtin-errors.iprop");
         execFileSync(tool("ipc"),
-            [path.join(__dirname, "fixtures/noise-v2-errors.ips"), "-o", errors]);
+            [path.join(__dirname, "fixtures/noise-builtin-errors.ips"), "-o", errors]);
         for (let variant = 0; variant < 13; ++variant) {
             const message = variant === 7 ? "warp amount out of range" : variant >= 10
                 ? "cell index is not representable as f32" : "noise coordinate out of range";
@@ -446,7 +448,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
         }
         // Catching a runtime trap must leave the module usable for generation.
         compare(path.join(temporary, "colors.iprop"), 7);
-        compare(path.join(temporary, "noise-v2.iprop"), 7);
+        compare(path.join(temporary, "noise-builtins.iprop"), 7);
         vectorComparisons = require("./vector-conformance.js").run(iprop, tool, temporary);
         vectorOverloads = require("./vector-overload-conformance.js").run(iprop, tool, temporary);
         colorComparisons = require("./color-conformance.js").run(iprop, tool, temporary);
@@ -466,7 +468,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
         maskEvidence = require("./mask-conformance.js").run(iprop, tool, temporary);
         blurEvidence = require("./blur-conformance.js").run(iprop, tool, temporary);
         resourceExportEvidence = require("./resource-export-conformance.js").run(iprop, tool, temporary);
-        compatibilityV08 = require("./compat-v08-conformance.js").run(iprop, tool, temporary);
+        compatibility = require("./compatibility-conformance.js").run(iprop, tool, temporary);
         noise = require("./noise-conformance.js").run(iprop, tool, temporary);
         noiseMasks = require("./noise-mask-conformance.js").run(iprop, tool, temporary);
         geometry = require("./geometry-conformance.js").run(iprop, tool, temporary, geometryProbes);
@@ -482,9 +484,9 @@ function run(iprop, toolsDir, geometryProbes = {}) {
     } finally {
         fs.rmSync(temporary, { recursive: true, force: true });
     }
-    return { passed: failures.length === 0, failures, declaredInputs, comparisons, trapComparisons, vectorComparisons,
+    return { passed: failures.length === 0, failures, comparisons, trapComparisons, vectorComparisons,
         vectorOverloads, colorComparisons, mathComparisons, constantComparisons, constantOverloads, collections: collectionEvidence, listMethods: listMethodEvidence,
-        samplers: samplerEvidence, steppers: stepperEvidence, samplingPalettes: samplingPaletteEvidence, pointDistributions: pointDistributionEvidence, density: densityEvidence, surfaces: surfaceEvidence, sourceOver: sourceOverEvidence, masks: maskEvidence, blur: blurEvidence, resourceExports: resourceExportEvidence, compatibilityV08, noise, noiseMasks, geometry, voronoi, contours, regions, gapBevel, dynamicParts, partExports, normalMaps, materialMaps, namedSeeds };
+        samplers: samplerEvidence, steppers: stepperEvidence, samplingPalettes: samplingPaletteEvidence, pointDistributions: pointDistributionEvidence, density: densityEvidence, surfaces: surfaceEvidence, sourceOver: sourceOverEvidence, masks: maskEvidence, blur: blurEvidence, resourceExports: resourceExportEvidence, compatibility, noise, noiseMasks, geometry, voronoi, contours, regions, gapBevel, dynamicParts, partExports, normalMaps, materialMaps, namedSeeds };
 }
 
 module.exports = { run, checkImage, nativeOutputs, wasmOutputs, wasmOutputBits };

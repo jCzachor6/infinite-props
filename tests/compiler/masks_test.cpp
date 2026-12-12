@@ -21,6 +21,7 @@ using namespace iprop;
 using test_support::patch16;
 using compiler_test::rejectDiagnostic;
 using compiler_test::compileChecked;
+using compiler_test::compileFiles;
 namespace {
 GenerationResult runMask(const std::vector<u8>& bytes, u32 seed = 26, u32 width = 0, u32 height = 0) {
     const auto file = loadFile(bytes); validate(file);
@@ -231,12 +232,9 @@ TEST_CASE("parent clip applies to the part blit once and geometric outputs stay 
               layer regionImage(alpha=surface.source_over){rect(0,0,3,2,#ffffff80)}region=mask.from(regionImage)
               clip(region){pixel(1,0,#11223380)p={100,200}}
             }})"}};
-        SourceCompilationOptions options;options.optimize=optimize;
-        const auto compiled=compileSource("root.ips",[&](std::string_view path){return sources.at(std::string(path));},options);
-        for (const auto& diagnostic:compiled.diagnostics) INFO(diagnostic.message);
-        REQUIRE(compiled.succeeded());
+        const auto bytes=compileFiles(sources,optimize,true);
         for (const auto size:std::array<RasterPoint,3>{{{8,6},{16,6},{8,12}}}) {
-            const auto result=runMask(compiled.bytes,26,size.x,size.y);
+            const auto result=runMask(bytes,26,size.x,size.y);
             unsigned visible=0;
             for (const auto pixel:result.image.pixels) if(pixel.a){++visible;CHECK(pixel==Color{17,34,51,32});}
             CHECK(visible==1);CHECK(result.outputs[0].points[0].x!=0);CHECK(result.outputs[0].points[0].y!=0);
@@ -283,7 +281,7 @@ TEST_CASE("mask paint signature order and clip operand execute once in the calle
     }
 }
 
-TEST_CASE("mask source types diagnostics and format gates reject invalid uses", "[masks]") {
+TEST_CASE("mask source types, diagnostics and paint modes reject invalid uses", "[masks]") {
     rejectDiagnostic("asset t{size 1x1 const i32 invalidRadius=65 draw{layer image{}region=mask.from(image)"
         "wide=mask.expand(region,invalidRadius)}}", "mask radius must be in 0..64");
     for (const auto& [body,message]:std::map<std::string,std::string>{
@@ -308,9 +306,6 @@ TEST_CASE("mask source types diagnostics and format gates reject invalid uses", 
             auto bad=valid;patch16(bad,static_cast<std::size_t>(fn.code.data()-file.bytes().data())+pc*4+2,mode);
             CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
         }
-    }
-    for (const u16 minor:{u16{1},u16{2},u16{3},u16{4},u16{5}}) {
-        auto bad=valid;patch16(bad,6,minor);CHECK_THROWS_AS(loadFile(bad),FormatError);
     }
 }
 

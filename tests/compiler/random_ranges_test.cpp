@@ -21,7 +21,7 @@
 #include "support/compiler_support.hpp"
 #include "support/test_support.hpp"
 
-// Uniform random ranges (spec v0.5 §3). The pinned vectors were computed from
+// Uniform random ranges. The pinned vectors were computed from
 // the spec formulas by an independent reference program.
 
 using namespace iprop;
@@ -198,7 +198,6 @@ TEST_CASE("'to' types its result from the bounds and draws in source order") {
 })";
     for (const bool optimize : {false, true}) {
         const auto bytes = compileChecked(source, optimize);
-        CHECK(bytes[6] == 0);
         CHECK(usesOpcode(bytes, Opcode::RngInt));
         CHECK(usesOpcode(bytes, Opcode::RngFloat));
         const auto loaded = loadFile(bytes);

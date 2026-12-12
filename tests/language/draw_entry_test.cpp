@@ -41,10 +41,8 @@ TEST_CASE("draw entry blocks have declared inputs and typed helper parameters") 
     }
 }
 
-TEST_CASE("legacy draw signatures and return annotations are rejected") {
-    for (const std::string header : {"draw()", "draw(v, a)",
-            "draw(v: i32, a: i32)", "draw(variant: i32, archetype: i32)",
-            "draw -> i32"}) {
+TEST_CASE("draw takes no parameter list and no return annotation") {
+    for (const std::string header : {"draw()", "draw(v, a)", "draw(v: i32, a: i32)", "draw -> i32"}) {
         INFO(header);
         CHECK_THROWS_AS(ips::parse("asset t { size 8x8 " + header + " { } }"), ips::SourceError);
     }
@@ -54,15 +52,7 @@ TEST_CASE("legacy draw signatures and return annotations are rejected") {
     CHECK_THROWS_AS(compileProgram(program, {}), ips::SourceError);
 }
 
-TEST_CASE("retired control names are ordinary identifiers") {
-    for (const std::string name : {"v", "a"}) {
-        INFO(name);
-        CHECK_NOTHROW(compileProgram(ips::parse(semantic_test::wrap(name + " = 5")), {}));
-        CHECK_NOTHROW(compileProgram(ips::parse(semantic_test::wrap("for " + name + " in 0..2 { }")), {}));
-        CHECK_NOTHROW(compileProgram(ips::parse("asset t { size 8x8 output point " + name + " draw { } }"), {}));
-        CHECK_NOTHROW(compileProgram(ips::parse("asset t { size 8x8 input u32 " + name + " = 1 draw { } }"), {}));
-        CHECK_NOTHROW(compileProgram(ips::parse("asset t { size 8x8 palette " + name + " = [1] draw { } }"), {}));
-    }
+TEST_CASE("draw is an entry block and helper parameters need types") {
     semantic_test::expectCheckError(semantic_test::wrap("draw()"), "entry block");
     semantic_test::expectCheckError("asset t { size 8x8 draw { helper(1) } helper(n) { } }", "parameter type");
 }

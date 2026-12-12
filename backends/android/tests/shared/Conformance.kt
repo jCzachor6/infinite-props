@@ -60,7 +60,7 @@ fun verifyBindings(load: (String) -> ByteArray) {
             try { slow.generate(limits = ExecutionLimits(cancellation = token)); error("Cancellation was ignored") }
             catch (failure: IpropException) { check(failure.reason == 3016 && failure.stage == 4 && (failure.locationFlags and 4) != 0) }
         } finally { thread.join(); token.close() }
-        try { token.cancel(); error("Closed token accepted") } catch (_: IllegalStateException) { }
+        try { token.cancel(); error("Closed token accepted") } catch (e: IllegalStateException) { check(e.message == "Cancellation token is closed") }
         CancellationToken().use { cancelled ->
             cancelled.cancel(); check(cancelled.isCancelled)
             repeat(32) {

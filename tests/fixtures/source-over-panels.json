@@ -1,0 +1,48 @@
+{
+  "oracle": "Exact rational Porter-Duff probabilities, with widths captured from an earlier runtime's RNG. Child stores before its blit; parent stores again on paint.",
+  "colors": {
+    "background": [36, 48, 64, 255],
+    "base": [112, 160, 216, 128],
+    "highlight": [190, 212, 237, 176],
+    "shadow": [59, 96, 136, 192],
+    "base_on_background": [74, 104, 140, 255],
+    "highlight_on_background": [142, 161, 183, 255]
+  },
+  "generations": [
+    {
+      "seed": 0,
+      "width": 12,
+      "size": {"x": 32, "y": 24},
+      "rgba_sha256": "23d678e6211f11f5e7e181b4aba427bd12f5e6a76c07582fc9b8771d3e72c738",
+      "output_bits": [[1106247680, 1101004800], [0, 0], [1106247680, 1101004800]]
+    },
+    {
+      "seed": 1,
+      "width": 10,
+      "size": {"x": 32, "y": 24},
+      "rgba_sha256": "b75ae87e87c0051650299d64f5a184a160872a2e9a14d6ed173ebe4a3c41910d",
+      "output_bits": [[1105199104, 1101004800], [1065353216, 0], [1105199104, 1101004800]]
+    },
+    {
+      "seed": 7,
+      "width": 8,
+      "size": {"x": 32, "y": 24},
+      "rgba_sha256": "a43f1a346599e592ae0876ef247a6c8c7e7de25f9e1b47b7a48fdfcc345fbbdd",
+      "output_bits": [[1104150528, 1101004800], [1088421888, 0], [1104150528, 1101004800]]
+    },
+    {
+      "seed": 26,
+      "width": 12,
+      "size": {"x": 32, "y": 24},
+      "rgba_sha256": "23d678e6211f11f5e7e181b4aba427bd12f5e6a76c07582fc9b8771d3e72c738",
+      "output_bits": [[1106247680, 1101004800], [1104150528, 0], [1106247680, 1101004800]]
+    },
+    {
+      "seed": 4294967295,
+      "width": 9,
+      "size": {"x": 32, "y": 24},
+      "rgba_sha256": "6201d59b32f067dba6a204f680140f10fd4a456785069d4dc3de6970f15694ba",
+      "output_bits": [[1104674816, 1101004800], [1199570688, 1199570688], [1104674816, 1101004800]]
+    }
+  ]
+}

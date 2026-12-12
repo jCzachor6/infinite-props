@@ -19,7 +19,6 @@ add_executable(iprop_tests
     language/parser_diagnostics_test.cpp
     language/parser_recovery_test.cpp
     language/draw_entry_test.cpp
-    language/color_namespace_test.cpp
     language/aliases_test.cpp
     language/random_sugar_test.cpp
     language/reserved_keywords_test.cpp
@@ -78,14 +77,12 @@ add_executable(iprop_tests
     call_plan_test.cpp
     palette_lowering_test.cpp
     disasm_test.cpp
-    debug_test.cpp
     error_test.cpp
     assembler_test.cpp
-    portrait_test.cpp
     golden_test.cpp
     binary_test.cpp
     format_test.cpp
-    compat_v08_ids_test.cpp
+    frozen_ids_test.cpp
     compression_test.cpp
     asset_test.cpp
     code_test.cpp
@@ -237,8 +234,8 @@ iprop_warnings(compiler_diagnostic_failure_probe)
 
 find_program(IPROP_NODE_EXECUTABLE NAMES node)
 if(IPROP_NODE_EXECUTABLE)
-    add_test(NAME execution_limits COMMAND ${IPROP_NODE_EXECUTABLE}
-        "${CMAKE_SOURCE_DIR}/backends/html5/test/execution-limits-conformance.js" "$<TARGET_FILE_DIR:ipc>"
+    add_test(NAME cancellation COMMAND ${IPROP_NODE_EXECUTABLE}
+        "${CMAKE_SOURCE_DIR}/backends/html5/test/cancellation-conformance.js" "$<TARGET_FILE_DIR:ipc>"
         "$<TARGET_FILE:execution_limits_probe>")
     add_test(NAME part_exports COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/part-exports-conformance.js" "$<TARGET_FILE_DIR:ipc>"
@@ -272,8 +269,8 @@ if(IPROP_NODE_EXECUTABLE)
         "${CMAKE_SOURCE_DIR}/backends/html5/test/material-map-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME noise COMMAND ${IPROP_NODE_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/backends/html5/test/noise-conformance.js" "$<TARGET_FILE_DIR:ipc>")
-    add_test(NAME compatibility_v08 COMMAND ${IPROP_NODE_EXECUTABLE}
-        "${CMAKE_SOURCE_DIR}/backends/html5/test/compat-v08-conformance.js" "$<TARGET_FILE_DIR:ipc>")
+    add_test(NAME compatibility COMMAND ${IPROP_NODE_EXECUTABLE}
+        "${CMAKE_SOURCE_DIR}/backends/html5/test/compatibility-conformance.js" "$<TARGET_FILE_DIR:ipc>")
     add_test(NAME compiler_output_defaults COMMAND ${CMAKE_COMMAND} -E env
         "IPROP_COMPILER=$<TARGET_FILE:ipc>"
         ${IPROP_NODE_EXECUTABLE} --test "${CMAKE_SOURCE_DIR}/tests/compiler/output_defaults.test.js")
@@ -304,8 +301,6 @@ if(Python3_Interpreter_FOUND)
         "${CMAKE_SOURCE_DIR}/scripts/check_mask_reference.py")
     add_test(NAME source_over_rational_reference COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/scripts/check_source_over_reference.py")
-    add_test(NAME retired_format_rejection COMMAND ${Python3_EXECUTABLE}
-        "${CMAKE_SOURCE_DIR}/scripts/check_frozen_math.py" "$<TARGET_FILE:ipgen>")
     add_test(NAME resource_export_reference COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_SOURCE_DIR}/scripts/check_resource_export_reference.py")
     add_test(NAME compiler_diagnostic_failures COMMAND ${Python3_EXECUTABLE}

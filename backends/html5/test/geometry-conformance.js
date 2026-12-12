@@ -30,8 +30,8 @@ function reference(v){
 }
 
 function run(iprop,tool,directory,probes={}){
-    const owned=!directory;if(owned)directory=fs.mkdtempSync(path.join(os.tmpdir(),"iprop-geometry-v09-"));
-    const base=path.join(directory,"geometry-v09");let generations=0,rejections=0,traps=0,compilerErrors=0;
+    const owned=!directory;if(owned)directory=fs.mkdtempSync(path.join(os.tmpdir(),"iprop-geometry-"));
+    const base=path.join(directory,"geometry-conformance");let generations=0,rejections=0,traps=0,compilerErrors=0;
     try{
         const vectors=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/geometry.json"))).cases;
         const expected={};for(const v of vectors){assert.deepEqual(reference(v),v.expected,"independent topology/metadata "+v.name);expected[v.name]=v.expected;}

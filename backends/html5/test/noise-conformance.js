@@ -42,9 +42,9 @@ function argumentsOf(v) {
 function run(iprop,tool,directory) {
     const vectors=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/noise.json"),"utf8")).vectors;
     let generations=0,pins=0,traps=0,compilerErrors=0,rejections=0;
-    const base=path.join(directory,"noise-v09");
+    const base=path.join(directory,"noise-conformance");
     for(const v of vectors)assert.deepEqual(reference.evaluate(v),v.expected,"independent noise pin "+JSON.stringify(v));
-    const old=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/compat-v0.8.json"),"utf8"));
+    const old=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/compatibility.json"),"utf8"));
     for(const tie of old.worley_ties) {
         const q=reference.worley(tie.x,tie.y,tie.seed);
         assert.deepEqual(q.winner,tie.winner);assert.equal(reference.bits(q.first),tie.distance_bits);
@@ -177,7 +177,7 @@ function run(iprop,tool,directory) {
 }
 module.exports={run};
 if(require.main===module) {
-    const os=require("node:os"),directory=fs.mkdtempSync(path.join(os.tmpdir(),"iprop-noise-v09-"));
+    const os=require("node:os"),directory=fs.mkdtempSync(path.join(os.tmpdir(),"iprop-noise-"));
     const tools=path.resolve(process.argv[2]||"build/tools"),tool=name=>path.join(tools,name+(process.platform==="win32"?".exe":""));
     try {console.log(JSON.stringify(run(null,tool,directory)));}
     finally {fs.rmSync(directory,{recursive:true,force:true});}

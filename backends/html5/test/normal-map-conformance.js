@@ -4,9 +4,12 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
 const {decodePng} = require("./png.js");
-const {instructions, outputBits, sections} = require("./harness.js");
+const {createHash} = require("node:crypto");
+const {canonical, instructions, outputBits, sections} = require("./harness.js");
 const reference = require("./normal-map-reference.js");
 const repo = path.resolve(__dirname, "../../..");
+// The digest of the reference's vectors: a change to them must be reviewed.
+const VECTORS_SHA256 = "e6892664fd33089994def2be683e806dc4da7dff8274903a136e56fd95de9215";
 // A plain decimal literal that reads back as the same binary32 value.
 const numeric = n => {
     const value = Math.fround(n);
@@ -21,8 +24,9 @@ function hash(bytes) {
 }
 
 function run(iprop, tool, directory, options = {}) {
-    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/normal-map.json"), "utf8"));
-    assert.deepEqual(reference.fixture(), frozen, "the reference reproduces every frozen vector");
+    const frozen = reference.fixture();
+    assert.equal(createHash("sha256").update(JSON.stringify(canonical(frozen))).digest("hex"), VECTORS_SHA256,
+        "the reference reproduces every frozen vector");
     const base = path.join(directory, "normal-map");
     let generations = 0, pins = 0, traps = 0, rejections = 0, compilerErrors = 0, probePairs = 0;
     // The public C entry the WASM binding uses, built with the native tests.

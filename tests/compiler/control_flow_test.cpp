@@ -19,7 +19,7 @@
 using namespace iprop;
 using namespace compiler_test;
 
-TEST_CASE("legacy locals in unexecuted branches and loops retain typed zero values") {
+TEST_CASE("locals assigned only in unexecuted branches and loops read their typed zero values") {
     const auto program = ips::parse(R"(asset t {size 8x8 output list point trace
         draw {
             if (false) { i=7; f=9.5; tint=#fff; position={2,3}; }

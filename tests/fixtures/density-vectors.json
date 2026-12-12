@@ -1,5 +1,5 @@
 {
-  "note": "Independent Python binary64 reference of spec 0.6 density integration; cross-checked against independent 90-digit Decimal integrals/CDFs within 2^-42 times max(1,abs(coordinate)/span), accounting for binary64 coordinate quantization; operation-order and ideal-real f32 bits are recorded separately. No expected values come from the C++/WASM runtime.",
+  "note": "Independent Python binary64 reference of density integration; cross-checked against independent 90-digit Decimal integrals/CDFs within 2^-42 times max(1,abs(coordinate)/span), accounting for binary64 coordinate quantization; operation-order and ideal-real f32 bits are recorded separately. No expected values come from the C++/WASM runtime.",
   "maximum_cdf_error": "8.1490725278854370117187500000000000000000000000E-10",
   "cases": [
     {

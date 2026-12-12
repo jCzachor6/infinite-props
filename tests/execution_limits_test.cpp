@@ -128,7 +128,7 @@ TEST_CASE("the saved stream stack and list outputs are bounded", "[execution-lim
     CHECK(some.takeResult().outputs[1].points.size() == 1000);
 }
 
-TEST_CASE("prepaid large copies still poll between at most 1024 initialized elements", "[execution-limits]") {
+TEST_CASE("large copies poll between at most 1024 initialized elements", "[execution-limits]") {
     struct CopyPoll {
         std::vector<u32>* output;
         std::size_t previous = 0, maximum = 0;

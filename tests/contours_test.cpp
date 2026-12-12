@@ -35,7 +35,7 @@ void valid(const GeometryData& d) {
 }
 }
 
-TEST_CASE("contours close full and empty rasters without a halo at every threshold","[contours-v09]") {
+TEST_CASE("contours close full and empty rasters without a halo at every threshold","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     for (const auto threshold:{0.f,0.5f,1.f}) for (const auto a:{u8{0},u8{255}}) {
         {const std::array<u8,6> pixels{a,a,a,a,a,a};const auto mask=test_support::contourMask(ex,3,2,pixels);
@@ -49,7 +49,7 @@ TEST_CASE("contours close full and empty rasters without a halo at every thresho
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("contours retain holes islands saddles and canonical ordering","[contours-v09]") {
+TEST_CASE("contours retain holes islands saddles and canonical ordering","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     const std::array<u8,9> ring{255,255,255,255,0,255,255,255,255};
     {const auto m=test_support::contourMask(ex,3,3,ring);const auto d=detail::maskContours(ex,m,{});valid(*d);
@@ -69,7 +69,7 @@ TEST_CASE("contours retain holes islands saddles and canonical ordering","[conto
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("contours map source placement nonuniform scale and all D4 symmetries","[contours-v09]") {
+TEST_CASE("contours map source placement nonuniform scale and all D4 symmetries","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     const std::array<u8,6> p{255,255,255,255,255,255};
     for (u8 kind=0;kind<8;++kind) {
@@ -84,7 +84,7 @@ TEST_CASE("contours map source placement nonuniform scale and all D4 symmetries"
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("contour simplify preserves holes and min_area filters net components","[contours-v09]") {
+TEST_CASE("contour simplify preserves holes and min_area filters net components","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     const std::array<u8,9> p{255,255,255,255,0,255,255,255,255};
     const auto m=test_support::contourMask(ex,3,3,p);
@@ -94,7 +94,7 @@ TEST_CASE("contour simplify preserves holes and min_area filters net components"
     CHECK(detail::maskContours(ex,m,{0.5f,0,8.5001f,0})->regions.empty());
 }
 
-TEST_CASE("contour source frontend handles named calls helpers formatting and traps","[contours-v09]") {
+TEST_CASE("contour source frontend handles named calls helpers formatting and traps","[contours]") {
     const std::string text="asset t{size 3x3 echo(c:contours2d)->contours2d{return c}draw{layer image{rect(0,0,3,3,#fff)} m=mask.from(image) a=echo(contour(m,0.5)) b=contour(connectivity=contour.eight,min_area=0,simplify=0,threshold=0.5,source=m)}}";
     for (const bool optimize:{false,true}) {
         const auto bytes=compile(text,optimize);const auto f=loadFile(bytes);validate(f);VM vm(f,{});CHECK_NOTHROW(vm.run());
@@ -109,7 +109,7 @@ TEST_CASE("contour source frontend handles named calls helpers formatting and tr
     }
 }
 
-TEST_CASE("contours validate domains and release scratch on quota and size traps","[contours-v09]") {
+TEST_CASE("contours validate domains and release scratch on quota and size traps","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     const std::array<u8,4> p{255,0,0,255};const auto m=test_support::contourMask(ex,2,2,p);const auto baseline=ex.resources.bytes;
     for (const auto options:{detail::ContourOptions{-1},detail::ContourOptions{2},detail::ContourOptions{std::numeric_limits<f32>::quiet_NaN()},
@@ -122,8 +122,7 @@ TEST_CASE("contours validate domains and release scratch on quota and size traps
         CHECK_THROWS_AS(detail::maskContours(ex,m,o),Trap);CHECK(ex.resources.bytes==baseline);
     }
     CHECK_THROWS_AS(detail::maskContours(ex,MaskValue{},{}),Trap);CHECK(ex.resources.bytes==baseline);
-    {const auto d=detail::maskContours(ex,m,{});valid(*d);}
-    CHECK_NOTHROW(detail::maskContours(ex,m,{}));CHECK(ex.resources.bytes==baseline);
+    {const auto d=detail::maskContours(ex,m,{});valid(*d);}CHECK(ex.resources.bytes==baseline);
     ex.resources.bytes=kMaxGenerationData-4095;
     CHECK_THROWS_AS(detail::maskContours(ex,m,{}),Trap);CHECK(ex.resources.bytes==kMaxGenerationData-4095);ex.resources.bytes=baseline;
     // min_area cannot conceal an oversized unfiltered component set.
@@ -132,7 +131,7 @@ TEST_CASE("contours validate domains and release scratch on quota and size traps
     CHECK_THROWS_WITH(detail::maskContours(ex,many,{0.5f,0,1e10f,0}),Catch::Matchers::ContainsSubstring("256 unfiltered"));
 }
 
-TEST_CASE("contour extracted and normalized limits apply before simplify or filtering","[contours-v09]") {
+TEST_CASE("contour extracted and normalized limits apply before simplify or filtering","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     {
         std::vector<u8> p(1024,255);const auto m=test_support::contourMask(ex,1024,1,p);
@@ -158,7 +157,7 @@ TEST_CASE("contour extracted and normalized limits apply before simplify or filt
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("contours agree with digital topology for every 3x3 binary raster","[contours-v09]") {
+TEST_CASE("contours agree with digital topology for every 3x3 binary raster","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     const auto groups=[](const std::array<u8,9>& p,bool foreground,bool eight) {
         std::array<bool,9> seen{};u32 result=0;
@@ -194,7 +193,7 @@ TEST_CASE("contours agree with digital topology for every 3x3 binary raster","[c
     }
 }
 
-TEST_CASE("contour capacity accounting has a sharp rollback-safe quota boundary","[contours-v09]") {
+TEST_CASE("contour capacity accounting has a sharp rollback-safe quota boundary","[contours]") {
     LoadedFile f;detail::Execution ex(f);
     const std::array<u8,9> p{255,255,255,255,0,255,255,255,255};
     const auto m=test_support::contourMask(ex,3,3,p);const auto baseline=ex.resources.bytes;

@@ -95,7 +95,7 @@ TEST_CASE("canonical grouping and signed literals preserve exact executable valu
     }
 }
 
-TEST_CASE("formatting keeps legacy assignment placement and contextual name bindings", "[format-legacy]") {
+TEST_CASE("formatting keeps assignment placement and contextual name bindings", "[format]") {
     const auto original = ips::parse(R"(asset legacy { input i32 v = 0 size 8x8 output list point trace
       draw {
         if (v==1) {let=index(7); f=unit(); tint=#f00; position={2,3};}
@@ -131,19 +131,7 @@ TEST_CASE("formatting keeps legacy assignment placement and contextual name bind
         trace={0,5}; trace={unit(),unit()};
       }
     })");
-    const auto run = [](const std::vector<u8>& bytes, u32 seed, u32 v) {
-        const auto file = loadFile(bytes);
-        validate(file);
-        GenerationInputs inputs;
-        inputs.seed = seed;
-        UniformValue value;
-        value.type = InputType::U32;
-        value.u = v;
-        inputs.uniforms.emplace("v", value);
-        VM vm(file, inputs);
-        vm.run();
-        return vm.result();
-    };
+    const auto run = [](const std::vector<u8>& bytes, u32 seed, u32 v) { return compiler_test::generateVariant(bytes, seed, v); };
     for (const bool optimize : {false, true}) {
         const auto before = compileProgram(original, {}, optimize);
         const auto after = compileProgram(formatted, {}, optimize);

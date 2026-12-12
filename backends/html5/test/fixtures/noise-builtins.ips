@@ -1,4 +1,4 @@
-asset noiseV2 {
+asset noiseBuiltins {
   size 8x8
   output point gradient
   output point octaves

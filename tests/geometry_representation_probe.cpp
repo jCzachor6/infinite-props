@@ -1,4 +1,4 @@
-// No public constructor opcodes exist until stage 05. This executable links the
+// No opcode builds these geometry values directly. This executable links the
 // actual geometry core into both architectures and exposes hand-authored shapes
 // for an independent, exact-bit JS gate, without adding a test-only product API.
 #include "support/geometry_fixture.hpp"

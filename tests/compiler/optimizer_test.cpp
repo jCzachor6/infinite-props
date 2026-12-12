@@ -13,11 +13,6 @@
 using namespace iprop;
 
 namespace {
-auto compile(const std::string& source, bool optimize) {
-    auto program = ips::parse(source);
-    ips::checkAsset(program, {});
-    return compileProgram(program, {}, optimize);
-}
 void compare(const std::vector<u8>& actual, const std::vector<u8>& expected, u32 variants = 1) {
     CHECK(actual.size() <= expected.size());
     CHECK(stripDebug(actual).size() <= stripDebug(expected).size());
@@ -51,14 +46,14 @@ TEST_CASE("DCE removes dead stores locals names and unused palette constants") {
       palette p=[#123456,#abcdef,#334455]
       palette unused=[#998877,#665544]
       draw { dead=1234567 c=p[0] c=p[1] pixel(0,0,c) } })";
-    const auto expected = compile(source, false), actual = compile(source, true);
+    const auto expected = compiler_test::compileChecked(source, false), actual = compiler_test::compileChecked(source, true);
     compare(actual, expected);
     const auto file = loadFile(actual);
     CHECK(file.code.entry().locals.size() <= 1);
     CHECK(file.pool.colors == std::vector<Color>{{0xab,0xcd,0xef,0xff}});
     CHECK(std::find(file.pool.strings.begin(), file.pool.strings.end(), "dead") == file.pool.strings.end());
     CHECK(actual.size() < expected.size());
-    CHECK(actual == compile(source, true));
+    CHECK(actual == compiler_test::compileChecked(source, true));
 }
 
 TEST_CASE("DCE retains RNG calls helper effects loop carries and branch liveness") {
@@ -72,9 +67,9 @@ TEST_CASE("DCE retains RNG calls helper effects loop carries and branch liveness
       }
       effect()->i32 { pixel(4,0,#f00) return index(7) }
     })";
-    compare(compile(source, true), compile(source, false), 2);
+    compare(compiler_test::compileChecked(source, true), compiler_test::compileChecked(source, false), 2);
     for (bool optimize : {false,true}) {
-        const auto program = compile("asset t { input i32 v = 0  size 8x8 draw { dead = 1 / v } }", optimize);
+        const auto program = compiler_test::compileChecked("asset t { input i32 v = 0  size 8x8 draw { dead = 1 / v } }", optimize);
         CHECK_THROWS_AS(compiler_test::execute(program), Trap);
     }
 }
@@ -89,7 +84,7 @@ TEST_CASE("constant chains color and vector kernels fold with exact result bits"
         result={vec2.len(q),vec2.dot(q,{1,2})}
         nonfinite={1.0,0.0}/{0.0,0.0}
       } })";
-    const auto actual = compile(source, true), reference = compile(source, false);
+    const auto actual = compiler_test::compileChecked(source, true), reference = compiler_test::compileChecked(source, false);
     compare(actual, reference);
     CHECK(loadFile(actual).code.entry().code.size() < loadFile(reference).code.entry().code.size());
     const auto loaded = loadFile(actual);
@@ -105,17 +100,17 @@ TEST_CASE("folding preserves dividing overflow HSV traps and mutable control reg
         "asset t { size 8x8 draw { dead=1/0 } }",
         "asset t { size 8x8 draw { dead=0x80000000/-1 } }",
         "asset t { size 8x8 draw { dead=color.hsv(#fff,1.0/0.0,1,1) } }"}) {
-        for (bool optimize : {false,true}) CHECK_THROWS_AS(compiler_test::execute(compile(source,optimize)), Trap);
+        for (bool optimize : {false,true}) CHECK_THROWS_AS(compiler_test::execute(compiler_test::compileChecked(source,optimize)), Trap);
     }
     const std::string source = R"(asset t { input i32 v = 0  size 8x8 output point p
       draw { x=3 if(v==0) { x=4 } else { x=5 } i=0 while(i<3) { x=x+i i=i+1 } p={x,min(-0.0,0.0)} } })";
-    compare(compile(source,true),compile(source,false),2);
+    compare(compiler_test::compileChecked(source,true),compiler_test::compileChecked(source,false),2);
 }
 
 TEST_CASE("CSE reuses stored pure values with versioned mutable locals") {
     const std::string repeated = R"(asset t { input i32 a = 0 input i32 v = 0  size 8x8 output point p
       draw { x=(v+17)*(a+3) y=(v+17)*(a+3) p={x,y} } })";
-    const auto actual = compile(repeated,true), reference = compile(repeated,false);
+    const auto actual = compiler_test::compileChecked(repeated,true), reference = compiler_test::compileChecked(repeated,false);
     compare(actual,reference,2);
     CHECK(loadFile(actual).code.entry().code.size() < loadFile(reference).code.entry().code.size());
     const auto loaded = loadFile(actual);
@@ -125,16 +120,16 @@ TEST_CASE("CSE reuses stored pure values with versioned mutable locals") {
     CHECK(products == 1);
     const std::string mutableSource = R"(asset t { input i32 v = 0  size 8x8 output point p
       draw { x=v+1 y=x*3 x=x+1 z=x*3 p={y,z} } })";
-    compare(compile(mutableSource,true),compile(mutableSource,false),2);
+    compare(compiler_test::compileChecked(mutableSource,true),compiler_test::compileChecked(mutableSource,false),2);
     const std::string effects = R"(asset t { size 8x8 output point p
       draw { x=unit()+1 y=unit()+1 p={x,y} } })";
-    compare(compile(effects,true),compile(effects,false),2);
+    compare(compiler_test::compileChecked(effects,true),compiler_test::compileChecked(effects,false),2);
 }
 
 TEST_CASE("small constant loops unroll with final counters and side effects preserved") {
     const std::string source = R"(asset t { size 8x8 output point p
       draw { for i in 0..3 { pixel(i,0,color.shade(#f00,index(20))) } for j in 5..2 { pixel(0,1,#fff) } p={i,j} } })";
-    const auto actual = compile(source,true), reference = compile(source,false);
+    const auto actual = compiler_test::compileChecked(source,true), reference = compiler_test::compileChecked(source,false);
     compare(actual,reference);
     const auto loaded = loadFile(actual);
     unsigned loops = 0;
@@ -149,14 +144,14 @@ TEST_CASE("small constant loops unroll with final counters and side effects pres
         "for i in 0..5 { pixel(i,0,#fff) i=i+1 }",
         "for i in 0..3 { for j in 0..3 { pixel(i,j,#fff) } }"}) {
         const std::string nested = "asset t { input i32 v=0 size 8x8 draw { " + std::string(body) + " } }";
-        compare(compile(nested,true),compile(nested,false));
+        compare(compiler_test::compileChecked(nested,true),compiler_test::compileChecked(nested,false));
     }
 }
 
 TEST_CASE("strength reduction preserves signed arithmetic and wrapping bits") {
     const std::string source = R"(asset t { size 8x8 input u32 bits=0x80000001 output point p output point q
       draw { x=bits*2 p={x,bits/2} q={(bits&0x7fffffff)/2,((bits>>1)/2)} } })";
-    const auto actual = compile(source,true), reference = compile(source,false);
+    const auto actual = compiler_test::compileChecked(source,true), reference = compiler_test::compileChecked(source,false);
     compare(actual,reference,2);
     const auto loaded = loadFile(actual);
     unsigned adds=0, divisions=0, shifts=0;
@@ -177,7 +172,7 @@ TEST_CASE("strength reduction preserves signed arithmetic and wrapping bits") {
 TEST_CASE("inline repeated expressions use one computation and anonymous memo storage") {
     const std::string source = R"(asset t { input i32 a = 0 input i32 v = 0  size 8x8 output point p
       draw { p={(v+17)*(a+3),(v+17)*(a+3)} } })";
-    const auto actual = compile(source,true), reference = compile(source,false);
+    const auto actual = compiler_test::compileChecked(source,true), reference = compiler_test::compileChecked(source,false);
     compare(actual,reference,2);
     const auto loaded = loadFile(actual);
     unsigned products = 0;
@@ -190,7 +185,7 @@ TEST_CASE("inline repeated expressions use one computation and anonymous memo st
         "for i in 0..3 { p={(i+17)*(v+3),(i+17)*(v+3)} }",
         "p={pow(float(v)+1,2.0),pow(float(v)+1,2.0)}"}) {
         const std::string program = "asset t { input i32 v=0 input i32 a=0 size 8x8 output point p draw { " + std::string(body) + " } }";
-        compare(compile(program,true),compile(program,false),2);
+        compare(compiler_test::compileChecked(program,true),compiler_test::compileChecked(program,false),2);
     }
 }
 
@@ -211,7 +206,7 @@ TEST_CASE("a negated integer comparison becomes the opposite comparison") {
              for y in 0..limit { if (!(y > 6)) { pixel(y,0,#f00) } if (!(y == 3) && y != 9) { pixel(y,1,#0f0) } }
              u=limit+0 if (!(u <= 10)) { pixel(0,2,#00f) } if (!(!(u >= 11))) { pixel(1,2,#00f) }
              p={n,unit()} } })";
-    const auto actual = compile(source,true), reference = compile(source,false);
+    const auto actual = compiler_test::compileChecked(source,true), reference = compiler_test::compileChecked(source,false);
     compare(actual,reference);
     const auto opcodes = entryOpcodes(actual);
     for (std::size_t i = 2; i < opcodes.size(); ++i) {
@@ -235,7 +230,7 @@ TEST_CASE("an ordered float comparison keeps its negation, which is true for NaN
              if (!(nan != nan)) { count=count+100 }
              x=zero+2.0 if (!(x < 1.0)) { count=count+1 } if (!(x == 2.0)) { count=count+100 }
              p={count,unit()} } })";
-    const auto actual = compile(source,true), reference = compile(source,false);
+    const auto actual = compiler_test::compileChecked(source,true), reference = compiler_test::compileChecked(source,false);
     compare(actual,reference);
     CHECK(compiler_test::execute(actual).outputs[0].points[0].x == 7);
     CHECK(compiler_test::execute(reference).outputs[0].points[0].x == 7);
@@ -255,7 +250,7 @@ TEST_CASE("a for body without continue loses its label and its branches still la
       draw { hits=0 for y in 0..n { for x in 0..n { if (x == y) { pixel(x,y,#fff) hits=hits+1 }
                                                    if (x > 8) { if (y > 2) { break } } } }
              p={hits,unit()} } })";
-    const auto actual = compile(plain,true), reference = compile(plain,false);
+    const auto actual = compiler_test::compileChecked(plain,true), reference = compiler_test::compileChecked(plain,false);
     compare(actual,reference);
     CHECK(blocks(reference) == 4);
     CHECK(blocks(actual) == 2);
@@ -275,6 +270,6 @@ TEST_CASE("a for body without continue loses its label and its branches still la
         const std::string program = "asset t { size 16x16 input i32 n=12 output point p draw { hits=0 " +
             std::string(body) + " p={hits,unit()} } }";
         CAPTURE(body);
-        compare(compile(program,true),compile(program,false));
+        compare(compiler_test::compileChecked(program,true),compiler_test::compileChecked(program,false));
     }
 }

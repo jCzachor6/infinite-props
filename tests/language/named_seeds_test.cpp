@@ -14,7 +14,7 @@
 #include "support/compiler_support.hpp"
 #include "support/semantic_support.hpp"
 
-// Named seeds (spec named seeds v1.1): seed.initial(), .fork and the seed type.
+// Named seeds (spec/named-seeds.md): seed.initial(), .fork and the seed type.
 
 using namespace iprop;
 using namespace compiler_test;

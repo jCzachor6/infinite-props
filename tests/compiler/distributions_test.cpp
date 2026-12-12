@@ -21,7 +21,7 @@
 #include "support/compiler_support.hpp"
 #include "support/test_support.hpp"
 
-// Distributions (spec v0.5 §4). Kernel references come from 60-digit mpmath;
+// Distributions. Kernel references come from 60-digit mpmath;
 // the draw vectors from an independent binary64 reference implementation of
 // the spec algorithms.
 
@@ -275,7 +275,6 @@ TEST_CASE("distributions are copied values with runtime parameters") {
 })";
     for (const bool optimize : {false, true}) {
         const auto bytes = compileChecked(source, optimize);
-        CHECK(bytes[6] == 0);
         for (u32 variant = 0; variant < 3; ++variant) {
             const auto result = generateVariant(bytes, 9, variant);
             const auto& points = result.outputs[0].points;
@@ -401,7 +400,6 @@ TEST_CASE("files with distribution slots load like any other file") {
     for (const auto* source : {"asset t { size 1x1 f(d: distribution) -> i32 { return 1 } draw { } }",
                                "asset t { size 1x1 draw { pixel(0, 0, #fff) } }"}) {
         const auto bytes = compileChecked(source, false);
-        CHECK(bytes[6] == 0);
         CHECK_NOTHROW(validate(loadFile(bytes)));
     }
 }

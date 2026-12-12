@@ -1,4 +1,4 @@
-# The Godot conformance (task 8.2/8.3): the golden corpus driven through
+# The Godot conformance: the golden corpus driven through
 # the IpropAsset resource — generated Image pixels compared byte-for-byte
 # against the committed golden PNGs, plus the pinned structured outputs.
 #
@@ -115,7 +115,7 @@ func _init() -> void:
 
 	# Current compiler source, including a list with zero values. Native
 	# size overrides are covered by the C API; this adapter exposes the
-	# seed/variant/archetype parameters, the asset size and the root inputs.
+	# seed, the asset size and the root inputs (here v and a).
 	var language := IpropAsset.new()
 	if language.load_file(args[0] + "/language.iprop") != OK:
 		failures += 1

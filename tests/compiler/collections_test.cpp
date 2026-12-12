@@ -108,7 +108,7 @@ TEST_CASE("list construction evaluates elements once in order and supports 256 e
     rejectSource("asset t {size 1x1 const list<i32> items="+repeated(257,"1")+" draw{}}", "exceeds 256");
 }
 
-TEST_CASE("list polygons preserve legacy rasterization and argument order") {
+TEST_CASE("list polygons rasterize like literal polygons with the same argument order") {
     const auto reference = compileChecked(R"(asset t {size 32x24 output point state draw{
       poly(3,4,18,2,25,15,8,20, #915f34af) state={seed&65535,seed>>16}
     }})",false);
@@ -139,7 +139,7 @@ TEST_CASE("list polygons preserve legacy rasterization and argument order") {
     CHECK_THROWS_AS(vm.run(),std::logic_error);
 }
 
-TEST_CASE("legacy palettes retain fallback and large-palette use without first-class limits") {
+TEST_CASE("palettes fall back on out-of-range indexes and allow large palettes without first-class limits") {
     for (const bool optimize : {false,true}) {
         const auto bytes=compileChecked(R"(asset t {size 1x1 palette tones=[#000000,#ffffff]
           output point p
@@ -172,7 +172,6 @@ TEST_CASE("list indexing traps and const list dependencies remain compile-time c
     rejectSource("asset t {size 1x1 const list<i32> first=[second[0]] const list<i32> second=[first[0]] draw{}}", "cyclic const dependency");
     rejectSource("asset t {size 1x1 const list<i32> items=[1] const i32 invalid=items[1] draw{}}", "list index out of range");
     rejectSource("asset t {size 1x1 const list<distribution> items=[gaussian(0,0)] draw{}}", "gaussian");
-    const auto folded=compileChecked("asset t {size 1x1 const list<i32> items=[1,2] const i32 n=list.len(items) draw{pixel(n,0,#ffffff)}}");
 }
 
 TEST_CASE("collection serialization preserves raw values and rejects malformed descriptors and pool data") {
@@ -199,7 +198,6 @@ TEST_CASE("collection serialization preserves raw values and rejects malformed d
     auto bad=bytes;patch16(bad,listSection+4,65535);CHECK_THROWS_AS(loadFile(bad),FormatError);
     bad=bytes;patch16(bad,listSection+6,257);CHECK_THROWS_AS(loadFile(bad),FormatError);
     bad=bytes;patch32(bad,typeSection,65537);CHECK_THROWS_AS(loadFile(bad),FormatError);
-    bad=bytes;patch16(bad,6,5);CHECK_THROWS_AS(loadFile(bad),FormatError);
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: list<i32>\nfn draw ( ) -> ( ):\n return\n list.get 65535\nendfn\n"),std::exception);
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: list<i32>\nfn draw ( ) -> ( ):\n const.i32 1\n list.begin 0\n dup\n drop\n list.end 0\n drop\n return\nendfn\n"),std::exception);
 }

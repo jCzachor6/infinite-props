@@ -36,7 +36,7 @@ void sameGeometry(const GeometryData& a,const GeometryData& b) {
         CHECK(x.holesCount==y.holesCount);CHECK(x.neighborsCount==y.neighborsCount);}
 }
 }
-TEST_CASE("constant gaps are the identical offset including holes vanishing and repeated derivation","[gap-bevel-v09]") {
+TEST_CASE("constant gaps are the identical offset including holes vanishing and repeated derivation","[gap-bevel]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     for(const auto make:{geometry_fixture::adjacent,geometry_fixture::holes,geometry_fixture::fractional}){
         {const auto source=make(ex);const auto bytes=ex.resources.bytes;
@@ -59,7 +59,7 @@ TEST_CASE("constant gaps are the identical offset including holes vanishing and 
         CHECK(detail::gapRegions(ex,empty,2).get()==empty.get());CHECK_THROWS(detail::gapRegions(ex,empty,-1));}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("gap frontend binds named arguments roundtrips and keeps dead-result validation","[gap-bevel-v09]") {
+TEST_CASE("gap frontend binds named arguments roundtrips and keeps dead-result validation","[gap-bevel]") {
     const std::string text=R"(asset t{size 8x4 output list point trace
         pass(rs:regions2d)->regions2d{return rs}
         draw{rs=regions(voronoi({0,0},{8,4},[{2,2},{6,2}]))
@@ -83,7 +83,7 @@ TEST_CASE("gap frontend binds named arguments roundtrips and keeps dead-result v
     CHECK_THROWS(compile("asset t{size 1x1 draw{regions.gap(1,2)}}"));
     CHECK_THROWS(compile("asset t{size 1x1 const rs=regions.gap(regions(voronoi({0,0},{1,1},1,0)),0) draw{}}"));
 }
-TEST_CASE("variable gaps share an unoriented original-edge profile and retain flat ancestry","[gap-bevel-v09]") {
+TEST_CASE("variable gaps share an unoriented original-edge profile and retain flat ancestry","[gap-bevel]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     const std::array<Vec2,2> sites{{{4,8},{12,8}}};
     {const auto source=detail::explicitVoronoi(ex,{0,0},{16,16},sites,0);const auto bytes=ex.resources.bytes;
@@ -112,7 +112,7 @@ TEST_CASE("variable gaps share an unoriented original-edge profile and retain fl
         CHECK(!result->holes.empty());CHECK(result->regions[0].area<source->regions[0].area);}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("variable gaps normalize every binary 3x3 contour without leaking scratch","[gap-bevel-v09]") {
+TEST_CASE("variable gaps normalize every binary 3x3 contour without leaking scratch","[gap-bevel]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);
     for(u32 bits=0;bits<512;++bits){
         {std::array<u8,9> pixels{};for(u32 j=0;j<9;++j)pixels[j]=(bits&(1u<<j))?255:0;
@@ -126,7 +126,7 @@ TEST_CASE("variable gaps normalize every binary 3x3 contour without leaking scra
         }}CHECK(ex.resources.bytes==0);
     }
 }
-TEST_CASE("bevel shades local outward normals with explicit alpha and shared raster bounds","[gap-bevel-v09]") {
+TEST_CASE("bevel shades local outward normals with explicit alpha and shared raster bounds","[gap-bevel]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});
     {const std::array<Vec2,1> site{{{8,6}}};const auto source=detail::explicitVoronoi(ex,{0,0},{16,12},site,0);
     const auto bytes=ex.resources.bytes;
@@ -155,7 +155,7 @@ TEST_CASE("bevel shades local outward normals with explicit alpha and shared ras
         CHECK(layer.buffer->raster.pixels[0]==Color{});CHECK_THROWS(detail::bevelRegions(ex,*empty,0,{1,1}));}
     CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("gap intermediate limits and bevel parameter failures refund before publication","[gap-bevel-v09]") {
+TEST_CASE("gap intermediate limits and bevel parameter failures refund before publication","[gap-bevel]") {
     LoadedFile f;f.code.functions.emplace_back();detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{1,1});
     {const auto source=geometry_fixture::holes(ex);const auto bytes=ex.resources.bytes;
         CHECK_THROWS(detail::gapRegions(ex,source,1e10f,1,7));CHECK(ex.resources.bytes==bytes);
@@ -167,7 +167,7 @@ TEST_CASE("gap intermediate limits and bevel parameter failures refund before pu
         }
     }CHECK(ex.resources.bytes==0);
 }
-TEST_CASE("bevel layers retain pixels independently after execution and geometry destruction","[gap-bevel-v09]") {
+TEST_CASE("bevel layers retain pixels independently after execution and geometry destruction","[gap-bevel]") {
     LoadedFile f;LayerValue retained;
     {detail::Execution ex(f);ex.target=RenderTarget::create(1,1,{2,3});
         const auto source=geometry_fixture::holes(ex);const auto gap=detail::gapRegions(ex,source,0.5f,1,7);
@@ -175,7 +175,7 @@ TEST_CASE("bevel layers retain pixels independently after execution and geometry
     CHECK(retained.buffer.use_count()==1);CHECK(retained.buffer->raster.width==20);CHECK(retained.buffer->raster.height==24);
     bool visible=false;for(const auto p:retained.buffer->raster.pixels)visible|=p.a>0;CHECK(visible);
 }
-TEST_CASE("gap and bevel arguments evaluate once in signature order despite reversed names","[gap-bevel-v09]") {
+TEST_CASE("gap and bevel arguments evaluate once in signature order despite reversed names","[gap-bevel]") {
     const std::string text=R"(asset t{size 8x6 output list point trace
         f(tag:i32,value:f32)->f32{trace={tag,unit()}return value}
         i(tag:i32,value:i32)->i32{trace={tag,unit()}return value}

@@ -20,20 +20,11 @@
 
 using namespace iprop;
 using compiler_test::compileChecked;
+using compiler_test::compileFiles;
+using compiler_test::Sources;
 using compiler_test::rejectSource;
 
 namespace {
-
-using Sources = std::map<std::string, std::string>;
-std::vector<u8> compileFiles(const Sources& sources, bool optimize = false) {
-    SourceCompilationOptions options; options.optimize = optimize; options.compress = false;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    std::string diagnostics;
-    for (const auto& diagnostic : result.diagnostics) diagnostics += diagnostic.message + "\n";
-    INFO(diagnostics);
-    REQUIRE(result.succeeded());
-    return result.bytes;
-}
 
 GenerationResult produce(const std::vector<u8>& bytes, const std::map<std::string, f32>& inputs = {},
                          u32 width = 0, u32 height = 0) {
@@ -63,7 +54,7 @@ std::string transform(u8 kind) {
     return ",rot=" + std::to_string(rotations[kind]) + ",mirror_x=" + std::to_string(kind == 4 || kind == 7) +
         ",mirror_y=" + std::to_string(kind == 5 || kind == 6);
 }
-// The pixel mapping of spec §10.5, written out instead of calling D4Transform.
+// The D4 pixel mapping, written out instead of calling D4Transform.
 RasterPoint moved(u8 kind, RasterPoint p, RasterPoint extent) {
     switch (kind) {
     case 0: return p; case 1: return {p.y, extent.x - 1 - p.x};

@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
 const {decodePng} = require("./png.js");
-const {instructions,outputBits}=require("./harness.js");
+const {instructions,outputBits,rejected}=require("./harness.js");
 
 // Independent full 2D convolution with host Math.exp, no runtime kernel or
 // horizontal intermediate. Fixed impulse/edge pins below also guard the oracle.
@@ -132,12 +132,7 @@ function run(iprop,tool,directory) {
         const dimensions=mask?"16384x512":"8192x385";
         trap(compile(`asset t{size ${dimensions} draw{layer image{}${receiver}.blur(64)}}`,opt?[]:["--no-opt"]),/64 MiB/);
     }
-    function reject(data) {
-        fs.writeFileSync(base+"-bad.iprop",data);
-        const native=spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);
-        assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;
-    }
+    function reject(data){rejected(iprop,tool,base+"-bad.iprop",data);++rejections;}
     const wire=compile("asset t{size 1x1 draw{layer image{}x=image.blur(1);y=mask.from(image).blur(2)}}",["--no-opt"]);
     for(const at of instructions(wire))if(wire[at]===0xdd||wire[at]===0xde) {
         for(const relative of [1,2,3]) {const bad=Buffer.from(wire);bad[at+relative]=1;reject(bad);}
@@ -146,7 +141,6 @@ function run(iprop,tool,directory) {
     const dead=assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\nlayer.blur\nmask.blur\nendfn\n");
     for(const at of instructions(dead))if(dead[at]===0xdd||dead[at]===0xde)
         for(const relative of [1,2]) {const bad=Buffer.from(dead);bad[at+relative]=1;reject(bad);}
-    for(let minor=1;minor<=7;++minor) {const bad=Buffer.from(dead);bad.writeUInt16LE(minor,6);reject(bad);}
     // The module must still generate after traps and malformed files.
     generate(compile(authored(impulse,7,1,1,false)),oracle);
     return {comparisons,pins,traps,rejections};

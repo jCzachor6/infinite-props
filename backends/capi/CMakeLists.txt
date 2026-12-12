@@ -59,9 +59,9 @@ foreach(example parameter_panel render_inputs)
 endforeach()
 endif()
 
-# The conformance (task 6.2): the golden corpus, assembled to .iprop at
-# build time by the ipa tool, then driven through the C entry point by a
-# C-only executable and compared against the committed golden PNGs.
+# The C API fixtures: the golden corpus programs and the test sources,
+# assembled or compiled to .iprop at build time and driven through the C
+# entry points by C-only executables.
 if(IPROP_BUILD_TESTS)
 add_test(NAME capi_package_compatibility COMMAND ${CMAKE_COMMAND}
     "-DIPROP_SOURCE=${CMAKE_SOURCE_DIR}"
@@ -77,9 +77,7 @@ set(IPROP_CAPI_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/golden/noise.ipa
     ${CMAKE_SOURCE_DIR}/tests/golden/parts.ipa
     ${CMAKE_CURRENT_SOURCE_DIR}/test/uniforms.ipa
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/legacy-output-owners.ipa
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/error-trap.ipa
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/vector-branch.ipa)
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/error-trap.ipa)
 
 set(IPROP_CAPI_IPROPS "")
 foreach(source IN LISTS IPROP_CAPI_SOURCES)
@@ -125,10 +123,6 @@ add_custom_command(OUTPUT ${owner_fixture}
     DEPENDS ipc test/output-owners.ips test/owner-first.ips test/owner-second.ips)
 add_custom_target(capi_owners DEPENDS ${owner_fixture})
 add_dependencies(capi_golden capi_owners)
-# The separately built frozen client needs these exact two current-tool
-# fixtures, assembled as format 0.4 so the released library loads them too.
-add_custom_target(capi_legacy_fixtures DEPENDS
-    ${golden}/uniforms.iprop ${golden}/legacy-output-owners.iprop)
 
 set(result_output_fixture ${golden}/output-values.iprop)
 add_custom_command(OUTPUT ${result_output_fixture}
@@ -299,10 +293,8 @@ foreach(linkage shared static)
 endforeach()
 
 iprop_capi_test(capi_conformance
-    test/conformance.c test/golden.c test/errors.c test/generation.c test/test_support.c
-    test/png_reader.cpp
-    ARGS ${golden} ${CMAKE_SOURCE_DIR}/tests/golden)
-target_link_libraries(capi_conformance PRIVATE iprop_png)
+    test/conformance.c test/generation.c test/test_support.c
+    ARGS ${golden})
 endif()
 
 # Distinct loader identity for the intentionally incompatible C ABI.

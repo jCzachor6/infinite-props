@@ -86,6 +86,7 @@ int main(int argc, char** argv) {
     CHECK(checkGenerationRequest(*program, &options, nullptr, out).succeeded && out.seed == 0 && out.sizeX == 0 && out.sizeY == 0);
     options.struct_size = offsetof(iprop_generate_options_ex, size_y);
     options.size_y = UINT32_MAX; // absent field defaults to zero
+    CHECK(checkGenerationRequest(*program, &options, nullptr, out).succeeded && out.sizeY == 0);
     options.struct_size = sizeof(options); options.size_y = 0; options.flags = 2;
     CHECK(verdict(*program, &options, nullptr) == ErrorReason::InvalidArgument);
     options.struct_size = offsetof(iprop_generate_options_ex, flags) + 3; // incomplete flags are absent

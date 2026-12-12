@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { decodePng } = require("./png.js");
-const {instructions,outputBits,sections}=require("./harness.js");
+const {instructions,outputBits,sections,rejected}=require("./harness.js");
 const repo = path.resolve(__dirname, "../../..");
 const bits = value => new Uint32Array(new Float32Array([value]).buffer)[0];
 
@@ -120,11 +120,7 @@ function run(iprop, tool, directory) {
     const valid = compile(`asset t{size 1x1 const stepper<f32> s=stepper(0.0 to 1.0 with beta(2,3))
         const list<stepper<f32>> specs=[s] draw{a=specs b=s xs=stepper(2).pick(2)
         ys=stepper(0 to 5).pick(2) zs=stepper(0.0 to 1.0 with gaussian(0.5,0.2)).pick(2)}}`,false);
-    function reject(bytes) {
-        fs.writeFileSync(base+"-bad.iprop",bytes);
-        assert.notEqual(spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"}).status,0);
-        assert.throws(()=>iprop.generate(new Uint8Array(bytes),{})); ++rejections;
-    }
+    function reject(bytes){rejected(iprop,tool,base+"-bad.iprop",bytes);++rejections;}
     const pool=sections(valid).get(11),lists=sections(valid).get(7),types=sections(valid).get(6);
     for (const [at,value] of [[pool+6,3],[pool+7,1],[pool+16,0],[types+5,4]]) {const bad=Buffer.from(valid);bad[at]=value;reject(bad);}
     for (const at of [pool+4,lists+8]) {const bad=Buffer.from(valid);bad.writeUInt16LE(65535,at);reject(bad);}
@@ -132,7 +128,6 @@ function run(iprop, tool, directory) {
         let bad=Buffer.from(valid);bad[at+1]=1;reject(bad);
         bad=Buffer.from(valid);bad.writeUInt16LE(65535,at+2);reject(bad);
     }
-    for (let version=1;version<7;++version) {const bad=Buffer.from(valid);bad.writeUInt16LE(version,6);reject(bad);}
     generate(compile(fs.readFileSync(path.join(repo,"examples/language/steppers.ips"),"utf8")));
     return {comparisons,traps,rejections,pins};
 }

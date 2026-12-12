@@ -15,13 +15,7 @@ using namespace iprop;
 using namespace compiler_test;
 namespace {
 void rejectSampler(const std::string& body, const std::string& diagnostic) {
-    try { (void)compileChecked("asset t {size 1x1 " + body + "}"); FAIL("invalid sampler accepted"); }
-    catch (const ips::SourceError& error) {
-        INFO(body << " -> " << error.what());
-        CHECK(std::string(error.what()).find(diagnostic) != std::string::npos);
-        CHECK(error.location.line > 0);
-        CHECK(error.location.column > 0);
-    }
+    rejectSource("asset t {size 1x1 " + body + "}", diagnostic);
 }
 std::string asset(const std::string& body, const std::string& helpers = {}) {
     return "asset t {size 16x16 output list point values output point state " + helpers +

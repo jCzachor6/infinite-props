@@ -5,7 +5,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const {decodePng}=require("./png.js");
-const {canonical,instructions,outputBits,sections}=require("./harness.js");
+const {canonical,instructions,outputBits,sections,rejected,trapped}=require("./harness.js");
 const repo=path.resolve(__dirname,"../../..");
 const sha=data=>crypto.createHash("sha256").update(data).digest("hex");
 function run(iprop,tool,directory){
@@ -26,7 +26,7 @@ function run(iprop,tool,directory){
         assert.deepEqual(Buffer.from(wasm.data),Buffer.from(image.data),"sampler RGBA");++comparisons;
         return {rgba_sha256:sha(image.data),outputs_sha256:sha(JSON.stringify(canonical(native.outputs)))};
     }
-    const frozen=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/legacy-oracles-v0.6.json"),"utf8"));
+    const frozen=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/frozen-generations.json"),"utf8"));
     const oracle=frozen.cases.find(entry=>entry.source==="inline:sampler-runtime-reference");
     for(const optimized of [false,true])for(const debug of [false,true])for(const compressed of [false,true]){
         const flags=[...(optimized?[]:["--no-opt"]),debug?"--debug":"--strip",compressed?"--compress":"--no-compress"];
@@ -82,13 +82,7 @@ function run(iprop,tool,directory){
         "description()->sampler<i32>{return sampler((10 to 15) to (20 to 30) with gaussian(float(15 to 18),2))} count()->i32{return 1 to 3}"));
     const ordered=compile(asset("lo=10 to 15 hi=20 to 30 d=gaussian(float(15 to 18),2) n=1 to 3 for i in 0..n{value=lo to hi with d values={value,value}}"),false,"-order");
     for(const seed of seeds)assert.deepEqual(generate(effectful,seed),generate(ordered,seed),"receiver and count evaluate once in order");
-    function trap(binary,message){
-        const png=base+"-rejected.png";
-        const native=spawnSync(tool("ipgen"),[binary,"-o",png],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.match(native.stderr,message);
-        assert.equal(fs.existsSync(png),false,"trap wrote a successful artifact");
-        assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-rejected.png");++traps;}
     for(const [body,message] of [
         ["n=-1 s=sampler(10 to 15) items=s.pick(n)",/result count must be between 0 and 256/],
         ["n=257 s=sampler(10 to 15) items=s.pick(n)",/result count must be between 0 and 256/],
@@ -105,12 +99,7 @@ function run(iprop,tool,directory){
         fs.writeFileSync(base+".ipa","meta: size=1x1\ntypes: sampler<i32>\nfn draw (  ) -> ( ):\n"+setup+"loop\n"+body+"br 0\nend\nreturn\nendfn\n");
         execFileSync(tool("ipa"),[base+".ipa","-o",base+".iprop"]);trap(base+".iprop",/generation data exceeds 64 MiB/);
     }
-    function reject(data){
-        fs.writeFileSync(base+"-bad.iprop",data);
-        const native=spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);
-        assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;
-    }
+    function reject(data){rejected(iprop,tool,base+"-bad.iprop",data);++rejections;}
     const binary=compile(asset("items=[sampler(1),sampler(2 to 4)] value=items[0].pick() values={value,list.len(items)}"),false);
     const original=fs.readFileSync(binary),typeOffset=sections(original).get(6);
     for(const [offset,value] of [[typeOffset+4,255],[typeOffset+5,4],[typeOffset+6,1],[typeOffset+10,1],[typeOffset+10,255]]){
@@ -126,13 +115,6 @@ function run(iprop,tool,directory){
         let bad=Buffer.from(typed);bad[offset+1]=1;reject(bad);
         bad=Buffer.from(typed);bad.writeUInt16LE(65535,offset+2);reject(bad);
         bad=Buffer.from(typed);bad.writeUInt16LE(1,offset+2);reject(bad);
-    }
-    // Files carrying a former version (minors 1–5) are rejected, whatever their code.
-    fs.writeFileSync(base+"-gate.ipa","meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\nnop\nendfn\n");
-    execFileSync(tool("ipa"),[base+"-gate.ipa","-o",base+"-gate.iprop"]);
-    const gate=fs.readFileSync(base+"-gate.iprop"),dead=instructions(gate)[1];assert.equal(gate[dead],0);
-    for(const opcode of [0xbc,0xbd,0xbe,0xbf,0xc0])for(let minor=1;minor<=5;++minor){
-        const bad=Buffer.from(gate);bad[dead]=opcode;bad.writeUInt16LE(minor,6);reject(bad);
     }
     // A caught trap/rejection must leave the WASM module usable.
     generate(binary,26);

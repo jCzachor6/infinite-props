@@ -18,15 +18,10 @@
 using namespace iprop;
 using compiler_test::generateVariant;
 using compiler_test::compileChecked;
+using compiler_test::compileFiles;
 namespace {
 GenerationResult runSourceOver(const std::vector<u8>& bytes, u32 seed = 26, u32 variant = 0, u32 width = 0, u32 height = 0) {
     return generateVariant(bytes, seed, variant, width, height);
-}
-std::vector<u8> sourceOverTree(const std::map<std::string, std::string>& files, bool optimize) {
-    SourceCompilationOptions options; options.optimize = optimize;
-    const auto result = compileSource("root.ips", [&](std::string_view name) { return files.at(std::string(name)); }, options);
-    for (const auto& diagnostic : result.diagnostics) INFO(diagnostic.message);
-    REQUIRE(result.succeeded()); return result.bytes;
 }
 }
 
@@ -173,7 +168,7 @@ TEST_CASE("part canvases and blits inherit source-over across nested D4 and scal
               draw{pixel(0,0,#ff000080) pixel(2,1,#0000ff80) layer hidden(alpha=surface.legacy){pixel(1,0,#fff)}
                 p={1.0 to 2.0,0}}})"},
         };
-        const auto bytes = sourceOverTree(sources,optimize);
+        const auto bytes = compileFiles(sources,optimize, true);
         for (const auto size : std::vector<RasterPoint>{{16,12},{32,12},{8,24}})
             for (u32 variant = 0; variant < 8; ++variant) for (const u32 seed : {0u,26u,0xffffffffu}) {
                 const auto result = runSourceOver(bytes,seed,variant,size.x,size.y);

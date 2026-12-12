@@ -59,7 +59,7 @@ u8 quantize(f32 value, const Args& a) {
 }
 }
 
-TEST_CASE("noise masks match scalar pixel-center sampling in every mode and scale", "[noise-mask-v09]") {
+TEST_CASE("noise masks match scalar pixel-center sampling in every mode and scale", "[noise-mask]") {
     const auto file=loadFile(compileChecked("asset t{size 4x3 draw{}}"));
     detail::Execution ex(file); ex.frames.emplace_back();
     for (const auto scale : {Vec2{1,1},Vec2{2,0.5f},Vec2{0.75f,1.5f}}) {
@@ -85,7 +85,7 @@ TEST_CASE("noise masks match scalar pixel-center sampling in every mode and scal
     }
 }
 
-TEST_CASE("noise mask validation and sample traps never publish or retain provisional buffers", "[noise-mask-v09]") {
+TEST_CASE("noise mask validation and sample traps never publish or retain provisional buffers", "[noise-mask]") {
     const auto file=loadFile(compileChecked("asset t{size 1x1 draw{}}"));
     detail::Execution ex(file); ex.frames.emplace_back(); ex.target=RenderTarget::create(1,1,{1,1});
     const f32 inf=std::numeric_limits<f32>::infinity(),nan=std::numeric_limits<f32>::quiet_NaN();
@@ -122,7 +122,7 @@ TEST_CASE("noise mask validation and sample traps never publish or retain provis
     }
 }
 
-TEST_CASE("noise mask memory, zero cases and lifetime are bounded", "[noise-mask-v09]") {
+TEST_CASE("noise mask memory, zero cases and lifetime are bounded", "[noise-mask]") {
     const auto file=loadFile(compileChecked("asset t{size 1x1 draw{}}"));
     detail::Execution ex(file);ex.frames.emplace_back();ex.target=RenderTarget::create(1,1,{1,1});
     for(i32 mode=0;mode<6;++mode)for(i32 n:{1,4,8})for(f32 warp:{0.f,-0.f,0.5f}){
@@ -141,7 +141,7 @@ TEST_CASE("noise mask memory, zero cases and lifetime are bounded", "[noise-mask
     CHECK(shortMask.buffer->coverage==longMask.buffer->coverage);
 }
 
-TEST_CASE("noise masks compose with clips algebra blur morphology and preserve generation RNG", "[noise-mask-v09]") {
+TEST_CASE("noise masks compose with clips algebra blur morphology and preserve generation RNG", "[noise-mask]") {
     const std::string setup="m=noise.mask({-1,0},{5,3},noise.mode_cell_edge,{0.4,0.3},0.2,7,4,0.1,noise.below,0.3)";
     const std::string source="asset t{size 4x3 output point state output mask result identity(m:mask)->mask{return m}draw{before=seed "+setup+
         " m=identity(m)result=m surface.paint(mask.expand(m,0),#fff,blend=surface.source_over)"
@@ -164,7 +164,7 @@ TEST_CASE("noise masks compose with clips algebra blur morphology and preserve g
     }
 }
 
-TEST_CASE("noise mask arguments bind once in signature order and constants remain scalar", "[noise-mask-v09]") {
+TEST_CASE("noise mask arguments bind once in signature order and constants remain scalar", "[noise-mask]") {
     const std::string prefix="asset t{size 1x1 const i32 mode=noise.mode_cell_edge const i32 cmp=noise.below output list point trace "
         "v(n:i32)->vec2{trace={n,0}return {1,1}}i(n:i32)->i32{trace={n,0}return 1}f(n:i32)->f32{trace={n,0}return 0.2}draw{";
     const std::string call="m=noise.mask(warp_amount=f(10),comparison=i(9),softness=f(8),octaves=i(7),seed=i(6),threshold=f(5),frequency=v(4),mode=i(3),size=v(2),origin=v(1))";
@@ -180,7 +180,7 @@ TEST_CASE("noise mask arguments bind once in signature order and constants remai
     CHECK_FALSE(detail::isConstantOperation(*findOpcode(Opcode::NoiseMaskConfig)));
 }
 
-TEST_CASE("noise mask views retain D4 through positive morphology blur and export sharing", "[noise-mask-v09]") {
+TEST_CASE("noise mask views retain D4 through positive morphology blur and export sharing", "[noise-mask]") {
     const auto file=loadFile(compileChecked("asset t{size 8x8 output mask result draw{}}"));
     detail::Execution ex(file);ex.frames.emplace_back();ex.target=RenderTarget::create(8,8,{1,1});
     Args a;a.kind=4;a.softness=0.2f;a.warp=0.3f;

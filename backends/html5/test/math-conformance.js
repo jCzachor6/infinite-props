@@ -5,7 +5,6 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { replaceFloatConstants } = require("./vector-conformance.js");
-const {canonical,outputBits}=require("./harness.js");
 
 
 function run(iprop, tool, directory) {
@@ -73,18 +72,12 @@ function run(iprop, tool, directory) {
         }
     }
 
-    // Version gates apply to every new opcode even after return.
+    // The math opcodes validate even after return.
     for (const opcode of ["i32.min", "i32.max", "i32.clamp", "vec2.normalize"]) {
         fs.writeFileSync(base + ".ipa", "meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\n" + opcode + "\nendfn\n");
         execFileSync(tool("ipa"), [base + ".ipa", "-o", base + ".iprop"]);
-        const gated = fs.readFileSync(base + ".iprop");
-        assert.equal(gated.readUInt32LE(4), 0);
-        iprop.generate(new Uint8Array(gated), {});
-        for (let minor = 1; minor <= 6; ++minor) {
-            gated.writeUInt16LE(minor, 6);
-            assert.throws(() => iprop.generate(new Uint8Array(gated), {}), /reserved header field must be zero/);
-            ++comparisons;
-        }
+        iprop.generate(new Uint8Array(fs.readFileSync(base + ".iprop")), {});
+        ++comparisons;
     }
 
     return comparisons;

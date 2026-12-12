@@ -132,19 +132,22 @@ if(IPROP_BUILD_TESTS)
                     --script res://conformance.gd
                     -- ${CMAKE_BINARY_DIR}/capi-golden
                        ${CMAKE_SOURCE_DIR}/tests/golden)
-        set_tests_properties(godot_conformance PROPERTIES
-            DEPENDS capi_golden
-            TIMEOUT 120)
+        set_tests_properties(godot_conformance PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "godot conformance: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
         add_test(NAME godot_part_outputs COMMAND ${IPROP_GODOT_BINARY}
             --headless --log-file ${CMAKE_BINARY_DIR}/godot-part-outputs.log
             --path ${IPROP_GODOT_PROJECT} --script res://part-outputs.gd
             -- ${CMAKE_BINARY_DIR}/binding-fixtures)
-        set_tests_properties(godot_part_outputs PROPERTIES TIMEOUT 120)
+        # CTest passes on any one PASS expression, so one expression needs both lines.
+        set_tests_properties(godot_part_outputs PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Godot typed parts: PASS[^\n]*\nGodot execution controls: PASS"
+            FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
         add_test(NAME godot_normal_maps COMMAND ${IPROP_GODOT_BINARY}
             --headless --log-file ${CMAKE_BINARY_DIR}/godot-normal-maps.log
             --path ${IPROP_GODOT_PROJECT} --script res://normal-maps.gd
             -- ${CMAKE_BINARY_DIR}/binding-fixtures)
-        set_tests_properties(godot_normal_maps PROPERTIES TIMEOUT 120)
+        set_tests_properties(godot_normal_maps PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Godot normal maps: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
         add_test(NAME godot_material_maps COMMAND ${IPROP_GODOT_BINARY}
             --headless --log-file ${CMAKE_BINARY_DIR}/godot-material-maps.log
             --path ${IPROP_GODOT_PROJECT} --script res://material-maps.gd

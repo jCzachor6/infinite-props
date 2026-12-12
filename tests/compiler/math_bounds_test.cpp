@@ -54,10 +54,10 @@ TEST_CASE("integer bounds select exact overloads in helpers and named calls") {
     }
 }
 
-TEST_CASE("integer overload migration reports exact local types without an artifact") {
+TEST_CASE("integer min, max and clamp assigned to an f32 local report exact types and write no file") {
     for (const auto expression : {"min(1,2)", "max(1,2)", "clamp(1,0,2)"}) {
         const std::string source = "asset t { size 1x1 draw { x=1.0 x=" + std::string(expression) + " } }";
-        const auto result = compileSource("migration.ips", [&](std::string_view) { return source; });
+        const auto result = compileSource("t.ips", [&](std::string_view) { return source; });
         CHECK_FALSE(result.succeeded());
         CHECK(result.bytes.empty());
         REQUIRE(result.diagnostics.size() == 1);
@@ -94,13 +94,6 @@ TEST_CASE("normalize folds finite values and retains unused nonfinite traps") {
                 CHECK(std::string(error.what()).find("vec2.normalize components must be finite") != std::string::npos);
             }
         }
-    }
-}
-
-TEST_CASE("folded integer bounds retain the oldest written format") {
-    for (const std::string expression : {"min(16777217,16777218)", "max(-2147483648,2147483647)",
-                                        "clamp(16777217,16777218,16777216)"}) {
-        const std::string source = "asset t { size 1x1 output point p draw { p={" + expression + ",0} } }";
     }
 }
 
@@ -160,7 +153,7 @@ TEST_CASE("math overloads and normalization preserve argument RNG order and stre
     }
 }
 
-TEST_CASE("new math instructions roundtrip through formatter assembler and compression") {
+TEST_CASE("math instructions roundtrip through the formatter, assembler and compression") {
     const std::string source = R"(asset t {size 1x1 input i32 n=16777217 output point p
       draw{p=vec2.normalize(v={float(clamp(max=2147483647,min=-2147483648,x=n)),
           float(max(y=n,x=min(y=16777218,x=n)))});}})";

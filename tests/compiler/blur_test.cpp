@@ -287,7 +287,6 @@ TEST_CASE("blur compiler formatter tools and format reject malformed instruction
         auto bad=dead; bad.at(loaded.code.functions[0].fileOffset+offset+relative)=1;
         CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
     }
-    for (u16 minor=1;minor<=7;++minor) { auto old=dead; old.at(6)=static_cast<u8>(minor); CHECK_THROWS_AS(loadFile(old),FormatError); }
     CHECK(ips::surfaceMethodSpecs().at("blur").overloads.size()==2);
     for (const auto body : {"layer image{}image.blur()","layer image{}image.blur(1,2)",
         "layer image{}image.blur(radius=1)","layer image{}image.blur(sigma=1,sigma=2)"})

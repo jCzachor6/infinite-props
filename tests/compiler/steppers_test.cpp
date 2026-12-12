@@ -407,7 +407,6 @@ TEST_CASE("stepper binary descriptors constants instructions and references reje
         auto bad=bytes;bad.at(fn.fileOffset+i+1)=1;CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
         bad=bytes;patch16(bad,fn.fileOffset+i+2,65535);CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
     }
-    for (u16 minor=1;minor<7;++minor) {auto bad=bytes;patch16(bad,6,minor);CHECK_THROWS_AS(loadFile(bad),FormatError);}
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: sampler<i32>\nfn draw ( ) -> ( ):\nreturn\nstepper.pick.list 0\nendfn\n"),std::exception);
     CHECK_THROWS_AS(assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\nconst.stepper 0\nendfn\n"),std::exception);
 }

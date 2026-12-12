@@ -155,22 +155,13 @@ TEST_CASE("point builders support 256 pairs and constants share quota", "[point-
     full.push(i32{256}); CHECK_THROWS_AS(detail::stepPointDistributions(full,{Opcode::DistributionBegin,0,4}),Trap);
 }
 
-TEST_CASE("point distribution pools and unreachable opcodes reject corrupt and old files", "[point-distribution]") {
+TEST_CASE("point distribution pools reject corrupt files", "[point-distribution]") {
     const auto bytes = compileChecked(assetPoints("const distribution d=weighted{1:1,2:2}","p={1 to 2 with d,0}"),false);
     const auto file = loadFile(bytes); const auto offset = file.layout.find(SectionId::Distributions)->offset;
     for (const auto& [at,value] : std::initializer_list<std::pair<std::size_t,u32>>{
         {offset,65537},{offset+4,0},{offset+4,0x01000204},{offset+8,2},{offset+8,0x10000},
         {offset+12,2},{offset+16,0xffffffff},{offset+24,1}}) {
         auto bad=bytes; patch32(bad,at,value); CHECK_THROWS_AS(loadFile(bad),FormatError);
-    }
-    for (u16 minor=1;minor<6;++minor) {auto bad=bytes;bad[6]=static_cast<u8>(minor);CHECK_THROWS_AS(loadFile(bad),FormatError);}
-    for (const auto& instruction : {"const.distribution 0","distribution.begin 4","distribution.append 0","distribution.end"}) {
-        const auto dead=assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\nnop\nendfn\n");
-        auto bad=dead; const auto at=loadFile(bad).code.entry().fileOffset+4;
-        const auto opcode = instruction[0]=='c' ? Opcode::ConstDistribution : instruction==std::string("distribution.begin 4") ? Opcode::DistributionBegin :
-            instruction==std::string("distribution.append 0") ? Opcode::DistributionAppend : Opcode::DistributionEnd;
-        bad[at]=static_cast<u8>(opcode);
-        for (u16 minor=1;minor<6;++minor) {bad[6]=static_cast<u8>(minor);CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);}
     }
 }
 
@@ -214,7 +205,7 @@ TEST_CASE("point draws preserve caller and part streams", "[point-distribution]"
     CHECK(empty.frame().stream==26u+0x9e3779b9u);
 }
 
-TEST_CASE("mixed legacy and point distribution records retain transport and exact pool identities", "[point-distribution]") {
+TEST_CASE("mixed parametric and weighted distribution records retain transport and exact pool identities", "[point-distribution]") {
     const std::string declarations="const distribution points=weighted{lo:50,2:20,3:20,4:10} const i32 lo=1 "
         "const distribution same=weighted{1:50,2:20,3:20,4:10} const distribution typed=weighted{1.0:50,2:20,3:20,4:10} "
         "const list<distribution> descriptions=[gaussian(0,2),points,beta(2,3,0,5),same,typed]";

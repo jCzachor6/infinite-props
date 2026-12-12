@@ -10,7 +10,7 @@ const vector=p=>"{"+p.map(numeric).join(",")+"}";
 const pin=r=>({...r,coverage:Buffer.from(r.coverage).toString("hex"),visible:Buffer.from(r.visible).toString("hex")});
 function run(iprop,tool,directory){
     const cases=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/noise-mask.json"))).cases;
-    const base=path.join(directory,"noise-mask-v09");let generations=0,pins=0,traps=0,rejections=0,compilerErrors=0;
+    const base=path.join(directory,"noise-mask-conformance");let generations=0,pins=0,traps=0,rejections=0,compilerErrors=0;
     function compile(source,flags=[]){
         fs.writeFileSync(base+".ips",source);
         execFileSync(tool("ipc"),[base+".ips",...flags,"-o",base+".iprop"],{stdio:"pipe"});

@@ -155,24 +155,13 @@ Prog polyProg(const std::vector<Vec2>& pts, Color c) {
     return prog;
 }
 
-struct UnscaledRun {
-    Canvas canvas;
-    bool trapped = false;
-};
-
-// Runs unscaled on a 32x32 canvas; a failed run keeps the canvas it reached.
-UnscaledRun runUnscaled(const Prog& prog) {
+// Runs unscaled on a 32x32 canvas.
+Canvas runUnscaled(const Prog& prog) {
     const auto bytes = buildProgFile(prog, 32, 32);
     auto loaded = loadFile(bytes);
     VM vm(loaded, GenerationInputs{});
-    UnscaledRun run;
-    try {
-        vm.run();
-    } catch (const Trap&) {
-        run.trapped = true;
-    }
-    run.canvas = vm.canvas();
-    return run;
+    vm.run();
+    return vm.canvas();
 }
 
 // Asserts the VM canvas equals the reference canvas, pixel by pixel.
@@ -350,11 +339,10 @@ TEST_CASE("polygon rows reproduce the per-pixel edge rule for every shape class"
         // A translucent colour exposes a pixel written twice or not at all.
         const Color c{200, 40, 90, static_cast<u8>(shape % 3 == 0 ? 255 : 120)};
         INFO("shape " << shape << " with " << n << " vertices");
-        const auto run = runUnscaled(polyProg(pts, c));
-        REQUIRE_FALSE(run.trapped);
+        const auto canvas = runUnscaled(polyProg(pts, c));
         RefCanvas ref(32, 32);
         ref.poly(pts, c);
-        requireSame(run.canvas, ref);
+        requireSame(canvas, ref);
     }
 }
 
@@ -373,8 +361,7 @@ TEST_CASE("strokes equal the per-pixel distance test, however much of the box is
         Prog prog;
         for (const auto& p : pts) prog.F(p.x).F(p.y).emit(0x5B);
         prog.F(thickness).C(c).emit(cubic ? 0x87 : 0x86);
-        const auto run = runUnscaled(prog);
-        REQUIRE_FALSE(run.trapped);
+        const auto canvas = runUnscaled(prog);
 
         const auto kernel = cubic ? math::BezierKernel::cubic(pts[0], pts[1], pts[2], pts[3])
                                   : math::BezierKernel::quadratic(pts[0], pts[1], pts[2]);
@@ -383,7 +370,7 @@ TEST_CASE("strokes equal the per-pixel distance test, however much of the box is
         for (i32 y = 0; y < 32; ++y)
             for (i32 x = 0; x < 32; ++x)
                 if (kernel.distanceTo({static_cast<f32>(x), static_cast<f32>(y)}) <= radius) ref.pixel(x, y, c);
-        requireSame(run.canvas, ref);
+        requireSame(canvas, ref);
     }
 }
 

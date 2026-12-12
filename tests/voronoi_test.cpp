@@ -80,7 +80,7 @@ void equal(const GeometryData& a,const GeometryData& b) {
 }
 }
 
-TEST_CASE("Voronoi explicit sites cover the rectangle with one shared edge per boundary","[voronoi-v09]") {
+TEST_CASE("Voronoi explicit sites cover the rectangle with one shared edge per boundary","[voronoi]") {
     LoadedFile file;detail::Execution ex(file);
     for (const auto& sites:std::vector<std::vector<Vec2>>{
         {{1,1}},{{0,0},{8,0}},{{0,0},{8,0},{8,6},{0,6}},
@@ -101,7 +101,7 @@ TEST_CASE("Voronoi explicit sites cover the rectangle with one shared edge per b
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("Voronoi generators metric rows and Lloyd preserve a bounded partition","[voronoi-v09]") {
+TEST_CASE("Voronoi generators metric rows and Lloyd preserve a bounded partition","[voronoi]") {
     LoadedFile file;detail::Execution ex(file);
     for (const i32 count:{1,2,5,17,256}) for (const i32 method:{0,1}) for (const f32 jitter:{0.f,1.f}) {
         detail::VoronoiOptions o;o.count=count;o.method=method;o.jitter=jitter;o.seed=-19;
@@ -119,7 +119,7 @@ TEST_CASE("Voronoi generators metric rows and Lloyd preserve a bounded partition
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("Voronoi neutral parameters are bit identical and grid partial rows are centered","[voronoi-v09]") {
+TEST_CASE("Voronoi neutral parameters are bit identical and grid partial rows are centered","[voronoi]") {
     LoadedFile file;detail::Execution ex(file);
     detail::VoronoiOptions o;o.count=7;o.seed=18;
     const auto base=detail::generatedVoronoi(ex,{0,0},{12,8},o);
@@ -135,7 +135,7 @@ TEST_CASE("Voronoi neutral parameters are bit identical and grid partial rows ar
     for(u32 i=0;i<grid->sites.size();++i)CHECK(lloyd->sites[i]==grid->regions[i].center);
 }
 
-TEST_CASE("Voronoi handles translated and nearly degenerate representable geometry","[voronoi-v09]") {
+TEST_CASE("Voronoi handles translated and nearly degenerate representable geometry","[voronoi]") {
     LoadedFile file;detail::Execution ex(file);
     for(const f32 delta:{-0.0000005f,0.f,0.0000005f}) {
         const std::array<Vec2,4> sites{{{2,2},{6,2},{6,6+delta},{2,6}}};
@@ -159,7 +159,7 @@ TEST_CASE("Voronoi handles translated and nearly degenerate representable geomet
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("Voronoi rejects invalid domains and refunds scratch on quota traps","[voronoi-v09]") {
+TEST_CASE("Voronoi rejects invalid domains and refunds scratch on quota traps","[voronoi]") {
     LoadedFile file;detail::Execution ex(file);
     const auto reject=[&](detail::VoronoiOptions o) {
         CHECK_THROWS_AS(detail::generatedVoronoi(ex,{0,0},{8,8},o),Trap);CHECK(ex.resources.bytes==0);
@@ -186,7 +186,7 @@ TEST_CASE("Voronoi rejects invalid domains and refunds scratch on quota traps","
     CHECK_THROWS_AS(detail::generatedVoronoi(ex,{0,0},{8,8},o),Trap);CHECK(ex.resources.bytes==kMaxGenerationData-100);
 }
 
-TEST_CASE("Voronoi shared arena boundaries include every Lloyd iteration","[voronoi-v09]") {
+TEST_CASE("Voronoi shared arena boundaries include every Lloyd iteration","[voronoi]") {
     LoadedFile file;
     detail::VoronoiOptions o;o.count=7;o.seed=18;o.relax=4;o.rowBias=1;o.direction={3,4};
     {
@@ -206,7 +206,7 @@ TEST_CASE("Voronoi shared arena boundaries include every Lloyd iteration","[voro
     CHECK(low>0);CHECK(low<1<<20);
 }
 
-TEST_CASE("Voronoi language overloads queries helpers and format round trips execute","[voronoi-v09]") {
+TEST_CASE("Voronoi language overloads queries helpers and format round trips execute","[voronoi]") {
     // The constructor is a builtin like any other: a helper cannot take its name.
     CHECK_THROWS_WITH(compile("asset t{size 1x1 voronoi(v:i32)->i32{return v+1}draw{}}"),
         "function 'voronoi' has the name of a builtin; choose another name");

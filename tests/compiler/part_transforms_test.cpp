@@ -96,7 +96,7 @@ asset t { input i32 a = 0 input i32 v = 0
     REQUIRE(vm.result().image.at(0, 0) == Color{255, 0, 0, 255});
 
     // The rot 90 of the 4x4 part lands (0,0) at (0,3) — the (dx, dy) =
-    // (sy, w-1-sx) mapping (spec §10.5, y grows downward).
+    // (sy, w-1-sx) mapping (y grows downward).
     const std::string rotated = R"(
 import wing from "wing.ips"
 asset t { input i32 a = 0 input i32 v = 0
@@ -262,7 +262,7 @@ asset t { input i32 a = 0 input i32 v = 0
     ips::checkAsset(part, {});
     ips::checkAsset(root, {{"tile", partInfoOf(part.asset)}});
     const auto bytes = compileProgram(root, {{"tile", &part}});
-    // The v0.3 contract (no parts section) publishes the D4 bounds alone,
+    // Without a parts section the file publishes the D4 bounds alone,
     // so minNum's signed zero is observable.
     std::string text = disassemble(bytes);
     text.replace(text.find(" instance:"), 10, ":");

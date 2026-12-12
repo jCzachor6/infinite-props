@@ -258,7 +258,6 @@ TEST_CASE("surface.normal preflights the arena and releases its scratch", "[norm
         result = i32{0}; CHECK(fixture.ex.resources.bytes == 0);
         for (int i = 0; i < 50; ++i) (void)fixture.run(handle, 3.f, sigma);
         CHECK(fixture.ex.resources.bytes == 0);
-        CHECK(fixture.ex.resources.bytes == 0);
         fixture.ex.resources.bytes = kMaxGenerationData - resultBytes - scratchBytes + 1;
         const auto occupied = fixture.ex.resources.bytes;
         CHECK(fixture.reason(handle, 3.f, sigma, mask ? 1 : 0) == ErrorReason::OutOfMemory);
@@ -400,7 +399,7 @@ TEST_CASE("normal outputs publish nothing when unwritten and reject colour layer
     catch (const Trap& error) { CHECK(std::string(error.what()) == "dynamic parts do not support direction layers"); }
 }
 
-TEST_CASE("surface.normal runs under the 60 percent tariff and feeds a normal output", "[normal]") {
+TEST_CASE("surface.normal feeds a normal output", "[normal]") {
     // A 4x4 root: an opaque 2x2 block, its alpha as height, published.
     const std::string source = "meta: size=4x4\ntypes: layer mask\nexport: normal relief root\nfn draw ( ) -> ( ):\nlocals: layer\n"
         "layer.begin 0 2\nconst.f32 1.0\nconst.f32 1.0\nconst.f32 2.0\nconst.f32 2.0\nconst.color #ffffffff\nrect\nend\n";
@@ -420,7 +419,7 @@ TEST_CASE("surface.normal runs under the 60 percent tariff and feeds a normal ou
     CHECK(pixels.at(1, 1).g + pixels.at(1, 2).g == 255);
 }
 
-TEST_CASE("normal exports and new aux values survive tools and reject malformed wire data", "[normal]") {
+TEST_CASE("normal exports and aux values survive tools and reject malformed wire data", "[normal]") {
     const auto bytes = assemble(publishing("export: normal relief root", "layer.begin 0 3",
         "local.get 0\nmask.from\nconst.f32 1.0\nconst.f32 0.5\nsurface.normal 1\nlocal.set 1\n"
         "local.get 1\nconst.f32 2.0\nconst.f32 0.0\nsurface.normal\ndrop\n"));

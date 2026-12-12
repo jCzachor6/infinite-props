@@ -20,15 +20,6 @@
 using namespace iprop;
 using namespace compiler_test;
 namespace {
-std::vector<u8> compileRoot(const std::map<std::string, std::string>& sources, bool optimize) {
-    SourceCompilationOptions options; options.optimize = optimize; options.compress = false;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    std::string diagnostics;
-    for (const auto& diagnostic : result.diagnostics) diagnostics += diagnostic.message + "\n";
-    INFO(diagnostics);
-    REQUIRE(result.succeeded());
-    return result.bytes;
-}
 std::vector<u32> outputBits(const RunOutcome& outcome) {
     std::vector<u32> bits;
     for (const auto& output : outcome.outputs) {
@@ -82,8 +73,8 @@ TEST_CASE("optimization keeps every constant pool operand consistent", "[review]
     p = {q + v[0] + float(w[1]), ys[1].pick() + y}
   }
 })";
-    const auto plain = compileRoot({{"root.ips", source}}, false);
-    const auto optimized = compileRoot({{"root.ips", source}}, true);
+    const auto plain = compileFiles({{"root.ips", source}}, false);
+    const auto optimized = compileFiles({{"root.ips", source}}, true);
     for (const u32 seed : {0u, 7u, 26u, 0xffffffffu}) {
         INFO("seed " << seed);
         const auto a = execute(plain, seed), b = execute(optimized, seed);
@@ -97,7 +88,7 @@ TEST_CASE("surface.paint lowers and formats through its overloads", "[review]") 
         "surface.paint(image) surface.paint(image, surface.source_over) surface.paint(source = image, blend = surface.legacy) "
         "surface.paint(region, #ff0000) surface.paint(region, color = #00ff00, blend = surface.source_over) "
         "surface.paint(source = region, color = #0000ff) } }";
-    const auto bytes = compileRoot({{"root.ips", source}}, false);
+    const auto bytes = compileFiles({{"root.ips", source}}, false);
     const auto text = disassemble(bytes);
     std::vector<std::string> paints;
     for (std::size_t at = text.find("surface.paint"); at != std::string::npos; at = text.find("surface.paint", at + 1))
@@ -107,7 +98,7 @@ TEST_CASE("surface.paint lowers and formats through its overloads", "[review]") 
     // The formatter binds the same overloads without types.
     const auto formatted = ips::formatProgram(ips::parse(source));
     CHECK(ips::formatProgram(ips::parse(formatted)) == formatted);
-    CHECK(stripDebug(compileRoot({{"root.ips", formatted}}, false)) == stripDebug(bytes));
+    CHECK(stripDebug(compileFiles({{"root.ips", formatted}}, false)) == stripDebug(bytes));
 }
 
 TEST_CASE("part output slots skip resource outputs wherever they are declared", "[review]") {
@@ -118,7 +109,7 @@ TEST_CASE("part output slots skip resource outputs wherever they are declared", 
                      "output circle c draw { layer image { pixel(0, 0, #fff) } l = image m = mask.from(image) n = mask.from(image) "
                      "a = {1, 2} r = {3, 4, 5, 6} c = {7, 8, 9} } }"}};
     for (const bool optimize : {false, true}) {
-        const auto outcome = execute(compileRoot(sources, optimize), 3);
+        const auto outcome = execute(compileFiles(sources, optimize), 3);
         REQUIRE(outcome.outputs.size() >= 3);
         CHECK(outcome.outputs[0].points.at(0).x == 1.f);
         CHECK(outcome.outputs[0].points.at(0).y == 2.f);
@@ -164,14 +155,14 @@ TEST_CASE("every pool-indexing operand names its pool", "[review]") {
 }
 
 TEST_CASE("list polygons and variadic polygons lower through their own instruction", "[review]") {
-    const auto text = disassemble(compileRoot({{"root.ips", "asset t { size 8x8 draw { "
+    const auto text = disassemble(compileFiles({{"root.ips", "asset t { size 8x8 draw { "
         "poly([{0, 0}, {4, 0}, {0, 4}], #ffffff) poly(0, 0, 4, 0, 0, 4, #ff0000) } }"}}, false));
     CHECK(text.find("poly.list\n") != std::string::npos);
     CHECK(text.find("poly 3\n") != std::string::npos);
 }
 
 TEST_CASE("every read of a palette shares one collection constant", "[review]") {
-    const auto bytes = compileRoot({{"root.ips", "asset t { size 1x1 output point p palette values = [3, 1, 2] "
+    const auto bytes = compileFiles({{"root.ips", "asset t { size 1x1 output point p palette values = [3, 1, 2] "
         "draw { a = list.len(values) b = values.sort() p = {a + list.len(b), values[0] + b[0]} } }"}}, false);
     const auto file = loadFile(bytes);
     CHECK(file.collections.lists.size() == 1);

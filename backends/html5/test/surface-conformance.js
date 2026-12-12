@@ -4,14 +4,14 @@ const {renderSource, renderArguments} = require("./authored-fixtures.js");
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const crypto = require("node:crypto"), {execFileSync, spawnSync} = require("node:child_process");
 const {decodePng} = require("./png.js");
-const {canonical,instructions,outputBits,sections}=require("./harness.js");
+const {canonical,instructions,outputBits,sections,rejected,trapped}=require("./harness.js");
 const repo = path.resolve(__dirname,"../../..");
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const bits = result => outputBits(result.outputs);
 function run(iprop,tool,directory) {
     const base=path.join(directory,"surfaces"), seeds=[0,1,7,26,0xffffffff];
     let comparisons=0,traps=0,rejections=0,pins=0;
-    const preserved=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/legacy-oracles-v0.6.json"),"utf8"));
+    const preserved=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/frozen-generations.json"),"utf8"));
     const panel=preserved.cases.find(c=>c.source.endsWith("direct-panel-reference"));
     function compile(source,opt=true,suffix="") {
         const input=base+suffix+".ips",binary=base+suffix+".iprop";fs.writeFileSync(input,source);
@@ -28,7 +28,7 @@ function run(iprop,tool,directory) {
         assert.deepEqual({x:wasm.width,y:wasm.height},native.size,"surface dimensions");
         ++comparisons;return {rgba_sha256:sha(image.data),outputs_sha256:sha(JSON.stringify(canonical(native.outputs))),outputs:native.outputs,data:image.data};
     }
-    // Expected pixels/outputs come from unmodified stage-7 tools, not the new
+    // Expected pixels/outputs come from an earlier runtime, not the current
     // capture/compositor. Every compiler configuration and IPA uses those pins.
     for(const opt of [false,true])for(const debug of [false,true])for(const compressed of [false,true]) {
         const binary=base+"-panel.iprop";
@@ -45,15 +45,13 @@ function run(iprop,tool,directory) {
     const part=preserved.cases.find(c=>c.source.endsWith("part-targets"));
     const tree=path.join(directory,"surface-tree");fs.mkdirSync(tree);
     function captured(text) {
-        // Re-author the archived selection as an ordinary declared input.
-        text=text.replace(/\bvariants\s+\d+/g,"input i32 v=0").replace(/\barchetypes\s+\d+/g,"")
-            .replace(/\.draw\(seed,0,0,/g,".draw(seed,");
+        text=renderSource(text);
         const start=text.indexOf("draw{");return text.slice(0,start)+"draw{layer image{"+text.slice(start+5,-2)+"}surface.paint(image)}}";}
     for(const opt of [false,true]) {
         for(const [name,text] of Object.entries(part.source_texts))fs.writeFileSync(path.join(tree,name),captured(text));
         const binary=path.join(tree,"tree.iprop");execFileSync(tool("ipc"),[path.join(tree,"root.ips"),...(opt?[]:["--no-opt"]),"-o",binary]);
         for(const expected of part.generations) {
-            const actual=generate(binary,expected.seed,{sizeX:expected.arguments.sizeX,sizeY:expected.arguments.sizeY,uniforms:{v:expected.arguments.variant}});
+            const actual=generate(binary,expected.seed,renderArguments(expected.arguments));
             assert.equal(actual.rgba_sha256,expected.rgba_sha256,"preserved part/D4/scale pixels");
             assert.equal(actual.outputs_sha256,expected.outputs_sha256,"preserved part outputs/isolation");++pins;
         }
@@ -81,19 +79,14 @@ function run(iprop,tool,directory) {
         }
     }
     generate(compile("asset t{size 1024x1024 echo(image:layer)->layer{return image}draw{layer image{}for i in 0..10000{copy=echo(image)}}}",false,"-shared"));
-    function trap(binary,message) {
-        const png=base+"-trap.png",native=spawnSync(tool("ipgen"),[binary,"-o",png],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.match(native.stderr,message);assert.equal(fs.existsSync(png),false);
-        assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-trap.png");++traps;}
     for(const opt of [false,true])for(const source of ["asset t{size 1x1 draw{if(false){layer image{}}surface.paint(image)}}",
         "asset t{input i32 v=0 size 1x1 draw{layer image{x=1/(v-v)}}}"])
         trap(compile(source,opt),/layer is unassigned|divide by zero/);
     function assembly(text) {fs.writeFileSync(base+".ipa",text);execFileSync(tool("ipa"),[base+".ipa","-o",base+"-asm.iprop"]);return base+"-asm.iprop";}
     trap(assembly("meta: size=1x1\ntypes: layer\nfn draw (  ) -> ( ):\ncall nested\nreturn\nendfn\nfn nested ( ) -> ( ):\nlocals: layer\nlayer.begin 0\ncall nested\nend\nreturn\nendfn\n"),/surface scope depth exceeds 32/);
     trap(assembly("meta: size=1024x1024\ntypes: layer\nfn draw (  ) -> ( ):\nlocals: layer\n"+"layer.begin 0\n".repeat(16)+"end\n".repeat(16)+"return\nendfn\n"),/64 MiB/);
-    function reject(data) {const binary=base+"-bad.iprop";fs.writeFileSync(binary,data);const native=spawnSync(tool("ipval"),[binary],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;}
+    function reject(data){rejected(iprop,tool,base+"-bad.iprop",data);++rejections;}
     const valid=Buffer.from(fs.readFileSync(compile("asset t{input i32 v=0 size 1x1 draw{layer image(alpha=surface.legacy){}surface.paint(image,blend=surface.legacy)}}",false,"-wire")));
     const parsed=instructions(valid),types=sections(valid).get(6);
     for(const [at,value] of [[types+4,255],[types+5,0],[types+6,1],[types+7,1]]){const bad=Buffer.from(valid);bad[at]=value;reject(bad);}
@@ -104,8 +97,8 @@ function run(iprop,tool,directory) {
         const bad=Buffer.from(valid);bad.writeUInt16LE(3,at+2);reject(bad);
         const aux=Buffer.from(valid);aux[at+1]=1;reject(aux);
     }
-    const old=Buffer.from(valid);old.writeUInt16LE(5,6);reject(old);
-    // Dead-code version gates without a Types section, and a wrong paint type.
+    // Dead code is validated too: a layer without a Types section, an unknown
+    // paint mode, and a wrong paint type.
     for(const opcode of [0xc6,0xc7]) {
         const binary=assembly("meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\nnop\nendfn\n");
         const data=Buffer.from(fs.readFileSync(binary)),dead=instructions(data).find(i=>data[i]===0);

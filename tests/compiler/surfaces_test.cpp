@@ -22,6 +22,8 @@ using namespace iprop;
 using test_support::patch16;
 using compiler_test::rejectSource;
 using compiler_test::compileChecked;
+using compiler_test::compileFiles;
+using compiler_test::Sources;
 namespace {
 GenerationResult surfaceResult(const std::vector<u8>& bytes, u32 seed = 26, u32 width = 0, u32 height = 0) {
     const auto file = loadFile(bytes); validate(file); VM vm(file, {seed,width,height,{}}); vm.run(); return vm.result();
@@ -36,13 +38,6 @@ void sameOutputs(const GenerationResult& a, const GenerationResult& b) {
             CHECK(std::bit_cast<u32>(a.outputs[i].points[j].y) == std::bit_cast<u32>(b.outputs[i].points[j].y));
         }
     }
-}
-using Sources = std::map<std::string, std::string>;
-std::vector<u8> surfaceTree(const Sources& sources, bool optimize) {
-    SourceCompilationOptions options; options.optimize = optimize;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    for (const auto& diagnostic : result.diagnostics) INFO(diagnostic.message);
-    REQUIRE(result.succeeded()); return result.bytes;
 }
 }
 
@@ -134,7 +129,7 @@ TEST_CASE("captured part trees retain D4 placement scale outputs and isolated RN
           layer image{leaf.draw(seed,at={3,2},rot=90,mirror_y=1) p=leaf.outputs.p pixel(6,4,#00ff00)} surface.paint(image)
         }})";
         for (const bool optimize : {false,true}) {
-            const auto a = surfaceTree(captured,optimize), b = surfaceTree(reference,optimize);
+            const auto a = compileFiles(captured,optimize, true), b = compileFiles(reference,optimize, true);
             for (const auto size : std::vector<RasterPoint>{{16,12},{32,12},{8,24}}) for (const u32 seed : {0u,26u,0xffffffffu}) {
                 const auto actual = surfaceResult(a,seed,size.x,size.y), expected = surfaceResult(b,seed,size.x,size.y);
                 CHECK(actual.image.pixels == expected.image.pixels); sameOutputs(actual,expected);
@@ -219,7 +214,6 @@ TEST_CASE("layer descriptors scopes and modes survive tools and reject malformed
             bad=bytes;bad.at(at+1)=1;CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
         }
     }
-    auto old=bytes;patch16(old,6,5);CHECK_THROWS_AS(loadFile(old),FormatError);
     for(const std::string dead:{"layer.begin 0 4\nend\n", "layer.begin 65535\nend\n", "surface.paint 3\n"})
         CHECK_THROWS_AS(assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\n"+dead+"endfn\n"),std::exception);
 }

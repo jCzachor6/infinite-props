@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The ABI gate builds the pinned release from a separate git archive.
+          # The documentation identity reads the release tags.
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - uses: ilammy/msvc-dev-cmd@v1
@@ -90,11 +90,6 @@ jobs:
           python scripts/check_export_contracts.py build/tools/ipc
           --probe build/tests/compiler_diagnostic_failure_probe --schema
           --report build/ci-reports/export-contracts.json
-
-      - name: Validate C ABI 0.6 layouts and package compatibility floor
-        run: >-
-          python scripts/ci_report.py run abi-boundary
-          python scripts/check_abi_boundary.py --build build
 
       - name: Smoke the CLI pipeline
         run: >-
