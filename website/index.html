@@ -108,7 +108,7 @@
           <p class="butterfly-results__label">butterflies generated</p>
           <div class="butterfly-results__progress" role="progressbar" aria-label="Butterflies generated" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0" data-butterfly-progress><span></span></div>
           <div class="butterfly-results__time"><span>Avg generation</span><strong><output data-butterfly-average>—</output> <small>ms / butterfly</small></strong></div>
-          <table class="butterfly-parts">
+          <table class="butterfly-times">
             <thead><tr><th scope="col">Part</th><th scope="col">Avg ms</th></tr></thead>
             <tbody>
               <tr><th scope="row"><i class="butterfly-dot butterfly-dot--fore" aria-hidden="true"></i>Forewing</th><td><output data-butterfly-time="forewing">—</output></td></tr>
@@ -137,8 +137,8 @@
       <div class="first-prop__text">
         <p class="eyebrow">The simplest example</p>
         <h2 class="section-title" id="first-prop-title">One program, <b>a whole top&#8209;down forest</b></h2>
-        <p class="lead">A program does not describe one picture. It describes a <em>kind</em> of thing, and a seed picks one. This tree is three small files: <code>tree.ips</code> lays rings of leaf clumps and opens gaps in the crown, <code>clump.ips</code> draws one clump, and <code>foliage.ips</code> holds the leaf colours they share. Each tree also makes its own normal map from the same seed, and the page uses it to shade the forest under a lamp.</p>
-        <div class="code-tabs" data-code-tabs>
+        <p class="lead">A program does not describe one picture. It describes a <em>kind</em> of thing, and a seed picks one. This tree is three small files: <code>tree.ips</code> lays rings of leaf clumps and opens gaps in the crown, <code>clump.ips</code> draws one clump, and <code>foliage.ips</code> holds the leaf colours they share. Each tree also makes its own normal map and a map of how much light passes through its leaves, and the page uses both to light the forest under a lamp.</p>
+        <div class="code-tabs code-tabs--fold" data-code-tabs>
           <div class="code-tabs__bar">
             <div role="tablist" aria-label="The tree's source files">
             <button class="code-tabs__tab" type="button" role="tab" id="code-tab-tree" aria-controls="code-panel-tree" aria-selected="true" data-file="intro/tree.ips">tree.ips</button>
@@ -150,6 +150,7 @@
           <pre class="code-sample" role="tabpanel" id="code-panel-tree" aria-labelledby="code-tab-tree" tabindex="0"><code><!-- @code intro/tree.ips --></code></pre>
           <pre class="code-sample" role="tabpanel" id="code-panel-clump" aria-labelledby="code-tab-clump" tabindex="0" hidden><code><!-- @code intro/clump.ips --></code></pre>
           <pre class="code-sample" role="tabpanel" id="code-panel-foliage" aria-labelledby="code-tab-foliage" tabindex="0" hidden><code><!-- @code intro/foliage.ips --></code></pre>
+          <button class="code-tabs__expand" type="button" aria-expanded="false" aria-controls="code-panel-tree code-panel-clump code-panel-foliage" data-code-expand hidden><span>Show the whole file</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
         </div>
       </div>
       <div class="first-prop__live">
@@ -279,7 +280,7 @@
           <span class="autoroll__dot" aria-hidden="true"></span><span data-autoroll-label>Auto-roll on</span>
         </button>
         <span class="showcase__divider" aria-hidden="true"></span>
-        <p class="showcase__more">Looking for more? <strong>The asset store is now available.</strong></p>
+        <p class="showcase__more">Looking for more?</p>
         <a class="btn btn--primary" href="https://iprop.store/" rel="noopener external">Visit the asset store</a>
         <p class="showcase__status" data-showcase-status role="status">Starting the interpreter…</p>
       </div>

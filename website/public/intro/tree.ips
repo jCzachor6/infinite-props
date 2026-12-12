@@ -7,8 +7,10 @@ import foliage from "foliage.ips"
 asset Tree {
   size 176x176
   origin 88,88
-  // What a game's lights see: the direction each pixel faces.
+  // What a game's lights see: the direction each pixel faces,
+  // and how much light passes through the leaves.
   output normal relief
+  output subsurface glow
 
   // Most crowns are dense; a few open up.
   const distribution dense = gaussian(mean=0.2, sigma=0.3)
@@ -49,6 +51,14 @@ asset Tree {
       surface.paint(gaps, color.normal(0.0, 0.0, 1.0))
     }
     relief = slopes
+    // Light passes through thin leaves: most at the rim of the crown,
+    // little through its dense middle, none where the crown opens.
+    layer through(alpha=surface.source_over) {
+      surface.paint(shape, #a0a0a0)
+      surface.paint(mask.shrink(shape, 9), #404040)
+      surface.paint(gaps, #000000)
+    }
+    glow = through
   }
 
   // Three rings of clumps, as leaves (facing=0) or as directions (1).

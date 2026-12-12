@@ -60,6 +60,7 @@ schema **8**.
 - The examples that ran out of fuel, the 0.6 preview scenes and `benchmarks/`:
   its timing and allocation tools and its historical measurements of 0.5 to
   0.8 remain in the history.
+- The website's Catemon page (`/catemon/`) and its program `catemon-1.iprop`.
 
 ### Changed
 

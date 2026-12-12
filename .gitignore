@@ -36,7 +36,6 @@ bin/
 !examples/portrait-sheet.png
 !examples/showcase/readme-collection.png
 !website/public/social-preview.png
-!website/public/catemon/social-preview.png
 
 # Website
 website/node_modules/

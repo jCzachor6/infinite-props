@@ -26,14 +26,20 @@ export const startRuntime = (root = "") => (window as unknown as {
     createIpropModule(options: { locateFile(): string }): Promise<Runtime>;
 }).createIpropModule({ locateFile: () => root + "iprop.wasm" });
 
-// One render as an image, its normal map when the prop publishes one, and its
-// outputs; the RGBA view into the module heap is copied at once.
+// One render as an image, its normal and subsurface maps when the prop
+// publishes them, and its outputs; the RGBA views into the module heap are
+// copied at once.
 export function render(runtime: Runtime, file: Uint8Array, seed: number, uniforms: Uniforms = {}) {
     const result = runtime.generate(file, seed >>> 0, 0, 0, uniforms);
-    const normal = result.images?.find((image) => image.kind === 1);
+    const image = (kind: number) => {
+        const found = result.images?.find((image) => image.kind === kind);
+        return found ? new ImageData(new Uint8ClampedArray(found.data), found.width, found.height) : null;
+    };
     return {
         image: new ImageData(new Uint8ClampedArray(result.data), result.width, result.height),
-        normal: normal ? new ImageData(new Uint8ClampedArray(normal.data), normal.width, normal.height) : null,
+        normal: image(1),
+        // Kind 7: how much light passes through, the same value in R, G and B.
+        subsurface: image(7),
         outputs: result.outputs,
     };
 }
