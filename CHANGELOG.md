@@ -34,6 +34,8 @@ schema **8**.
     through, as in an ear against the light.
   - `thickness` (8): 0 for a thin film, 255 for the full thickness of the
     volume.
+  - `clearcoat` (9): 0 without a coat, 255 for a full clear coat, such as
+    varnish or a wet film.
 
 ### Removed
 

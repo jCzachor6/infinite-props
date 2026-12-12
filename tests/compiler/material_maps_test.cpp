@@ -71,7 +71,8 @@ TEST_CASE("material map kinds have fixed tags, names, channels and backgrounds",
     CHECK(static_cast<u32>(AuxImageKind::Transmission) == 6);
     CHECK(static_cast<u32>(AuxImageKind::Subsurface) == 7);
     CHECK(static_cast<u32>(AuxImageKind::Thickness) == 8);
-    CHECK(kAuxImageKinds == 8);
+    CHECK(static_cast<u32>(AuxImageKind::Clearcoat) == 9);
+    CHECK(kAuxImageKinds == 9);
     CHECK(std::string(auxImageKindName(1)) == "normal");
     for (const u32 kind : {2u, 3u, 4u}) CHECK(auxImageKindInfo(kind)->holds == AuxImageHolds::Value);
     CHECK(auxImageKindInfo(1)->holds == AuxImageHolds::Direction);
@@ -81,7 +82,7 @@ TEST_CASE("material map kinds have fixed tags, names, channels and backgrounds",
     CHECK(std::string(auxImageKindName(2)) == "roughness");
     CHECK(std::string(auxImageKindName(4)) == "ao");
     CHECK(auxImageKindName(0) == nullptr);
-    CHECK(auxImageKindName(9) == nullptr);
+    CHECK(auxImageKindName(10) == nullptr);
     CHECK(auxImageKindInfo(2)->background == Color{255, 255, 255, 255});
     CHECK(auxImageKindInfo(3)->background == Color{0, 0, 0, 255});
     CHECK(auxImageKindInfo(4)->background == Color{255, 255, 255, 255});

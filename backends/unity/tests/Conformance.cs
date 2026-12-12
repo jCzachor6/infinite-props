@@ -128,6 +128,7 @@ static class Conformance
         (ImageKind.Transmission, "transmission", "pane"),
         (ImageKind.Subsurface, "subsurface", "flesh"),
         (ImageKind.Thickness, "thickness", "depth"),
+        (ImageKind.Clearcoat, "clearcoat", "varnish"),
     };
     // Material maps (spec/material-maps.md) against the CLI-rendered shared fixture.
     static void MaterialMaps(string path)

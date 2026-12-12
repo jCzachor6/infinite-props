@@ -21,6 +21,7 @@ const KINDS = [
     [6, "transmission", "pane"],
     [7, "subsurface", "flesh"],
     [8, "thickness", "depth"],
+    [9, "clearcoat", "varnish"],
 ];
 // The material maps: every kind but the normal map.
 const MAPS = KINDS.slice(1);

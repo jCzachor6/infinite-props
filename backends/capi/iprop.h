@@ -1006,6 +1006,7 @@ typedef uint32_t iprop_aux_image_kind;
 #define IPROP_AUX_IMAGE_TRANSMISSION UINT32_C(6) /* one value in R, G and B: 0 opaque, 255 all light passes through */
 #define IPROP_AUX_IMAGE_SUBSURFACE UINT32_C(7) /* one value in R, G and B: 0 none, 255 all light scatters through */
 #define IPROP_AUX_IMAGE_THICKNESS UINT32_C(8) /* one value in R, G and B: 0 a thin film, 255 the full thickness */
+#define IPROP_AUX_IMAGE_CLEARCOAT UINT32_C(9) /* one value in R, G and B: 0 no coat, 255 a full coat */
 typedef uint32_t iprop_aux_image_source;
 #define IPROP_AUX_IMAGE_AUTHORED UINT32_C(1)
 #define IPROP_AUX_IMAGE_DERIVED UINT32_C(2)

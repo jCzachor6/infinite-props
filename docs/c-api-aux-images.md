@@ -85,6 +85,7 @@ use the main image's alpha for coverage.
 | `IPROP_AUX_IMAGE_TRANSMISSION` | 6 | one value in R, G and B: 0 opaque, 255 all light passes through | 0 | red (`KHR_materials_transmission`; Bevy `specular_transmission_texture`) |
 | `IPROP_AUX_IMAGE_SUBSURFACE` | 7 | one value in R, G and B: 0 none, 255 all light scatters through | 0 | alpha (`KHR_materials_diffuse_transmission`; Bevy `diffuse_transmission_texture`): copy red there |
 | `IPROP_AUX_IMAGE_THICKNESS` | 8 | one value in R, G and B: 0 a thin film, 255 the full thickness | 255 | green (`KHR_materials_volume`; Bevy `thickness_texture`) |
+| `IPROP_AUX_IMAGE_CLEARCOAT` | 9 | one value in R, G and B: 0 no coat, 255 a full coat | 0 | red (`KHR_materials_clearcoat`; Bevy `clearcoat_texture`) |
 
 Every map but emission is linear data: upload it like a normal map, without
 an sRGB transfer. A map that holds one value keeps it in R, G and B, so any

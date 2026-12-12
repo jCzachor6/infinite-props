@@ -86,7 +86,8 @@ private val imageKinds = listOf(
     Triple(ImageKind.EMISSION, "emission", "glow"),
     Triple(ImageKind.TRANSMISSION, "transmission", "pane"),
     Triple(ImageKind.SUBSURFACE, "subsurface", "flesh"),
-    Triple(ImageKind.THICKNESS, "thickness", "depth"))
+    Triple(ImageKind.THICKNESS, "thickness", "depth"),
+    Triple(ImageKind.CLEARCOAT, "clearcoat", "varnish"))
 
 /** Material maps (spec/material-maps.md) against the CLI-rendered shared fixture. */
 fun verifyMaterialMaps(load: (String) -> ByteArray) {

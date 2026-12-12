@@ -30,6 +30,7 @@ constexpr KindEntry kKinds[] = {
     {IPROP_AUX_IMAGE_TRANSMISSION, "transmission", "pane"},
     {IPROP_AUX_IMAGE_SUBSURFACE, "subsurface", "flesh"},
     {IPROP_AUX_IMAGE_THICKNESS, "thickness", "depth"},
+    {IPROP_AUX_IMAGE_CLEARCOAT, "clearcoat", "varnish"},
 };
 constexpr std::uint32_t kCount = static_cast<std::uint32_t>(std::size(kKinds));
 }

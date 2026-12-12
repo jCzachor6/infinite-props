@@ -321,11 +321,11 @@ enum class InputType { Color, F32, U32, I32 };
 // kinds. A normal output is a layer export whose value is a direction layer,
 // a material map one whose value is a colour layer; the root's are published
 // to the host as images beside the main one.
-enum class OutputKind { Point, Rect, Circle, Mask, Layer, Part, Normal, Roughness, Metallic, Ao, Emission, Transmission, Subsurface, Thickness };
+enum class OutputKind { Point, Rect, Circle, Mask, Layer, Part, Normal, Roughness, Metallic, Ao, Emission, Transmission, Subsurface, Thickness, Clearcoat };
 // The image outputs end the enumeration, in image-kind order: the word after
 // `output` of each, whose position + 1 is its image kind (the record's image
 // kind and the C API's tag).
-inline constexpr const char* kImageOutputWords[] = {"normal", "roughness", "metallic", "ao", "emission", "transmission", "subsurface", "thickness"};
+inline constexpr const char* kImageOutputWords[] = {"normal", "roughness", "metallic", "ao", "emission", "transmission", "subsurface", "thickness", "clearcoat"};
 inline constexpr unsigned kImageOutputs = sizeof(kImageOutputWords) / sizeof(kImageOutputWords[0]);
 // The image kind of an image output, or 0.
 constexpr unsigned imageKindOf(OutputKind kind) {
@@ -336,7 +336,7 @@ constexpr unsigned imageKindOf(OutputKind kind) {
 constexpr OutputKind imageOutputKind(unsigned image) {
     return static_cast<OutputKind>(static_cast<unsigned>(OutputKind::Normal) + image - 1);
 }
-static_assert(imageKindOf(OutputKind::Thickness) == kImageOutputs, "every image output has a word");
+static_assert(imageKindOf(OutputKind::Clearcoat) == kImageOutputs, "every image output has a word");
 // An output that publishes an image of the root: normal or a material map.
 constexpr bool isImageOutput(OutputKind kind) { return imageKindOf(kind) != 0; }
 constexpr bool isResourceOutput(OutputKind kind) {

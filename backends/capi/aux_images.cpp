@@ -15,6 +15,7 @@ static_assert(IPROP_AUX_IMAGE_EMISSION == static_cast<uint32_t>(iprop::AuxImageK
 static_assert(IPROP_AUX_IMAGE_TRANSMISSION == static_cast<uint32_t>(iprop::AuxImageKind::Transmission));
 static_assert(IPROP_AUX_IMAGE_SUBSURFACE == static_cast<uint32_t>(iprop::AuxImageKind::Subsurface));
 static_assert(IPROP_AUX_IMAGE_THICKNESS == static_cast<uint32_t>(iprop::AuxImageKind::Thickness));
+static_assert(IPROP_AUX_IMAGE_CLEARCOAT == static_cast<uint32_t>(iprop::AuxImageKind::Clearcoat));
 static_assert(IPROP_AUX_IMAGE_AUTHORED == static_cast<uint32_t>(iprop::AuxImageSource::Authored));
 static_assert(IPROP_AUX_IMAGE_DERIVED == static_cast<uint32_t>(iprop::AuxImageSource::Derived));
 
