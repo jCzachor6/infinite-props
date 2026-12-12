@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.0.0 — Unreleased
+## v2.0.0 — 2026-12-12
 
 Product/source, website, Unity/Python packages: **2.0.0**. C API **0.8**,
 ABI/SONAME **0.6**; binary format remains unversioned. Language-description
@@ -60,7 +60,6 @@ schema **8**.
 - The examples that ran out of fuel, the 0.6 preview scenes and `benchmarks/`:
   its timing and allocation tools and its historical measurements of 0.5 to
   0.8 remain in the history.
-- The website's Catemon page (`/catemon/`) and its program `catemon-1.iprop`.
 
 ### Changed
 
@@ -83,6 +82,14 @@ schema **8**.
   replaces the five older ones. Test fixtures, conformance scripts and test
   names lose their version numbers (`tests/fixtures/regions.json`, ctest
   `regions`).
+
+### Website
+
+- The forest's lamp shines through the leaves: every tree also publishes a
+  subsurface map, and the light a crown lets through, tinted by its leaves,
+  lights the shaded side of the crowns near the lamp. The forest's code box
+  shows 20 lines and unfolds the whole file.
+- The Catemon page (`/catemon/`) and its program `catemon-1.iprop` are gone.
 
 ## v1.1.0 — 2026-11-15
 
