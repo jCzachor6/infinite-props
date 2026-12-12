@@ -1,4 +1,4 @@
-# Auxiliary images, normal and material maps (C API 0.8, ABI 0.6)
+# Auxiliary images, normal and material maps
 
 A generation can publish images beside the main one: the **normal map** of a
 prop whose root asset declares `output normal`, then its **material maps**

@@ -76,7 +76,14 @@ kinds you do not know.
 - `ipgen` loses `--work-limit`, `--timeout-ms` and `--work-stats`. Its result
   JSON reports no `fuel` and no `work`.
 - `ipdis` prints no `fuel=` in the metadata line.
-- `ipc --describe-language` writes schema 8. It describes no fuel formulas, and
-  its `resource_traps` are `call_depth_limit`, `stream_stack_limit`,
-  `generation_data_limit` and `cancelled`. A reader of schema 7 must be
-  updated.
+- `ipc --describe-language` writes schema 8; a reader of schema 7 must be
+  updated. The fuel fields are gone: `random_range.with.fuel`,
+  `surfaces.capture_fuel`, `surfaces.paint_fuel`,
+  `surfaces.blur.positive_sigma_fuel`, `normal_maps.fuel`,
+  `normal_maps.publication_fuel`, `masks.view_fuel`, `masks.algebra_fuel`,
+  `masks.morphology_fuel`, `masks.clip_write_fuel` and
+  `resource_exports.write_read_fuel`. The blur and normal-map `preflight` is
+  `shared_arena_before_filter`, and `effect_rules.resource_traps` lists
+  `call_depth_limit`, `stream_stack_limit`, `generation_data_limit` and
+  `cancelled`. `source_rules.material_maps` and `normal_maps.image_kind` are
+  new.

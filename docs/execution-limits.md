@@ -26,4 +26,4 @@ published. Retained previous results remain valid. Memory is bounded by the
 | SFML | `ExecutionLimits` and shared native cancellation; [guide](../backends/sfml/README.md). |
 | CLI | `ipgen` has no controls; stop the process to stop a generation. |
 
-All bindings use the same checked C API contract (0.8 / ABI 0.6).
+All bindings use the same checked C API contract.

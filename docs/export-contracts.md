@@ -1,6 +1,6 @@
 # Export contracts
 
-The development compiler exports source language **2.0.0** with product
+The compiler exports source language **2.0.0** with product
 **2.0.0**, an unversioned format, C API **0.8** and ABI **0.6**. JSON protocol versions
 are independent: language-description schema **8**, diagnostic schema **1**
 and documentation-manifest schema **3**.
@@ -16,12 +16,6 @@ binding and effects come from the compiler's shared registries; schemas contain
 no builtin signature catalogue. [Descriptive rules](language-description.md)
 and [diagnostic semantics](compiler-diagnostics.md) explain their runtime meaning.
 
-Language schema 8 describes no fuel: the surface, mask, blur, normal-map,
-resource-export and distribution fuel formulas are gone, and the execution-wide
-trap names are cancellation, call depth, stream stack and generation data.
-Update version gates and known enums/strings together; earlier schemas are
-rejected.
-
 A schema version fixes known field types and meanings. Consumers accept unknown
 additive fields, including additions inside signatures or diagnostics. They
 reject missing required fields, malformed known fields and unsupported schema
@@ -35,11 +29,10 @@ Known optional fields are validated when present. Signatures/effects remain
 registry-generated; [descriptive rules](language-description.md) define each
 capability and [geometry and parts](language/geometry.md#pick-the-smallest-pipeline) explains the boundaries.
 
-Documentation manifest schema 3 replaces schema 2, which also required
-`format_version` before the file format became unversioned. It requires four
-independent flat strings: `product_version` and `language_version`
-(major.minor.patch), plus `c_api_version` and `c_abi_soversion` (major.minor).
-Earlier schema-3 bundles may use major.minor for `language_version`.
+Documentation manifest schema 3 requires four independent flat strings:
+`product_version` and `language_version` (major.minor.patch; `language_version`
+may also be major.minor), plus `c_api_version` and `c_abi_soversion`
+(major.minor).
 Current values are `2.0.0`, `2.0.0`, `0.8` and `0.6`. The file format is
 unversioned and has no field.
 SDK/Web manifests, preflight and CI/collector reports carry the same fields.

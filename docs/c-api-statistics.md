@@ -1,9 +1,9 @@
 # Completed result statistics
 
 `IPROP_CAP_RESULT_STATISTICS` advertises `iprop_result_stats_ex_init` and
-`iprop_result_query_stats(result, &stats, error)`. They use API 0.4's sized
-descriptor and checked error rules. Legacy generation creates results with
-these statistics too; checked generation uses the same completed-result data.
+`iprop_result_query_stats(result, &stats, error)`. They use the sized
+descriptor and checked error rules. Results of legacy and checked generation
+both carry these statistics.
 
 | Output | Meaning |
 | --- | --- |
@@ -36,11 +36,3 @@ does not invalidate an earlier result or change its statistics. Copied
 statistics remain valid after freeing their result. A failed generation
 produces no partial statistics; querying an earlier successful result still
 reports that earlier execution.
-
-The C99 shared/static tests exercise every descriptor capacity, unknown flags,
-small/absent/malformed error buffers, overlapping outputs and independent
-result lifetime. The C++ oracle compares 40 real C generations with independent
-VM images and typed output vectors at four seeds and two target sizes,
-covering empty output tables, singulars, lists and composed parts. Its
-allocation-failure guard proves the query and its argument-reporting paths
-perform no C++ allocation.

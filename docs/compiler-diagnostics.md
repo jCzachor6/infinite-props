@@ -34,8 +34,8 @@ Severities are `error`, `warning`, `note`. Stages are `lex`, `parse`, `import`,
 `typing`, `planning`, `validation`, `io`, `cli`, `internal`. The current
 JSON protocol is [schema 1](compiler-diagnostics.schema.json). It includes
 independent product and source-language versions, status and a diagnostics
-array. The 0.7 compiler identifies source language 0.7 and emits the
-unversioned binary format; its current product version is separate.
+array. The compiler reports its source-language version, separate from its
+product version, and emits the unversioned binary format.
 An I/O failure for the entry has no invented source location. An import load
 failure can point at its importing statement because that snapshot exists.
 Unexpected loader exceptions and allocation failures are internal errors,
@@ -122,7 +122,7 @@ must verify `source_id` before applying the replacement.
 Negative floating defaults and source `input i32` are accepted. The registered
 [negative-default](../examples/language/negative-default.ips) and
 [signed-input](../examples/language/signed-input.ips) programs are successful
-current cases. Historical observations stay in their preserved fixtures.
+current cases.
 The API/product version alone does not determine source acceptance.
 
 These separate rejected examples exercise the current causes through the real

@@ -24,7 +24,7 @@ to the documentation itself, implementations or other hosts, such as a note
 about an example the reference does not show; the paragraph stays in the book
 and the reference leaves it out.
 
-The schema 4 language export also supplies `source_rules.samplers.methods`
+The language export also supplies `source_rules.samplers.methods`
 from the same receiver-first registry used for typing and lowering. Sampler
 method signatures are separate from global `pick`; their receiver/count order
 and intrinsic effects must be propagated to docs, LLM reference and consumers.
@@ -49,7 +49,10 @@ visibility and restrictions. Every signature also has intrinsic `effects`;
 failures. Read these from the compiler export instead of maintaining a second
 signature/effect list. A callee or argument may have effects beyond an outer
 operation's intrinsic summary. The language-description contract explains
-the fields and links executable acceptance checks.
+the fields. CTest `compiler_language_effects` checks every exported signature
+for complete, consistent effects, and `compiler_language_contract` compiles
+valid and invalid sources through the real `--check --diagnostics=json`
+pipeline against the exported rules.
 
 Keep current cases consistent with the implemented language contract.
 Historical snapshots remain unchanged; give new expected failures separate
@@ -95,7 +98,7 @@ examples together when a family is added.
 integer rounding, immutable helper transfer,
 mode constants, cleanup, resource accounting and paint effects. Its limits and
 opcodes come from runtime constants and the opcode registry. The LLM reference
-default and maximum are fixed at 100 KiB through the 0.7 release.
+budget, its default and its maximum, is 128 KiB.
 
 `source_rules.masks` adds coverage views, A8 results, bounds, radius and disk
 rules, clip inheritance and normative logical sample costs. Keep the schema,

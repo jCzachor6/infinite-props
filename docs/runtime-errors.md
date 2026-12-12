@@ -1,6 +1,6 @@
 # Structured error foundations
 
-`iprop_error_ex` is an API 0.4 descriptor. It records a fixed-width
+`iprop_error_ex` is a sized descriptor. It records a fixed-width
 status, stable cause category, stage and optional location. Initialize it with
 `iprop_error_ex_init(&error, sizeof(error))`: success, reason/stage `NONE`, and
 no location, message buffer or message length. Like other sized initializers, it writes only complete known
@@ -166,17 +166,10 @@ call sites can supply a more specific borrowed argument message. Runtime
 exceptions supply their existing borrowed `what()` text with the typed
 metadata. The new boundary above supplies their common status policy.
 
-`backends/capi/ErrorSink.hpp` validates/snapshots the optional output once, then
-renders through bounded helpers. Its bind/report/success/argument/OOM paths
-do not allocate or throw. Error state belongs to this call and caller storage;
-there is no global last_error or borrowed global error message.
+Reporting an error neither allocates nor throws. Error state belongs to the
+call and the caller's storage; there is no global last error or borrowed
+global message.
 
-Legacy calls retain their historical behavior: byte-prefix truncation, old
-statuses, and buffers left untouched for success, argument errors and OOM.
-Their catch handlers now copy a borrowed string view instead of allocating a
-temporary `std::string`. This fixes allocation failures escaping while
-reporting a format error or uniform-type trap, without changing the original
-message-buffer policy. Controlled tests inject a single `bad_alloc` at every
-C++ allocation observed in fixture-backed load/generate calls, including
-uniform overrides and part-output marshalling. Malformed-load and type-trap
-cases also cover reporting; no exception crosses the C ABI in those paths.
+Legacy calls use byte-prefix truncation and their own statuses, and leave the
+buffer untouched for success, argument errors and out-of-memory. No exception
+crosses the C ABI.

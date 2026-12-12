@@ -1,6 +1,6 @@
 # Checked load and metadata queries
 
-These API 0.4 operations use ABI line 0.5:
+The checked load and query operations:
 
 | Symbol | Behavior |
 | --- | --- |
@@ -16,30 +16,30 @@ These API 0.4 operations use ABI line 0.5:
 | `iprop_result_output_view_ex_init` | Initializes a sized generated output view |
 | `iprop_result_output_point/rect/circle` | Copies one complete typed element after kind/index/capacity checks |
 
-API 0.5 adds [typed dynamic-part/resource queries](c-api-part-outputs.md), with
-their own capabilities and sized descriptors. Output count/find include these
+[Typed dynamic-part/resource queries](c-api-part-outputs.md) have their own
+capabilities and sized descriptors. Output count/find include these
 slots; packed-float get and scalar copies return `E_UNSUPPORTED` for a part
 slot. The sized image/statistics queries work for every successful typed result.
 
 `iprop_library_query` advertises `IPROP_CAP_PROGRAM_LOAD_EX`,
 `IPROP_CAP_PROGRAM_QUERY`, `IPROP_CAP_STRUCTURED_ERRORS` and
-`IPROP_CAP_LIBRARY_QUERY_EX`, alongside its existing library-query/sized bits.
+`IPROP_CAP_LIBRARY_QUERY_EX`, alongside its library-query and sized bits.
 The structured-error bit describes these implemented operations. It does not
 promise generation, parameters, result views or statistics. The independently
-negotiated `IPROP_CAP_ROOT_INPUT_REFLECTION` now advertises the implemented
+negotiated `IPROP_CAP_ROOT_INPUT_REFLECTION` advertises the implemented
 [root-input count/get/find calls](c-api-reflection.md).
 `IPROP_CAP_OUTPUT_DECLARATIONS` separately advertises the implemented
 [output schema queries](c-api-output-declarations.md).
 `IPROP_CAP_PART_REFLECTION` advertises the implemented
 [part table and input signatures](c-api-parts.md).
-`IPROP_CAP_METADATA_EXTENDED` advertises appended
-[emission and physical container fields](c-api-metadata.md) in the existing
-program descriptor, without another query function.
+`IPROP_CAP_METADATA_EXTENDED` advertises the
+[emission and physical container fields](c-api-metadata.md) of the program
+descriptor, without another query function.
 `IPROP_CAP_RESULT_STATISTICS` separately advertises
 [completed result statistics](c-api-statistics.md).
 `IPROP_CAP_IMAGE_VIEW` separately advertises
 [borrowed generated image views](c-api-images.md), including explicit legacy
-destination-alpha semantics and the unchanged pixel pointer.
+destination-alpha semantics and the untyped accessor's pixel pointer.
 `IPROP_CAP_RESULT_OUTPUTS` and `IPROP_CAP_TYPED_OUTPUTS` separately advertise
 [generated output views and typed element copies](c-api-result-outputs.md).
 `IPROP_CAP_PARAMETERS` separately advertises the implemented
@@ -121,16 +121,12 @@ matching every declared capacity. Input bytes may overlap writable message
 storage when valid for both uses: loading consumes/copies them before success
 or error text is emitted.
 
-## Shared runtime and legacy behavior
+## Checked and untyped calls
 
-`Handles.hpp` keeps opaque definitions private. `Operations.hpp`/`operations.cpp`
-provide one load/validate core, one VM-generation core and the existing result
-marshaller. `CheckedBoundary.hpp` validates output storage and invokes the
-shared structured boundary. `LegacyBoundary.hpp` preserves the old status and
-byte-prefix message policy. Neither adapter repeats the decoder, validator or
-VM. Untyped calls use the current API 0.4 layouts. Their nullability,
-unknown/duplicate uniform policy, setup traps and byte-prefix messages are
-described in the [C API guide](../backends/capi/README.md).
+Checked and untyped calls share one load and validation path, one generation
+path and one result marshaller. Untyped calls report a status and a byte-prefix
+message; their nullability, unknown/duplicate uniform policy and setup traps
+are described in the [C API guide](../backends/capi/README.md).
 
 ## Checked generation (`generate_ex`)
 
@@ -149,19 +145,16 @@ sized prefix; absent seed/dimensions default to zero, with
 zero dimensions selecting source size. Parameters are optional: NULL uses the
 stored defaults, and a supplied set must come from the same program load.
 
-One private validator, `checkGenerationRequest`, checks every new generation
-request and is meant for the future generation context as well. Before VM setup
-or result allocation it checks a NULL/shorter-than-four-byte options descriptor
-and unknown flag bits (`INVALID_ARGUMENT`); parameters from another program
-load (`FOREIGN_PARAMETERS`, even for identical bytes); then `CANVAS_SIZE` from
-the VM's `checkGenerationArguments`. These are `E_ARGUMENT` at `ARGUMENTS`
-stage. API 0.5 then requires `IPROP_GENERATE_PART_OUTPUTS` for any part output
-declaration, including empty or uncalled slots. Missing opt-in is
-`E_UNSUPPORTED` / `UNSUPPORTED_FEATURE`, with the output handle preserved.
-This prevents older checked callers from receiving an unrepresentable result.
-Parameter
-IDs, names, types and duplicates were already enforced when the values were
-set, by single setters or
+Before VM setup or result allocation a generation request is checked for a
+NULL/shorter-than-four-byte options descriptor and unknown flag bits
+(`INVALID_ARGUMENT`), parameters from another program load
+(`FOREIGN_PARAMETERS`, even for identical bytes), then the canvas size
+(`CANVAS_SIZE`). These are `E_ARGUMENT` at `ARGUMENTS` stage. Then
+`IPROP_GENERATE_PART_OUTPUTS` is required for any part output declaration,
+including empty or uncalled slots. Missing opt-in is `E_UNSUPPORTED` /
+`UNSUPPORTED_FEATURE`, with the output handle preserved, so a caller that does
+not read typed part results never receives one. Parameter IDs, names, types and
+duplicates are enforced when the values are set, by single setters or
 [strict override lists](c-api-parameters.md#strict-override-lists).
 
 Names are resolved to root-input IDs once, when values are set. Generation

@@ -1,28 +1,19 @@
 # C API 0.8 and ABI line 0.6
 
-Product 2.0.0 removes fuel, the work limit and the deadline, and uses C ABI
-line 0.6. The earliest compatible product is 2.0.0. Clients must rebuild with
-the current header; the ABI 0.5 layouts do not apply. No adapter library or
-compatibility aliases are shipped.
+Product 2.0.0 uses C ABI line 0.6; the earliest compatible product is 2.0.0.
+Clients build with the current header. No adapter library or compatibility
+aliases are shipped.
 
 Generation options contain seed, dimensions and ordinary input overrides.
-Metadata contains dimensions, origin and existing emission/reflection data,
-without index counts. Result statistics contain image bytes and output element
-counts. Removed fields leave no compatibility padding. Unrelated status/tag
-values, output ownership and transactional error behavior retain their
-existing contracts. Sized descriptors retain prefix/tail canaries and
-complete-field reads/writes under their new layouts.
+Metadata contains dimensions, origin and emission/reflection data. Result
+statistics contain image bytes and output element counts. Sized descriptors
+have prefix/tail canaries and complete-field reads and writes.
 
 The shared library uses SOVERSION/install identity 0.6. Windows uses the DLL
 name `ipropc-0.6.dll`; imported CMake targets resolve the current artifact.
 Package version selection rejects product requests before 2.0.0. Runtime
 queries report API 0.8 and ABI 0.6 independently; the file format is
 unversioned, so the library's format fields are reserved zeros.
-
-Conformance checks the sizes and every field offset, shared/static clients,
-descriptor boundaries, ownership, error paths and relocated SDK packages.
-Headers and clients of ABI line 0.5 are historical records, not compatibility
-gates for ABI line 0.6.
 
 Capability bits advertise the feature groups beyond the legacy entries.
 [Typed dynamic-part results](c-api-part-outputs.md) have separate sized

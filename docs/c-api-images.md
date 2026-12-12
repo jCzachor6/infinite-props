@@ -1,8 +1,8 @@
 # Borrowed generated image views
 
 `IPROP_CAP_IMAGE_VIEW` (bit 12) advertises `iprop_image_view_ex_init` and
-`iprop_result_query_image`. They use API 0.4 on ABI line 0.5. The sized query borrows the same pixels
-as the current untyped image accessor, without conversion.
+`iprop_result_query_image`. The sized query borrows the same pixels as the
+untyped image accessor, without conversion.
 
 ```c
 iprop_image_view_ex image;

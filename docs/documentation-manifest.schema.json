@@ -4,7 +4,7 @@
     "schema_version": {
       "type": "integer",
       "const": 3,
-      "description": "Documentation payload protocol version; schema 3 drops the format version from schema 2's independent version matrix."
+      "description": "Documentation payload protocol version."
     },
     "product_version": {
       "type": "string",
@@ -110,7 +110,7 @@
     "language_version": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$",
-      "description": "Source-language acceptance version; major.minor.patch since language 0.7.2, with earlier major.minor values accepted."
+      "description": "Source-language acceptance version, major.minor.patch or major.minor."
     },
     "c_api_version": {
       "type": "string",
@@ -142,7 +142,7 @@
   "additionalProperties": true,
   "description": "Documentation identity, independent version matrix and content hashes.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "infinite-props documentation-manifest schema 2",
+  "title": "infinite-props documentation manifest",
   "allOf": [
     {
       "if": {

@@ -1,7 +1,7 @@
 # C API handle and descriptor contracts
 
-These rules govern the sized descriptors and handles of C API 0.8 on ABI line
-0.6. Query the loaded library's capability bits before using optional
+These rules govern the sized descriptors and handles of the C API. Query the
+loaded library's capability bits before using optional
 operations. The [ABI policy](c-api-abi.md) applies to both checked and untyped
 entry points.
 

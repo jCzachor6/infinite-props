@@ -24,9 +24,9 @@ and signs. This assembly spelling is not an `.ips` literal; ordinary source
 arithmetic and constant evaluation can produce those values.
 
 `ipc --describe-language` exports the implemented source rules, restrictions,
-shared call signatures and independent product/language/format/C API/ABI
+shared call signatures and independent product, language, C API and ABI
 versions. See the [language-description contract](../language-description.md)
-for field meanings and executable acceptance cases.
+for field meanings.
 
 The documentation build also generates `LLM_REFERENCE.md`, the complete
 language for coding agents: the idioms chapter first, then the handbook's
@@ -151,7 +151,7 @@ Hosts may impose smaller limits on dimensions or total pixel counts.
 Binary pools/indices, function nesting, stream stacks
 and structured outputs also have bounds; see
 [validation and resource limits](../../spec/format.md#14-validation-and-limits).
-Compressed v0.7 files bound both encoded and decoded size to 64 MiB.
+Compressed files bound both their encoded and decoded size to 64 MiB.
 Host-specific limits and invalid input values can reject an
 invocation before draw starts.
 

@@ -26,7 +26,7 @@
     "c_abi_soversion": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+$",
-      "description": "SOVERSION of the bundled runtime C library, configured independently of the product, C API and format versions; equals abi_version major.minor. Optional additive alias since schema 1; producers emit it and readers validate consistency when present."
+      "description": "SOVERSION of the bundled runtime C library, configured independently of the product, C API and format versions; equals abi_version major.minor. Producers emit it; readers validate consistency when present."
     },
     "source_rules": {
       "type": "object",
@@ -348,7 +348,7 @@
                 "additionalProperties": true,
                 "description": "Read-only member access of one value type; the base evaluates once and draws no randomness."
               },
-              "description": "Optional capability list added in source language 0.6. Earlier schema-2 exports omit it; absence does not mean member access is unsupported.",
+              "description": "Optional capability list; absence does not mean member access is unsupported.",
               "minItems": 1
             },
             "parameterized": {
@@ -472,7 +472,7 @@
             "read_requires_prior_assignment"
           ],
           "additionalProperties": true,
-          "description": "Legacy first-assignment local semantics."
+          "description": "First-assignment local semantics."
         },
         "visibility": {
           "type": "object",
@@ -935,7 +935,7 @@
                 "effects"
               ],
               "additionalProperties": true,
-              "description": "Optional, added with distributions in source language 0.6: a range shaped by a distribution, 'lower to upper with d'."
+              "description": "Optional: a range shaped by a distribution, 'lower to upper with d'."
             },
             "ends": {
               "type": "array",
@@ -995,7 +995,7 @@
                 "additionalProperties": true,
                 "description": "Colors or vec2 values as range ends."
               },
-              "description": "Optional, added with gradients in source language 0.6: ranges between two colors or two vec2 values.",
+              "description": "Optional: ranges between two colors or two vec2 values.",
               "minItems": 1
             }
           },
@@ -1012,7 +1012,7 @@
             "effects"
           ],
           "additionalProperties": true,
-          "description": "Optional description of the random range operator 'lower to upper', added in source language 0.6. Earlier schema-2 exports omit it."
+          "description": "Optional description of the random range operator 'lower to upper'."
         },
         "asset_constants": {
           "type": "object",
@@ -3300,7 +3300,7 @@
             "short_defaults"
           ],
           "additionalProperties": true,
-          "description": "Optional 0.9 direct-noise mask contract; earlier exports may omit it."
+          "description": "Optional direct-noise mask contract."
         },
         "resource_exports": {
           "type": "object",
@@ -3640,7 +3640,7 @@
         },
         "materials": {
           "type": "object",
-          "description": "Optional source-only material capability, emitted since source language 0.8.0. Earlier schema-4 exports may omit it.",
+          "description": "Optional source-only material capability.",
           "properties": {
             "keyword": {
               "description": "The introducer is contextual; material remains an ordinary identifier elsewhere.",
@@ -3973,7 +3973,7 @@
             "maximum_vertices"
           ],
           "additionalProperties": true,
-          "description": "Optional 0.9 geometry handle contract; previous exports may omit it."
+          "description": "Optional geometry handle contract."
         },
         "voronoi": {
           "type": "object",
@@ -4052,7 +4052,7 @@
             "constants"
           ],
           "additionalProperties": true,
-          "description": "Optional stage 05 bounded Voronoi policy, using schema 5 geometry handles."
+          "description": "Optional bounded Voronoi policy, using the geometry handles."
         },
         "contour": {
           "type": "object",
@@ -4119,7 +4119,7 @@
             "constants"
           ],
           "additionalProperties": true,
-          "description": "Optional stage 06 mask contours policy in schema 5."
+          "description": "Optional mask contours policy."
         },
         "regions": {
           "type": "object",
@@ -4194,7 +4194,7 @@
             "asset_constants"
           ],
           "additionalProperties": true,
-          "description": "Optional stage 07 regions policy in schema 5."
+          "description": "Optional regions policy."
         },
         "gap_bevel": {
           "type": "object",
@@ -4257,7 +4257,7 @@
             "asset_constants"
           ],
           "additionalProperties": true,
-          "description": "Optional stage 08 gaps and bevels policy in schema 5."
+          "description": "Optional gaps and bevels policy."
         },
         "dynamic_parts": {
           "type": "object",
@@ -4361,7 +4361,7 @@
             "asset_constants"
           ],
           "additionalProperties": true,
-          "description": "Optional stage 09 runtime instances policy in schema 5."
+          "description": "Optional runtime instances policy."
         },
         "part_exports": {
           "type": "object",
@@ -4418,11 +4418,11 @@
             "serialization"
           ],
           "additionalProperties": true,
-          "description": "Optional stage 10 typed part export policy in schema 5."
+          "description": "Optional typed part export policy."
         },
         "named_seeds": {
           "type": "object",
-          "description": "Named seed rules (v1.1): the seed type, seed.initial() and .fork. New in schema 7.",
+          "description": "Named seed rules: the seed type, seed.initial() and .fork.",
           "required": [
             "type",
             "type_keyword",
@@ -4919,9 +4919,9 @@
     "builtins"
   ],
   "additionalProperties": true,
-  "description": "Language export schema 5: explicit asset inputs, typed constants, immutable collections and independent product, source-language, C API and ABI contracts. Includes opaque geometry and dynamic-part handle types.",
+  "description": "The output of ipc --describe-language: explicit asset inputs, typed constants, immutable collections and independent product, source-language, C API and ABI contracts. Includes opaque geometry and dynamic-part handle types.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "infinite-props language-description schema 5",
+  "title": "infinite-props language description",
   "$defs": {
     "version": {
       "type": "object",
@@ -5073,7 +5073,7 @@
           "enum": [
             "seed"
           ],
-          "description": "Present on a seed parameter, which also takes a seed (named seeds v1.1)."
+          "description": "Present on a seed parameter, which also takes a seed."
         }
       },
       "required": [
@@ -5410,7 +5410,7 @@
           "enum": [
             "seed"
           ],
-          "description": "Present on a seed parameter, which also takes a seed (named seeds v1.1)."
+          "description": "Present on a seed parameter, which also takes a seed."
         }
       },
       "required": [
@@ -5505,7 +5505,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Optional source-language patch component, emitted since language 0.7.2."
+          "description": "Source-language patch component."
         }
       },
       "required": [
@@ -5513,7 +5513,7 @@
         "minor"
       ],
       "additionalProperties": true,
-      "description": "Source-language version; current exports include major, minor and patch. Earlier exports of this schema may omit patch."
+      "description": "Source-language version: major, minor and an optional patch."
     }
   }
 }
