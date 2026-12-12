@@ -20,8 +20,9 @@ schema **8**.
   [contract](spec/material-maps.md).
 - **One image-kind field.** The `u16` at offset 10 of a resource-export record
   is the record's image kind, the same number as the C API's
-  `IPROP_AUX_IMAGE_*` tag: 1 normal, 2 roughness, 3 metallic, 4 AO and
-  5 emission. A 1.1 normal-map program keeps its bytes.
+  `IPROP_AUX_IMAGE_*` tag: 1 normal, 2 roughness, 3 metallic, 4 AO,
+  5 emission and 6–12 the maps below. A 1.1 normal-map program keeps its
+  bytes.
   `IPROP_CAP_MATERIAL_MAPS` (bit 23) advertises the kinds; no structure or
   entry point changes. Every binding names the kinds and finds an image by
   kind, and `ipgen --roughness-output` (and the option of every other map),
@@ -41,7 +42,8 @@ schema **8**.
   - `specular` (11): the strength of reflections on a surface that is not
     metal: 0 none, 255 the usual.
   - `anisotropy` (12): the direction of stretched highlights and their
-    strength.
+    strength. It takes a direction layer, like a normal map, painted with the
+    new `color.anisotropy(x, y, strength)`.
 
 ### Removed
 
