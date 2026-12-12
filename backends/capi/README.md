@@ -158,8 +158,7 @@ message.
 2. **Independent versions.** `IPROP_API_VERSION_MAJOR`/`_MINOR` describe
    the header's API feature set, currently `0.8`. Product, source language,
    binary format and ABI loader identity are separate contracts. API `0.8`
-   uses ABI line `0.6`; its migration intentionally removes fuel, work and
-   deadline fields and requires clients to rebuild.
+   uses ABI line `0.6`; clients build with its header.
 3. **Opaque handles.** `iprop_program`/`iprop_result` are incomplete
    types to consumers; their layout is private.
 4. **Borrowed, not owned.** Pointers delivered to the host are valid

@@ -148,10 +148,9 @@ disassemble, render and compare seeds**.
 | [Building and installation](docs/building.md) | [CI and publication](docs/ci.md) |
 | [Website build](website/README.md) | [Changelog](CHANGELOG.md) |
 
-**Product 2.0.0 · Source language 2.0.0.** Binary format remains unversioned;
-C API 0.8 uses ABI/SONAME 0.6. 2.0 removes fuel, the work limit and the
-deadline: a host stops a long generation by cancelling it. Sources compile
-unchanged and existing `.iprop` files keep their image, outputs and RNG; see
+**Product 2.0.0 · Source language 2.0.0.** The binary format is unversioned;
+C API 0.8 uses ABI/SONAME 0.6. Nothing limits how long a program runs: a host
+stops a long generation by cancelling it. Coming from 1.1, see
 [migrating from 1.1 to 2.0](docs/language/migration.md).
 
 ## License
