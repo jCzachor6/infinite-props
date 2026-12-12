@@ -1,17 +1,59 @@
-# Normal maps
+# Normal and material maps
 
-A normal map gives every pixel of a prop a surface direction beside its
-colour, so that a host can light it. This document defines how a pixel stores
-a direction, the buffers that hold directions, the instruction
-`surface.normal` (0x6A) that turns height into directions, the normal output
-that an asset publishes as an auxiliary image, and the normal map that a host
-can ask the runtime to derive. It builds on
+A draw asset can publish images beside its main image for a host that lights
+the prop: a **normal map**, which gives every pixel a surface direction, and
+**material maps**, such as roughness, metallic or emission. Each comes from a
+layer output whose record in the
+[resource-export table](format.md#32-internal-resource-exports) names an
+**image kind**. This document defines the kinds, how a pixel stores a
+direction, the buffers that hold directions, the instruction `surface.normal`
+(0x6A) that turns height into directions, the image outputs and their
+publication, the normal map that a host can ask the runtime to derive, and
+the host results. It builds on
 [shared render targets](format.md#29-shared-render-targets-and-captured-layers),
 [masks](format.md#31-coverage-masks-clip-scopes-and-disk-morphology),
 [resource exports](format.md#32-internal-resource-exports) and
 [Gaussian blur](format.md#35-gaussian-blur).
 
-## Direction encoding
+## 1. Kinds
+
+| Kind | Image kind | Layer | Background | Published |
+| --- | --- | --- | --- | --- |
+| normal | 1 | direction | `(128, 128, 255, 255)` | the composite: a direction |
+| roughness | 2 | colour | `(255, 255, 255, 255)` | red of the composite in R, G and B |
+| metallic | 3 | colour | `(0, 0, 0, 255)` | red of the composite in R, G and B |
+| ao | 4 | colour | `(255, 255, 255, 255)` | red of the composite in R, G and B |
+| emission | 5 | colour | `(0, 0, 0, 255)` | the composite's R, G and B |
+| transmission | 6 | colour | `(0, 0, 0, 255)` | red of the composite in R, G and B |
+| subsurface | 7 | colour | `(0, 0, 0, 255)` | red of the composite in R, G and B |
+| thickness | 8 | colour | `(255, 255, 255, 255)` | red of the composite in R, G and B |
+| clearcoat | 9 | colour | `(0, 0, 0, 255)` | red of the composite in R, G and B |
+| clearcoat_roughness | 10 | colour | `(255, 255, 255, 255)` | red of the composite in R, G and B |
+| specular | 11 | colour | `(255, 255, 255, 255)` | red of the composite in R, G and B |
+| anisotropy | 12 | direction | `(128, 128, 0, 255)` | the composite: a direction and a strength |
+
+The **layer** is the encoding of the layer an output of the kind takes
+([direction buffers](#3-direction-buffers)). The **background** is the value
+that changes nothing: flat, fully rough, not metal, unoccluded, dark, opaque,
+no scattering, the full thickness, no coat, a matt coat, the usual
+reflection, no stretch. A map published as red in R, G and B holds one linear
+value from 0 to 255 that a host samples without a transfer function. Emission
+is a colour encoded like the main image's colours. Normal and anisotropy
+images hold directions in the [direction encoding](#2-direction-encoding).
+Every kind after the normal map is a **material map**.
+
+### 1.1 Anisotropy
+
+An anisotropy map holds the direction along which highlights stretch and
+their strength, the texture of glTF's `KHR_materials_anisotropy`: R and G a
+direction in the [direction encoding](#2-direction-encoding) (x rightward, y
+upward) and B the strength from 0 to 255. As its output takes a direction
+layer, a part's map turns and mirrors with the part as a normal map does:
+[painting a direction layer](#31-painting-a-direction-layer) re-orients R and
+G and keeps B. `color.anisotropy` ([source language](#8-source-language))
+stores a direction and a strength.
+
+## 2. Direction encoding
 
 A **direction** is a unit vector `(x, y, z)` in the tangent space of the image:
 x grows rightward, y grows **upward** on the displayed image and z points
@@ -31,10 +73,10 @@ negation of a component, and no byte decodes to exactly zero. Stored data is
 linear: it is not a colour and has no transfer function.
 
 Source coordinates keep y downward, like every other `.ips` coordinate.
-`color.normal(x, y, z)` and the height kernel below convert to the stored
-y-up convention themselves.
+`color.normal(x, y, z)`, `color.anisotropy(x, y, strength)` and the height
+kernel below convert to the stored y-up convention themselves.
 
-## Direction buffers
+## 3. Direction buffers
 
 A surface buffer has an **encoding**: `colour` or `direction`. The encoding
 is a property of the buffer, like its format and raster scale; it is not
@@ -58,7 +100,7 @@ ordinary source-over kernel: the capture stores whatever bytes are drawn.
 `weather` traps with `RuntimeViolation` (`weather cannot run in a direction capture`)
 when the active target is a direction capture, before it visits any pixel.
 
-### Painting a direction layer
+### 3.1 Painting a direction layer
 
 `surface.paint` of a layer whose buffer is a direction buffer applies the
 view's D4 kind to the vector of every source pixel as well as to its position.
@@ -91,7 +133,7 @@ sources and never re-orient. A dynamic part cannot hold a direction layer:
 format checks. A mask that views a direction buffer is ordinary
 coverage.
 
-## Height to directions (`surface.normal`, 0x6A)
+## 4. Height to directions (`surface.normal`, 0x6A)
 
 | Opcode | Mnemonic | Aux | Stack |
 | --- | --- | --- | --- |
@@ -134,38 +176,49 @@ buffer with the receiver's dimensions and raster scale, viewed through the
 receiver's placement and D4. Vectors are in the buffer's own axes; painting
 re-orients them as above.
 
-## Normal outputs
+## 5. Image outputs
 
 The `u16` at offset 10 of a resource-export record is its **image kind**
-([format](format.md#32-internal-resource-exports)). Kind 1 marks a normal
-output; kinds 2 and up are the [material maps](material-maps.md). A normal record's
-type descriptor must be `layer`, and an owner has at most one. Violations
-fail loading with `InvalidMetadata`.
+([format](format.md#32-internal-resource-exports)): 0 for an ordinary mask or
+layer slot, or one of the kinds of §1. Any other value fails loading with
+`InvalidMetadata` (`unknown resource export image kind`). A record with an
+image kind must have type descriptor `layer` (`a normal output must be a
+layer export`, `a material map output must be a layer export`), and an owner
+has at most one record of each kind (`an asset declares more than one normal
+output`, `an asset declares more than one material map of a kind`).
 
-`out.layer` and `part.get.layer` address a normal slot as any layer slot.
-Writing a layer whose buffer is not a direction buffer to a normal slot
-traps with `InvalidOutput` (`normal output needs a direction layer`) after
-the handle checks. Mapping, ownership and the part-output register are those
-of any other layer slot.
+`out.layer` and `part.get.layer` address an image slot as any layer slot. A
+write checks, after the handle checks, that the layer has the encoding its
+kind takes, and traps with `InvalidOutput` otherwise: `KIND output needs a
+direction layer` for normal and anisotropy, and `KIND output needs a colour
+layer, not a direction layer` for the others, where `KIND` is the kind's
+name. Mapping, ownership and the part-output register are those of any other
+layer slot.
 
-### Publication
+## 6. Publication
 
-When execution completes successfully and the root's normal slot holds a
-value, the runtime publishes one **auxiliary image** of kind normal, named by
-the record. It has the root canvas's dimensions and starts as
-`(128, 128, 255, 255)` in every pixel. The slot's layer is painted onto it
-once with the source-over kernel and no clips, by the rules of
-[painting a direction layer](#painting-a-direction-layer). Alpha therefore
-stays 255, uncovered pixels stay flat, and partial coverage interpolates
-bytes without renormalizing. An unwritten slot publishes nothing.
+When execution completes successfully, the runtime publishes the root's
+image slots **by kind**, in the order of §1, whatever the order of the
+records. A slot that was never written publishes nothing. Each published
+image is named by its record and has the root canvas's dimensions. It starts
+as its kind's background in every pixel, and the slot's layer is painted
+onto it once with the source-over kernel and no clips; a direction layer is
+painted by the rules of [painting a direction layer](#31-painting-a-direction-layer).
+For a kind published as red in R, G and B, every pixel is then replaced by
+`(R, R, R, 255)` of the composite. Alpha is therefore 255 in every pixel,
+uncovered pixels keep the background, and partial coverage interpolates bytes
+without renormalizing a direction.
+
+A [derived normal image](#91-derived-normal-map) is published only when no
+authored normal image was, and is inserted first, so a normal image is
+always at index 0.
 
 Publication is part of result packing. It polls for
 [cancellation](cancellation.md) as the paint does, and a cancellation during
-it fails the generation: no image is published.
+it fails the generation: no image is published. Slots owned by parts are
+never published; a parent reads them and paints or assigns them.
 
-Slots owned by parts are never published; a parent reads them and paints.
-
-## Memory
+## 7. Memory
 
 The result of `surface.normal` costs `128 + 4*W*H` bytes of the generation
 arena until its last handle expires. A scratch plane of `8*W*H` bytes and,
@@ -173,12 +226,17 @@ with smoothing, a ring of `8*W*r` bytes are charged for the duration of the
 instruction and released on success and on every error. The combined memory
 is checked before allocating; a failure publishes no result.
 
-## Source language
+## 8. Source language
 
-Normal maps use no reserved word and no namespace of their own:
+The maps use no reserved word and no namespace of their own:
 
-- `output normal NAME`: a singular declaration; `normal` is contextual, as
-  `part` is. An asset declares at most one. It is assigned a `layer`.
+- `output KIND NAME`, for each kind of §1 (`output normal relief`,
+  `output roughness gloss`): a singular declaration whose kind is contextual,
+  as `part` is. An asset declares at most one output of each kind
+  (`an asset declares at most one normal output`,
+  `an asset declares at most one KIND map`), and none is a list. Each is
+  assigned a `layer`, and a part's map is read as `alias.outputs.NAME`, as any
+  layer output.
 - `layer NAME(encoding=surface.normal) { ... }`: a direction capture (aux 3).
   `alpha=` and `encoding=` cannot be combined.
 - `receiver.normal(depth)` and `receiver.normal(depth, smoothing)` on a
@@ -200,25 +258,48 @@ Normal maps use no reserved word and no namespace of their own:
   ```
 
   with binary32 operations in the written order: `stored` is the
-  [direction encoding](#direction-encoding) evaluated in f32 by those
+  [direction encoding](#2-direction-encoding) evaluated in f32 by those
   instructions. Arguments evaluate once, in order. Constant arguments fold to
   the same bytes; constant arguments with `d` zero or not finite, or with
   `z <= 0`, are compile errors.
+- `color.anisotropy(x, y, strength)`: three f32 arguments, a direction in
+  asset coordinates (y downward) and a strength from 0 to 1. It is a
+  source-level expansion into ordinary instructions:
+
+  ```
+  d = x*x + y*y                               // f32
+  if d > 0 and d - d == 0:                    // positive and finite
+      len = sqrt(d)
+      s = min(max(strength, 0), 1)            // maxNum and minNum: NaN gives 0
+      result = rgb(stored(x/len), stored(-(y/len)), i32(floor(s*255 + 0.5)))
+  else:
+      result = rgb(128, 128, 0)
+  ```
+
+  with binary32 operations in the written order and `stored` as for
+  `color.normal`. Arguments evaluate once, in order. Constant arguments fold
+  to the same bytes; constant arguments with `d` zero or not finite, or a
+  strength that is not finite or outside 0 to 1, are compile errors.
 
 Known invalid `depth` and `smoothing` constants are compile errors; dynamic
 ones trap as above. Whether a layer holds directions is not part of its
-static type: the checks on normal outputs and height receivers are runtime
+static type: the checks on image outputs and height receivers are runtime
 traps.
 
-## Host results
+## 9. Host results
 
-A generation result carries zero or more auxiliary images, each with a kind
-(1 = normal), a source (1 = authored, 2 = derived), a name and tight
-top-left RGBA8 pixels. Alpha is 255 in every pixel of a normal image.
-No generated-result file format is defined. The C interface is described in
+A generation result carries zero or more auxiliary images in kind order, each
+with a kind (the image kind of §1), a source (1 = authored, 2 = derived), a
+name and tight top-left RGBA8 pixels with alpha 255. The C API names each
+kind `IPROP_AUX_IMAGE_<KIND>` with the numbers of §1
+(`IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS` for `clearcoat_roughness`);
+`IPROP_CAP_AUX_IMAGES` advertises the queries, `IPROP_CAP_DERIVED_NORMAL` the
+derived normal map and `IPROP_CAP_MATERIAL_MAPS` the material maps. A host
+that does not know a kind skips it. No generated-result file format is
+defined. The C interface is described in
 [auxiliary images](../docs/c-api-aux-images.md).
 
-### Derived normal map
+### 9.1 Derived normal map
 
 A host may ask for a normal image when the program published none. The
 runtime then derives one from the finished image, outside the VM, under the

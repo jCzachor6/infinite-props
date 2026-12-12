@@ -5,8 +5,7 @@ prop whose root asset declares `output normal`, then its **material maps**
 ([the kinds](#reading-a-material-map)). See
 [relief and normal maps](language/relief.md) and
 [material maps](language/material-maps.md) for authoring, and the
-[normal map](../spec/normal-maps.md) and [material map](../spec/material-maps.md)
-contracts for the exact bytes. `IPROP_CAP_AUX_IMAGES` (bit 21) advertises the
+[map contract](../spec/maps.md) for the exact bytes. `IPROP_CAP_AUX_IMAGES` (bit 21) advertises the
 queries, `IPROP_CAP_DERIVED_NORMAL` (bit 22) the derived fallback and
 `IPROP_CAP_MATERIAL_MAPS` (bit 23) the material map kinds.
 

@@ -1,4 +1,4 @@
-// Material maps (spec/material-maps.md) through the SFML host glue against
+// Material maps (spec/maps.md) through the SFML host glue against
 // the CLI-rendered shared fixture, including SFML texture uploads.
 //
 // Usage: sfml_material_maps <binding-fixtures-dir>

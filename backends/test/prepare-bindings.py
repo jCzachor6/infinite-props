@@ -110,7 +110,7 @@ MAP_KINDS = ("normal", "roughness", "metallic", "ao", "emission", "transmission"
 
 
 def prepare_maps(tools, output):
-    """Material maps rendered by the CLI (spec/material-maps.md): the main
+    """Material maps rendered by the CLI (spec/maps.md): the main
     image and every auxiliary image of binding-maps at seed 5, as raw RGBA, in
     the kind order a result lists them in."""
     suffix = ".exe" if __import__("os").name == "nt" else ""

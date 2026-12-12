@@ -109,8 +109,7 @@ below define the remaining instructions, descriptors and rules completely:
 | [Regions](regions.md) | Offsets, filtering, provenance, adjacency, rasterization, gaps and bevels. |
 | [Parts](parts.md) | Dynamic parts, immutable appearance, D4 placement and part snapshots (output kind 3). |
 | [Named seeds](named-seeds.md) | The initial seed of a call, `seed.initial` and the `.fork` derivation. |
-| [Normal maps](normal-maps.md) | Direction encoding, direction captures, `surface.normal`, normal outputs, publication and the derived normal map. |
-| [Material maps](material-maps.md) | Roughness, metallic, ambient occlusion and emission outputs, their image kinds, backgrounds and publication. |
+| [Normal and material maps](maps.md) | Image kinds, direction encoding, direction captures, `surface.normal`, image outputs, publication and the derived normal map. |
 | [Cancellation](cancellation.md) | How a host cancels a generation and how often the runtime polls. |
 
 Materials are a source-only construct ([materials](../docs/language/materials.md)):
@@ -2868,11 +2867,11 @@ Unused/malformed descriptors and opcodes in dead code are checked.
 | -- | -------- | ----- | ------------------ |
 | 0xC6 | layer.begin local [mode] | `[] -> []` | pushes a layer label, closed by `end`; local must be a declared layer local, not a parameter |
 | 0xC7 | surface.paint mode | `[layer] -> []` | aux=0; mode=0 inherited, 1 legacy or 2 source-over |
-| 0x6A | surface.normal kind | `[layer f32 f32] -> [layer]` (aux 0) or `[mask f32 f32] -> [layer]` (aux 1) | height to directions (receiver, depth, smoothing); operand zero; [normal maps](normal-maps.md#height-to-directions-surfacenormal-0x6a) |
+| 0x6A | surface.normal kind | `[layer f32 f32] -> [layer]` (aux 0) or `[mask f32 f32] -> [layer]` (aux 1) | height to directions (receiver, depth, smoothing); operand zero; [normal maps](maps.md#4-height-to-directions-surfacenormal-0x6a) |
 
 `layer.begin` uses its aux byte for mode=0 inherited, 1 legacy, 2 source-over or
 3 direction capture, which composites as mode 2 and marks its buffer as
-holding directions ([normal maps](normal-maps.md#direction-buffers)); its u16 operand is the
+holding directions ([normal maps](maps.md#3-direction-buffers)); its u16 operand is the
 destination local index. Unknown mode, wrong/dangling local, nonzero paint aux,
 a `surface.normal` aux above 1 and unbalanced scope fail validation, including
 dead code.
@@ -3085,8 +3084,8 @@ return an image.
 
 ## 32. Internal resource exports
 
-Source `output mask name`, `output layer name` and `output normal name`
-([normal maps](normal-maps.md)) declare singular internal slots. They are not
+Source `output mask name`, `output layer name` and the image outputs such as `output normal name`
+([maps](maps.md#5-image-outputs)) declare singular internal slots. They are not
 output entries of §4.2 or §6.3 and do not appear in the Parts section; host
 `output_count`, part output ranges and every output index count only output
 entries.
@@ -3108,9 +3107,8 @@ repeat function_count:
 
 A zero `export_count` is valid only in a program that declares part outputs
 (kind 3), which need the function-owner table ([parts](parts.md)). A nonzero
-image kind marks an image output: 1 a normal output
-([normal maps](normal-maps.md#normal-outputs)), 2 and up a material map
-([material maps](material-maps.md#1-kinds) lists them). Its
+image kind marks an image output: 1 a normal output, 2 and up a material map
+([maps](maps.md#1-kinds) lists them). Its
 descriptor must be `layer` and each owner has at most one record of each
 kind. Only a layer of the encoding its kind takes may be written to it. Any
 other image kind fails loading.
@@ -3352,7 +3350,7 @@ captures, parts, lists and descriptions. The cache is released on success and
 every error; the output charge lasts until its last handle expires. Combined
 memory is preflighted before allocation/filtering. A validation or memory
 failure publishes no partial result. A blurred direction layer stays a
-direction layer ([normal maps](normal-maps.md)).
+direction layer ([direction buffers](maps.md#3-direction-buffers)).
 
 `pinnedExp` is the binary64 `exp` kernel in §19.5, not the scalar f32 exp.
 
@@ -3361,7 +3359,7 @@ direction layer ([normal maps](normal-maps.md)).
 An `.iprop` file stores a program. Generation produces an image, ordinary
 output values, optional immutable part snapshots with shared geometry/A8/RGBA8
 resources ([parts](parts.md)) and optional auxiliary images
-([normal maps](normal-maps.md)). No generated-result file format is defined.
+([maps](maps.md#9-host-results)). No generated-result file format is defined.
 Use the typed host APIs; the JSON result of `ipgen` rejects part outputs
 unless the explicit `--omit-part-outputs` preview option omits them.
 

@@ -1,4 +1,4 @@
-"""Material maps (spec/material-maps.md) through ctypes against the CLI-rendered shared fixture."""
+"""Material maps (spec/maps.md) through ctypes against the CLI-rendered shared fixture."""
 import json
 import os
 import subprocess

@@ -92,7 +92,7 @@ private val imageKinds = listOf(
     Triple(ImageKind.SPECULAR, "specular", "shine"),
     Triple(ImageKind.ANISOTROPY, "anisotropy", "strands"))
 
-/** Material maps (spec/material-maps.md) against the CLI-rendered shared fixture. */
+/** Material maps (spec/maps.md) against the CLI-rendered shared fixture. */
 fun verifyMaterialMaps(load: (String) -> ByteArray) {
     val kinds = imageKinds.map { it.first }
     // The list covers every kind, in tag order.

@@ -1,5 +1,5 @@
 "use strict";
-// Normal maps (spec/normal-maps.md): the frozen independent vectors, then
+// Normal maps (spec/maps.md): the frozen independent vectors, then
 // native and WASM agreement on both images and the image list.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");

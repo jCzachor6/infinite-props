@@ -107,7 +107,7 @@ Json surfaceMethods(std::string_view wanted) {
 }
 
 // Normal maps (spec normal maps v1.1): additive to the schema-6 export.
-// Material maps (spec/material-maps.md): the image kinds after the normal map.
+// Material maps (spec/maps.md): the image kinds after the normal map.
 Json materialMaps() {
     Json kinds = Json::array();
     for (u32 kind = static_cast<u32>(AuxImageKind::Roughness); kind <= kAuxImageKinds; ++kind) {

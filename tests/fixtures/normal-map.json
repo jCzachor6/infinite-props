@@ -1,5 +1,5 @@
 {
- "contract": "spec/normal-maps.md",
+ "contract": "spec/maps.md",
  "provenance": "Independent binary64/binary32 JavaScript model (backends/html5/test/normal-map-reference.js); no runtime outputs used.",
  "byte_encoding": "lowercase hex, row-major RGBA8",
  "cases": [

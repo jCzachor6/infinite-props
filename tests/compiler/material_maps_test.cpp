@@ -1,4 +1,4 @@
-// Material maps (spec/material-maps.md): roughness, metallic, AO and
+// Material maps (spec/maps.md): roughness, metallic, AO and
 // emission outputs of a draw asset, published beside the main image.
 #include <catch2/catch_test_macros.hpp>
 #include "SourceCompilation.hpp"
@@ -302,7 +302,7 @@ GenerationResult produceWith(const std::vector<u8>& bytes, const std::map<std::s
     return vm.takeResult();
 }
 
-// An independent reference of color.anisotropy (spec/material-maps.md):
+// An independent reference of color.anisotropy (spec/maps.md):
 // binary32 in the written order, maxNum/minNum for the clamp.
 Color anisotropyColour(f32 x, f32 y, f32 strength) {
     const f32 d = x * x + y * y;

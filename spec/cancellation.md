@@ -141,7 +141,7 @@ iprop_status_ex iprop_generate_controlled(const iprop_program* program,
 `iprop_generate_controlled` generates as `iprop_generate_ex` does, under the
 cancellation that `limits` describes; a null `limits` means no cancellation.
 `iprop_generate_derived_normal` takes the same descriptor for a
-[derived normal map](normal-maps.md#derived-normal-map).
+[derived normal map](maps.md#91-derived-normal-map).
 
 The descriptor follows the
 [sized-descriptor rules](../docs/c-api-contracts.md#sized-descriptors-and-failures):

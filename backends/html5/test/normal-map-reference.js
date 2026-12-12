@@ -1,6 +1,6 @@
 "use strict";
 
-// Independent model of spec/normal-maps.md. It calls no native tool and
+// Independent model of spec/maps.md. It calls no native tool and
 // no runtime kernel. The Gaussian is two plain passes over separate arrays,
 // publication is the rational source-over of iprop-v0.8 §30, and a painted
 // direction is re-oriented from where its pixels move, not from a table.
@@ -166,7 +166,7 @@ function fixture() {
             expected: hex(derived(image, width, height_, request))};
     }));
     return {
-        contract: "spec/normal-maps.md",
+        contract: "spec/maps.md",
         provenance: "Independent binary64/binary32 JavaScript model (backends/html5/test/normal-map-reference.js); no runtime outputs used.",
         byte_encoding: "lowercase hex, row-major RGBA8",
         cases, colours, derived: derivedCases,

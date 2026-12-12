@@ -1,7 +1,7 @@
 #include "iprop.h"
 #include "check.h"
 
-/* Material maps (spec/material-maps.md): the kinds, the capability,
+/* Material maps (spec/maps.md): the kinds, the capability,
  * the declarations in kind order and every published image of the shared
  * binding fixture, whose source declares them out of order. */
 

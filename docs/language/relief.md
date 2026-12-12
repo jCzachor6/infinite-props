@@ -37,7 +37,7 @@ the layer's direction. Its alpha is 255 everywhere.
 A stored pixel holds a direction as `R = x` rightward, `G = y` upward and
 `B = z` toward the viewer, each as a byte around 128; flat is `(128, 128, 255)`.
 The bytes are data, not a colour. See the
-[normal map contract](../../spec/normal-maps.md) for the exact encoding,
+[normal map contract](../../spec/maps.md) for the exact encoding,
 kernel and costs, and [compiler tools](tooling.md) for writing the map to a file.
 
 <!-- example: ../../examples/language/errors/normal-output.ips -->

@@ -1,5 +1,5 @@
 "use strict";
-// Material maps (spec/material-maps.md): hand-computed pins of the shared
+// Material maps (spec/maps.md): hand-computed pins of the shared
 // binding fixture, then native and WASM agreement on every published image and
 // the image list in kind order; traps, compiler errors and malformed export
 // records.

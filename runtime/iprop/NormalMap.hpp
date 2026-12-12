@@ -7,10 +7,10 @@
 
 namespace iprop {
 
-// An image published beside the main one (spec normal-maps.md and
-// material-maps.md). The numeric values are the image kinds of a
-// resource-export record and the host tags of the C API. A result lists its
-// images in this order, so a normal map is always the first.
+// An image published beside the main one (spec/maps.md). The numeric values
+// are the image kinds of a resource-export record and the host tags of the C
+// API. A result lists its images in this order, so a normal map is always the
+// first.
 enum class AuxImageKind : u32 { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9, ClearcoatRoughness = 10, Specular = 11, Anisotropy = 12 };
 // What an image of a kind holds. Direction: the bytes of a direction layer
 // painted onto the background. Value: one linear value in R, G and B, the red

@@ -263,7 +263,7 @@ Family names used as numeric for-loop bounds retain the following block
 as their loop body; nested argument expressions may still construct literals.
 
 The optional `source_rules.normal_maps` policy describes the implemented
-[normal map contract](../spec/normal-maps.md). It is additive: an export
+[normal map contract](../spec/maps.md). It is additive: an export
 without it describes a compiler that publishes no normal images, and readers
 of schema 6 that do not know it ignore it. `color.normal` appears among the
 builtins like any other callable; it has no opcode because it expands to
@@ -271,7 +271,7 @@ existing instructions. Whether a layer holds directions is not a type and is
 therefore absent from `types`.
 
 The optional `source_rules.material_maps` policy describes the
-[material map contract](../spec/material-maps.md): the contextual
+[material map contract](../spec/maps.md): the contextual
 `output <kind> name` declarations of the maps, the image kind of each
 record and of each host image, one record of a kind per owner, the colour
 layer checked at write, each kind's background and encoding, publication in

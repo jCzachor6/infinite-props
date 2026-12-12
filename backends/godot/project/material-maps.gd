@@ -1,4 +1,4 @@
-# Material maps (spec/material-maps.md) through IpropAsset against the
+# Material maps (spec/maps.md) through IpropAsset against the
 # CLI-rendered shared fixture.
 #
 # Usage (headless):

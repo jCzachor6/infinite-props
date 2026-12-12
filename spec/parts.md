@@ -46,7 +46,7 @@ anchor is its continuous edge-coordinate midpoint, with coordinates calculated
 in binary64 then rounded to f32. Mask views of RGBA are accepted. An all-zero
 alpha source traps `empty dynamic part` before publishing an instance.
 Raster `source_id` is -1; regions preserve their provenance ID. A layer source
-or texture cannot be a [direction layer](normal-maps.md#direction-buffers):
+or texture cannot be a [direction layer](maps.md#3-direction-buffers):
 `part.create.layer` and `part.texture` trap with `RuntimeViolation`
 (`dynamic parts do not support direction layers`) after their handle and
 format checks.

@@ -81,7 +81,7 @@ NormalColorValue normalColorValue(f32 x, f32 y, f32 z);
 // color.anisotropy(x, y, strength): the colour of an anisotropy map texel, a
 // direction given in asset coordinates (y downward) in R and G, stored as
 // color.normal stores x and y, and a strength from 0 to 1 in B
-// (spec/material-maps.md), by the VM's own f32 operations in the order the
+// (spec/maps.md), by the VM's own f32 operations in the order the
 // emitter lowers them. `none` reports the fallback (128, 128, 0) taken when
 // the squared length is zero or not finite.
 struct AnisotropyColorValue { Color color; bool none = false; };

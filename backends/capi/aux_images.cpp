@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-// Auxiliary images (spec normal-maps.md and material-maps.md). Queries only:
+// Auxiliary images (spec/maps.md). Queries only:
 // every image was published by the generation that produced the result.
 
 static_assert(IPROP_AUX_IMAGE_NORMAL == static_cast<uint32_t>(iprop::AuxImageKind::Normal));

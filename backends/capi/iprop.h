@@ -992,7 +992,7 @@ IPROP_API iprop_status_ex iprop_generate_controlled(const iprop_program* program
 typedef uint32_t iprop_aux_image_kind;
 #define IPROP_AUX_IMAGE_NORMAL UINT32_C(1)
 /* IPROP_CAP_MATERIAL_MAPS: the material maps a root declares with
- * `output <kind> name` (spec/material-maps.md). Each is tight top-left RGBA8
+ * `output <kind> name` (spec/maps.md). Each is tight top-left RGBA8
  * with the main image's dimensions and alpha 255, tagged
  * IPROP_IMAGE_ALPHA_OPAQUE. A map that holds a value keeps it in R, G and B
  * as linear data: upload it without an sRGB transfer, like a normal image. A

@@ -2,7 +2,7 @@ import XCTest
 import CoreGraphics
 import InfiniteProps
 
-/// Material maps (spec/material-maps.md) against the CLI-rendered shared fixture.
+/// Material maps (spec/maps.md) against the CLI-rendered shared fixture.
 final class MaterialMapTests: XCTestCase {
     private var fixtures: URL {
         if let path = ProcessInfo.processInfo.environment["IPROP_FIXTURES"] {

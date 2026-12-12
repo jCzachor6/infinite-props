@@ -39,7 +39,7 @@ sized descriptors, and `IPROP_CAP_DERIVED_NORMAL` advertises
 `iprop_generate_derived_normal` with `iprop_derived_normal_ex`. The first image
 kind is the normal map; `IPROP_IMAGE_ALPHA_OPAQUE` is a value of the alpha tag
 reported only for auxiliary images. Programs that declare a normal output use
-the [normal map extension](../spec/normal-maps.md) of the unversioned file
+the [map extension](../spec/maps.md) of the unversioned file
 format; a runtime without it rejects them at load.
 `IPROP_CAP_MATERIAL_MAPS` advertises the
 [material maps](c-api-aux-images.md#reading-a-material-map), image kinds 2

@@ -17,7 +17,7 @@ schema **8**.
   rough, not metal, unoccluded, dark). A part's map is read as
   `alias.outputs.name`; only the root's maps reach the host. See
   [material maps](docs/language/material-maps.md) and the
-  [contract](spec/material-maps.md).
+  [contract](spec/maps.md).
 - **One image-kind field.** The `u16` at offset 10 of a resource-export record
   is the record's image kind, the same number as the C API's
   `IPROP_AUX_IMAGE_*` tag: 1 normal, 2 roughness, 3 metallic, 4 AO,

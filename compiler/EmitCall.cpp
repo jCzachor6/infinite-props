@@ -235,7 +235,7 @@ ips::ValueType Emitter::emitBuiltin(const BuiltinCall& call) {
         return VT::Color;
     }
     if (spec.lowering == ips::BuiltinLowering::AnisotropyColor) {
-        // color.anisotropy(x, y, strength), spec/material-maps.md. Known
+        // color.anisotropy(x, y, strength), spec/maps.md. Known
         // arguments fold to the colour the instructions below would produce.
         std::array<f32, 3> known{};
         bool constant = true;

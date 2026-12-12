@@ -220,7 +220,7 @@ MATERIAL_MAPS = {
 
 
 def read_material_maps(rules):
-    """Material maps (spec/material-maps.md): the published policy, exactly."""
+    """Material maps (spec/maps.md): the published policy, exactly."""
     maps = obj(rules['material_maps'], list(MATERIAL_MAPS), 'material map policy')
     for key, wanted in MATERIAL_MAPS.items():
         require(json.dumps(maps[key], sort_keys=True) == json.dumps(wanted, sort_keys=True) and

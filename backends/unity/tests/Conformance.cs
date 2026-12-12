@@ -133,7 +133,7 @@ static class Conformance
         (ImageKind.Specular, "specular", "shine"),
         (ImageKind.Anisotropy, "anisotropy", "strands"),
     };
-    // Material maps (spec/material-maps.md) against the CLI-rendered shared fixture.
+    // Material maps (spec/maps.md) against the CLI-rendered shared fixture.
     static void MaterialMaps(string path)
     {
         Func<string, byte[]> load = name => File.ReadAllBytes(Path.Combine(path, name));

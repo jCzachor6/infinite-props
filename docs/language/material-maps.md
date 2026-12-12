@@ -66,7 +66,7 @@ Roughness, metallic and AO are linear data: a host uploads them without an
 sRGB transfer, as it does a normal map. Emission is a colour like the image's
 own. A result lists its images by kind: the normal map first, then roughness,
 metallic, AO and emission, whatever the order of the declarations. See the
-[material map contract](../../spec/material-maps.md) for the exact encoding,
+[material map contract](../../spec/maps.md) for the exact encoding,
 and [compiler tools](tooling.md) for writing the maps to files.
 
 <!-- example: ../../examples/language/errors/material-map-twice.ips -->
