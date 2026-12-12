@@ -184,12 +184,12 @@ def read_named_seeds(value, rules):
 
 
 MATERIAL_MAPS = {
-    'output_syntax': 'output <roughness|metallic|ao|emission|transmission> <name>', 'output_keyword': 'contextual',
+    'output_syntax': 'output <roughness|metallic|ao|emission|transmission|subsurface> <name>', 'output_keyword': 'contextual',
     'output_storage': 'layer_resource_export_with_image_kind', 'outputs_per_asset': 'one_per_kind',
     'output_value': 'colour_layer_checked_at_write', 'list_outputs': False,
     'part_read': 'layer_in_caller_coordinates',
     'publication': 'root_slot_painted_source_over_on_background_after_success',
-    'publication_order': ['normal', 'roughness', 'metallic', 'ao', 'emission', 'transmission'],
+    'publication_order': ['normal', 'roughness', 'metallic', 'ao', 'emission', 'transmission', 'subsurface'],
     'published_alpha': 255,
     'kinds': [
         {'name': 'roughness', 'image_kind': 2, 'background_rgba': [255, 255, 255, 255],
@@ -201,6 +201,8 @@ MATERIAL_MAPS = {
         {'name': 'emission', 'image_kind': 5, 'background_rgba': [0, 0, 0, 255],
          'published': 'composite_rgb', 'encoding': 'colour_like_main_image'},
         {'name': 'transmission', 'image_kind': 6, 'background_rgba': [0, 0, 0, 255],
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'subsurface', 'image_kind': 7, 'background_rgba': [0, 0, 0, 255],
          'published': 'composite_red_in_rgb', 'encoding': 'linear'}]}
 
 

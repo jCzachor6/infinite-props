@@ -17,6 +17,7 @@ section is added for them.
 | ao | 4 | `(255, 255, 255, 255)` | red of the composite in R, G and B |
 | emission | 5 | `(0, 0, 0, 255)` | the composite's R, G and B |
 | transmission | 6 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
+| subsurface | 7 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
 
 The background of a map is the value that changes nothing: fully rough, not
 metal, unoccluded, dark. Roughness, metallic and AO are linear values from 0

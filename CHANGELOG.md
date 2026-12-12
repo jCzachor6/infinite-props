@@ -30,6 +30,8 @@ schema **8**.
   such as Bevy that read them:
   - `transmission` (6): 0 for an opaque surface, 255 where all light passes
     through, as through clear glass.
+  - `subsurface` (7): 0 where no light scatters inside, 255 where it scatters
+    through, as in an ear against the light.
 
 ### Removed
 

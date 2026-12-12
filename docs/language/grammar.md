@@ -25,7 +25,8 @@ input_type    = "color" | "f32" | "u32" | "i32" ;
 output        = "output", [ "list" ], output_kind, name, [ ";" ] ; (* part requires list; mask, layer and the image kinds forbid list *)
 output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
               | "roughness" | "metallic" | "ao" | "emission"
-              | "transmission" | "part" ;
+              | "transmission"
+              | "subsurface" | "part" ;
 palette       = "palette", name, "=", "[", [ expressions ], "]", [ ";" ] ;
 asset_constant = "const", value_type, name, "=", expression, [ ";" ] ;  (* reserved "const" *)
 draw          = "draw", block ;

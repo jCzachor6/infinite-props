@@ -19,6 +19,7 @@ IMAGES = (
     (ImageKind.AO, "ao", "shade"),
     (ImageKind.EMISSION, "emission", "glow"),
     (ImageKind.TRANSMISSION, "transmission", "pane"),
+    (ImageKind.SUBSURFACE, "subsurface", "flesh"),
 )
 MAPS = IMAGES[1:]  # every kind but the normal map
 

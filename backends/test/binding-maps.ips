@@ -10,6 +10,7 @@ asset bindingMaps {
   output normal relief
   output metallic metal
   output transmission pane
+  output subsurface flesh
   draw {
     rect(0, 0, 8, 4, #806040)
     layer g(alpha = surface.source_over) {
@@ -33,5 +34,7 @@ asset bindingMaps {
     relief = n
     layer t(alpha = surface.source_over) { rect(4, 2, 4, 2, #e0e0e0) pixel(0, 0, #ffffff80) }
     pane = t
+    layer s(alpha = surface.source_over) { rect(0, 0, 2, 4, #a0a0a0) pixel(3, 3, #ffffff40) }
+    flesh = s
   }
 }

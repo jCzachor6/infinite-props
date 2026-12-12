@@ -1,0 +1,19 @@
+// Lips for a game that lights its characters. Light scatters inside skin,
+// so the lips glow a little where light comes from behind them. Where the
+// layer paints nothing, subsurface stays 0.
+asset lips {
+  size 32x16
+  output subsurface flesh
+
+  draw {
+    oval(16, 8, 14, 6, #c45a5a)
+    rect(3, 7, 26, 1, #7a2e34)
+
+    // Subsurface reads the red of what the layer paints.
+    layer scatter(alpha = surface.source_over) {
+      oval(16, 8, 14, 6, #8c8c8c)
+      oval(16, 8, 9, 3, #b4b4b4)
+    }
+    flesh = scatter
+  }
+}

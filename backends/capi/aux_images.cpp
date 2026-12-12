@@ -13,6 +13,7 @@ static_assert(IPROP_AUX_IMAGE_METALLIC == static_cast<uint32_t>(iprop::AuxImageK
 static_assert(IPROP_AUX_IMAGE_AO == static_cast<uint32_t>(iprop::AuxImageKind::Ao));
 static_assert(IPROP_AUX_IMAGE_EMISSION == static_cast<uint32_t>(iprop::AuxImageKind::Emission));
 static_assert(IPROP_AUX_IMAGE_TRANSMISSION == static_cast<uint32_t>(iprop::AuxImageKind::Transmission));
+static_assert(IPROP_AUX_IMAGE_SUBSURFACE == static_cast<uint32_t>(iprop::AuxImageKind::Subsurface));
 static_assert(IPROP_AUX_IMAGE_AUTHORED == static_cast<uint32_t>(iprop::AuxImageSource::Authored));
 static_assert(IPROP_AUX_IMAGE_DERIVED == static_cast<uint32_t>(iprop::AuxImageSource::Derived));
 

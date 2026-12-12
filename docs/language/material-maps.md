@@ -27,6 +27,7 @@ black. An asset declares at most one map of each kind. Read a part's map as
 | `ao` | 0 where no ambient light reaches, 255 where all of it does | 255 |
 | `emission` | the colour of the glow | black |
 | `transmission` | 0 for an opaque surface, 255 where all light passes through, as through clear glass | 0 |
+| `subsurface` | 0 where no light scatters inside, 255 where it scatters through, as in an ear against the light | 0 |
 
 `output roughness name` declares a map; assign it a layer captured as
 colours. A later assignment replaces the earlier one, and an asset that never
@@ -73,6 +74,12 @@ shine in a particular way. `transmission` lets light pass through, as through
 clear glass: paint it where the prop is clear, and the rest stays opaque.
 
 <!-- example: ../../examples/language/glass-maps.ips -->
+
+`subsurface` lets light scatter inside the prop and out on the other side,
+as in skin, an ear or a leaf against the light. Bevy and glTF call it diffuse
+transmission and read it from alpha, so a host copies the red channel there.
+
+<!-- example: ../../examples/language/skin-maps.ips -->
 
 ## Parts
 
