@@ -20,6 +20,7 @@ section is added for them.
 | subsurface | 7 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
 | thickness | 8 | `(255, 255, 255, 255)` | red of the composite in R, G and B |
 | clearcoat | 9 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
+| clearcoat_roughness | 10 | `(255, 255, 255, 255)` | red of the composite in R, G and B |
 
 The background of a map is the value that changes nothing: fully rough, not
 metal, unoccluded, dark. Roughness, metallic and AO are linear values from 0

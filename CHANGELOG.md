@@ -36,6 +36,8 @@ schema **8**.
     volume.
   - `clearcoat` (9): 0 without a coat, 255 for a full clear coat, such as
     varnish or a wet film.
+  - `clearcoat_roughness` (10): the roughness of the coat: 0 for a mirror, 255
+    for a matt coat.
 
 ### Removed
 

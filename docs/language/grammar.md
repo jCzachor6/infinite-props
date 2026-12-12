@@ -28,7 +28,8 @@ output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
               | "transmission"
               | "subsurface"
               | "thickness"
-              | "clearcoat" | "part" ;
+              | "clearcoat"
+              | "clearcoat_roughness" | "part" ;
 palette       = "palette", name, "=", "[", [ expressions ], "]", [ ";" ] ;
 asset_constant = "const", value_type, name, "=", expression, [ ";" ] ;  (* reserved "const" *)
 draw          = "draw", block ;

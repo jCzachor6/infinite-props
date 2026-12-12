@@ -228,6 +228,7 @@ class ImageKind(IntEnum):
     SUBSURFACE = 7
     THICKNESS = 8
     CLEARCOAT = 9
+    CLEARCOAT_ROUGHNESS = 10
 
 
 class ImageSource(IntEnum):

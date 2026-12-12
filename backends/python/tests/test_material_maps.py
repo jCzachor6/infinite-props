@@ -22,6 +22,7 @@ IMAGES = (
     (ImageKind.SUBSURFACE, "subsurface", "flesh"),
     (ImageKind.THICKNESS, "thickness", "depth"),
     (ImageKind.CLEARCOAT, "clearcoat", "varnish"),
+    (ImageKind.CLEARCOAT_ROUGHNESS, "clearcoat_roughness", "sheen"),
 )
 MAPS = IMAGES[1:]  # every kind but the normal map
 

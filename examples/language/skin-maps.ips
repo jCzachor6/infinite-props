@@ -1,11 +1,13 @@
 // Lips for a game that lights its characters. Light scatters inside skin,
 // so the lips glow a little where light comes from behind them, and a wet
-// film coats them. Where its layer paints nothing, a map keeps the value
-// that changes nothing: no scattering and no coat.
+// film coats them, smooth in the middle and drier at the edges. Where its
+// layer paints nothing, a map keeps the value that changes nothing: no
+// scattering, no coat and a matt coat.
 asset lips {
   size 32x16
   output subsurface flesh
   output clearcoat wet
+  output clearcoat_roughness dry
 
   draw {
     oval(16, 8, 14, 6, #c45a5a)
@@ -24,5 +26,12 @@ asset lips {
       oval(16, 8, 10, 4, #ffffff)
     }
     wet = film
+
+    // The coat's roughness: smooth where it is wettest.
+    layer finish(alpha = surface.source_over) {
+      oval(16, 8, 14, 6, #a0a0a0)
+      oval(16, 8, 10, 4, #303030)
+    }
+    dry = finish
   }
 }

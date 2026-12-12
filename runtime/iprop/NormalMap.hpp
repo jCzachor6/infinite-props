@@ -11,7 +11,7 @@ namespace iprop {
 // material-maps.md). The numeric values are the image kinds of a
 // resource-export record and the host tags of the C API. A result lists its
 // images in this order, so a normal map is always the first.
-enum class AuxImageKind : u32 { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9 };
+enum class AuxImageKind : u32 { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9, ClearcoatRoughness = 10 };
 // What an image of a kind holds. Direction: the bytes of a direction layer
 // painted onto the background. Value: one linear value in R, G and B, the red
 // channel of a colour layer's composite. Colour: the composite's colour,
@@ -33,6 +33,7 @@ inline constexpr AuxImageKindInfo kAuxImageKindInfo[] = {
     {"subsurface", {0, 0, 0, 255}, AuxImageHolds::Value},
     {"thickness", {255, 255, 255, 255}, AuxImageHolds::Value},
     {"clearcoat", {0, 0, 0, 255}, AuxImageHolds::Value},
+    {"clearcoat_roughness", {255, 255, 255, 255}, AuxImageHolds::Value},
 };
 inline constexpr u32 kAuxImageKinds = static_cast<u32>(sizeof(kAuxImageKindInfo) / sizeof(kAuxImageKindInfo[0]));
 // The row of a kind, or null for a value that names none.

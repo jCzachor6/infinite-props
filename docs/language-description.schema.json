@@ -2785,8 +2785,8 @@
           "properties": {
             "kinds": {
               "type": "array",
-              "minItems": 8,
-              "maxItems": 8,
+              "minItems": 9,
+              "maxItems": 9,
               "description": "The material map kinds in image-kind order.",
               "items": {
                 "type": "object",
@@ -2800,14 +2800,15 @@
                       "transmission",
                       "subsurface",
                       "thickness",
-                      "clearcoat"
+                      "clearcoat",
+                      "clearcoat_roughness"
                     ],
                     "description": "Source spelling of the kind after `output`."
                   },
                   "image_kind": {
                     "type": "integer",
                     "minimum": 2,
-                    "maximum": 9,
+                    "maximum": 10,
                     "description": "Image kind of the record and the C API's IPROP_AUX_IMAGE_* tag."
                   },
                   "background_rgba": {
@@ -2847,7 +2848,7 @@
               }
             },
             "output_syntax": {
-              "const": "output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat> <name>",
+              "const": "output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat|clearcoat_roughness> <name>",
               "description": "Declaration of a material map output."
             },
             "output_keyword": {
@@ -2880,8 +2881,8 @@
             },
             "publication_order": {
               "type": "array",
-              "minItems": 9,
-              "maxItems": 9,
+              "minItems": 10,
+              "maxItems": 10,
               "items": {
                 "enum": [
                   "normal",
@@ -2892,7 +2893,8 @@
                   "transmission",
                   "subsurface",
                   "thickness",
-                  "clearcoat"
+                  "clearcoat",
+                  "clearcoat_roughness"
                 ]
               },
               "description": "The order of a result's images: the normal map first, then the material maps by kind."

@@ -19,6 +19,7 @@ const KINDS := [
 	[IpropAsset.IMAGE_SUBSURFACE, "subsurface", "flesh"],
 	[IpropAsset.IMAGE_THICKNESS, "thickness", "depth"],
 	[IpropAsset.IMAGE_CLEARCOAT, "clearcoat", "varnish"],
+	[IpropAsset.IMAGE_CLEARCOAT_ROUGHNESS, "clearcoat_roughness", "sheen"],
 ]
 
 var failures := 0

@@ -25,6 +25,7 @@ final class MaterialMapTests: XCTestCase {
         (.subsurface, "subsurface", "flesh"),
         (.thickness, "thickness", "depth"),
         (.clearcoat, "clearcoat", "varnish"),
+        (.clearcoatRoughness, "clearcoat_roughness", "sheen"),
     ]
 
     func testEveryMapMatchesTheCLIInKindOrder() throws {

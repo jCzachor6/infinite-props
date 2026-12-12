@@ -23,10 +23,11 @@ int main(int argc, char** argv) {
         IPROP_AUX_IMAGE_TRANSMISSION,
         IPROP_AUX_IMAGE_SUBSURFACE,
         IPROP_AUX_IMAGE_THICKNESS,
-        IPROP_AUX_IMAGE_CLEARCOAT};
-    static const char* names[] = {"relief", "gloss", "metal", "shade", "glow", "pane", "flesh", "depth", "varnish"};
+        IPROP_AUX_IMAGE_CLEARCOAT,
+        IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS};
+    static const char* names[] = {"relief", "gloss", "metal", "shade", "glow", "pane", "flesh", "depth", "varnish", "sheen"};
     /* Whether a kind holds one value in R, G and B. */
-    static const int grey[] = {0, 1, 1, 1, 0, 1, 1, 1, 1};
+    static const int grey[] = {0, 1, 1, 1, 0, 1, 1, 1, 1, 1};
     enum { KINDS = sizeof(kinds) / sizeof(kinds[0]) };
     iprop_library_info_ex library;
     iprop_program *maps = NULL, *plain = NULL;
@@ -42,7 +43,8 @@ int main(int argc, char** argv) {
           IPROP_AUX_IMAGE_TRANSMISSION == 6 &&
           IPROP_AUX_IMAGE_SUBSURFACE == 7 &&
           IPROP_AUX_IMAGE_THICKNESS == 8 &&
-          IPROP_AUX_IMAGE_CLEARCOAT == 9 && IPROP_CAP_MATERIAL_MAPS == (UINT64_C(1) << 23));
+          IPROP_AUX_IMAGE_CLEARCOAT == 9 &&
+          IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS == 10 && IPROP_CAP_MATERIAL_MAPS == (UINT64_C(1) << 23));
     CHECK(iprop_library_info_ex_init(&library, sizeof(library)) == IPROP_EX_OK);
     CHECK(iprop_library_query(&library) == IPROP_EX_OK && library.api_major == 0 && library.api_minor >= 8);
     CHECK((library.capabilities & IPROP_CAP_MATERIAL_MAPS) != 0 && (library.capabilities & IPROP_CAP_AUX_IMAGES) != 0);
