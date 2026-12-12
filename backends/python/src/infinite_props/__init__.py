@@ -226,6 +226,7 @@ class ImageKind(IntEnum):
     EMISSION = 5
     TRANSMISSION = 6
     SUBSURFACE = 7
+    THICKNESS = 8
 
 
 class ImageSource(IntEnum):

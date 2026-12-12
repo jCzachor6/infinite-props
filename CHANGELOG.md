@@ -32,6 +32,8 @@ schema **8**.
     through, as through clear glass.
   - `subsurface` (7): 0 where no light scatters inside, 255 where it scatters
     through, as in an ear against the light.
+  - `thickness` (8): 0 for a thin film, 255 for the full thickness of the
+    volume.
 
 ### Removed
 

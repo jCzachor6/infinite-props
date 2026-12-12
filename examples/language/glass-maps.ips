@@ -1,9 +1,11 @@
 // A glass bottle for a game that lights its props: light passes through the
-// glass but not through the cork or the paper label. Where the layer paints
-// nothing, transmission stays 0 and the surface is opaque.
+// glass but not through the cork or the paper label, and through the thin
+// walls more easily than through the thick base. Where its layer paints
+// nothing, transmission stays 0 (opaque) and thickness 255 (the full depth).
 asset bottle {
   size 24x40
   output transmission clear
+  output thickness walls
 
   draw {
     rect(9, 0, 6, 6, #8a5a2b)
@@ -18,5 +20,12 @@ asset bottle {
       rect(5, 22, 14, 8, #000000)
     }
     clear = glass
+
+    // Thickness too: thin walls, a thick base.
+    layer volume(alpha = surface.source_over) {
+      oval(12, 26, 9, 13, #303030)
+      rect(6, 34, 12, 5, #ffffff)
+    }
+    walls = volume
   }
 }

@@ -17,6 +17,7 @@ const KINDS := [
 	[IpropAsset.IMAGE_EMISSION, "emission", "glow"],
 	[IpropAsset.IMAGE_TRANSMISSION, "transmission", "pane"],
 	[IpropAsset.IMAGE_SUBSURFACE, "subsurface", "flesh"],
+	[IpropAsset.IMAGE_THICKNESS, "thickness", "depth"],
 ]
 
 var failures := 0

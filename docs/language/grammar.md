@@ -26,7 +26,8 @@ output        = "output", [ "list" ], output_kind, name, [ ";" ] ; (* part requi
 output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
               | "roughness" | "metallic" | "ao" | "emission"
               | "transmission"
-              | "subsurface" | "part" ;
+              | "subsurface"
+              | "thickness" | "part" ;
 palette       = "palette", name, "=", "[", [ expressions ], "]", [ ";" ] ;
 asset_constant = "const", value_type, name, "=", expression, [ ";" ] ;  (* reserved "const" *)
 draw          = "draw", block ;

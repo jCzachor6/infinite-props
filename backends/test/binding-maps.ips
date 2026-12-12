@@ -11,6 +11,7 @@ asset bindingMaps {
   output metallic metal
   output transmission pane
   output subsurface flesh
+  output thickness depth
   draw {
     rect(0, 0, 8, 4, #806040)
     layer g(alpha = surface.source_over) {
@@ -36,5 +37,7 @@ asset bindingMaps {
     pane = t
     layer s(alpha = surface.source_over) { rect(0, 0, 2, 4, #a0a0a0) pixel(3, 3, #ffffff40) }
     flesh = s
+    layer d(alpha = surface.source_over) { rect(2, 2, 4, 2, #303030) pixel(7, 1, #00000080) }
+    depth = d
   }
 }

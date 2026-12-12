@@ -28,6 +28,7 @@ black. An asset declares at most one map of each kind. Read a part's map as
 | `emission` | the colour of the glow | black |
 | `transmission` | 0 for an opaque surface, 255 where all light passes through, as through clear glass | 0 |
 | `subsurface` | 0 where no light scatters inside, 255 where it scatters through, as in an ear against the light | 0 |
+| `thickness` | 0 for a thin film, 255 for the full thickness of the volume | 255 |
 
 `output roughness name` declares a map; assign it a layer captured as
 colours. A later assignment replaces the earlier one, and an asset that never
@@ -72,6 +73,8 @@ and [compiler tools](tooling.md) for writing the maps to files.
 The later maps of the table serve props that let light through or that
 shine in a particular way. `transmission` lets light pass through, as through
 clear glass: paint it where the prop is clear, and the rest stays opaque.
+`thickness` says how deep the volume under each pixel is, for the light that
+passes through it: thin walls let more through than a thick base.
 
 <!-- example: ../../examples/language/glass-maps.ips -->
 

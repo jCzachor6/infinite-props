@@ -20,6 +20,7 @@ IMAGES = (
     (ImageKind.EMISSION, "emission", "glow"),
     (ImageKind.TRANSMISSION, "transmission", "pane"),
     (ImageKind.SUBSURFACE, "subsurface", "flesh"),
+    (ImageKind.THICKNESS, "thickness", "depth"),
 )
 MAPS = IMAGES[1:]  # every kind but the normal map
 
