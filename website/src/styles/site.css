@@ -270,7 +270,6 @@ code, kbd, pre { font-family: var(--font-mono); }
 .btn svg { width: 1.05rem; height: 1.05rem; }
 .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn--primary:hover { background: #ffe94d; border-color: #ffe94d; color: var(--accent-ink); }
-.btn--primary .pill { background: rgba(28, 21, 0, 0.14); color: var(--accent-ink); }
 
 .pill {
   display: inline-block;
@@ -897,6 +896,16 @@ canvas.glow[hidden] { display: none; }
 .code-tabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .code-tabs__download { color: var(--text-mute); font: 0.72rem/1 var(--font-mono); text-decoration: none; }
 .code-tabs__download:hover { color: var(--accent); }
+/* A folded box shows a fixed number of lines; the bar at the bottom of the frame opens the whole file. */
+.code-tabs--fold { --code-lines: 20; }
+.code-tabs--fold:not(.is-expanded) .code-sample { height: calc(var(--code-lines) * 1lh + 2rem); overflow-y: hidden; }
+.code-tabs__expand { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.45rem; width: 100%; padding: 0.65rem 1rem; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--text-mute); font: 0.74rem/1 var(--font-mono); cursor: pointer; }
+.code-tabs__expand[hidden] { display: none; }
+.code-tabs__expand:hover { color: var(--accent); }
+.code-tabs__expand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.code-tabs__expand svg { width: 0.95rem; height: 0.95rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s ease; }
+.code-tabs.is-expanded .code-tabs__expand svg { transform: rotate(180deg); }
+.code-tabs--fold:not(.is-expanded) .code-tabs__expand::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% + 1px); height: 3.5rem; background: linear-gradient(to bottom, transparent, var(--code-bg)); pointer-events: none; }
 .code-sample .tok-q { color: #b8e986; }
 .code-sample .tok-k { color: #ff7a90; }
 .code-sample .tok-t { color: #7fd3ff; }
@@ -1350,13 +1359,13 @@ canvas.glow[hidden] { display: none; }
 .butterfly-results__time > span { color: var(--text-dim); font-size: .73rem; }
 .butterfly-results__time strong { color: var(--text); font: 500 1.65rem var(--font-mono); letter-spacing: -.06em; }
 .butterfly-results__time small { font: 400 .7rem var(--font-sans); letter-spacing: normal; color: var(--text-mute); }
-.butterfly-fuel { width: 100%; border-collapse: collapse; font-size: .75rem; }
-.butterfly-fuel th { text-align: left; font-weight: 400; }
-.butterfly-fuel td { text-align: right; color: var(--text); font-family: var(--font-mono); font-size: .78rem; font-variant-numeric: tabular-nums; }
-.butterfly-fuel thead th { padding: .5rem 0; color: var(--text-mute); font-size: .65rem; border-bottom: 1px solid var(--line); }
-.butterfly-fuel thead th:last-child { text-align: right; }
-.butterfly-fuel tbody th, .butterfly-fuel tbody td { padding: .55rem 0; border-bottom: 1px solid #ffffff07; }
-.butterfly-fuel tbody th { color: var(--text-dim); }
+.butterfly-times { width: 100%; border-collapse: collapse; font-size: .75rem; }
+.butterfly-times th { text-align: left; font-weight: 400; }
+.butterfly-times td { text-align: right; color: var(--text); font-family: var(--font-mono); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.butterfly-times thead th { padding: .5rem 0; color: var(--text-mute); font-size: .65rem; border-bottom: 1px solid var(--line); }
+.butterfly-times thead th:last-child { text-align: right; }
+.butterfly-times tbody th, .butterfly-times tbody td { padding: .55rem 0; border-bottom: 1px solid #ffffff07; }
+.butterfly-times tbody th { color: var(--text-dim); }
 .butterfly-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: .55rem; vertical-align: .1rem; background: #e3ca89; }
 .butterfly-dot--fore { background: #99c7f2; }.butterfly-dot--hind { background: #c3a9f1; }
 .butterfly-results__actions { display: grid; grid-template-columns: minmax(0,1fr); gap: .5rem; margin-top: 1.2rem; }

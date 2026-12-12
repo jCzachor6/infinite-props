@@ -19,7 +19,7 @@
 using namespace iprop;
 using namespace compiler_test;
 
-TEST_CASE("legacy locals in unexecuted branches and loops retain typed zero values") {
+TEST_CASE("locals assigned only in unexecuted branches and loops read their typed zero values") {
     const auto program = ips::parse(R"(asset t {size 8x8 output list point trace
         draw {
             if (false) { i=7; f=9.5; tint=#fff; position={2,3}; }
@@ -104,7 +104,7 @@ asset t {
     // The hand-assembled reference: the same loop with explicit br depths
     // (br 0 = the loop label, br 1 = the enclosing block).
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: i32 i32
@@ -214,7 +214,7 @@ asset t {
     REQUIRE(fromIps.outputs[0].points[0].x == 8);
 
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: i32 i32 i32

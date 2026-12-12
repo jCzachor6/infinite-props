@@ -43,11 +43,11 @@ MaskValue maskPart(Execution& ex,const Part2dValue& part){
     const auto& f=p.original;
     const auto left=static_cast<i32>(f.left),top=static_cast<i32>(f.top);
     const auto width=static_cast<u32>(f.right-f.left),height=static_cast<u32>(f.bottom-f.top);
-    const u64 count=static_cast<u64>(width)*height;ex.spend(count*2);
+    const u64 count=static_cast<u64>(width)*height;
     const auto bytes=maskBytes(width,height);ex.allocateResource(bytes);auto buffer=ex.resources.makeSurface(bytes);
     buffer->format=SurfaceBuffer::Format::A8;buffer->raster.width=width;buffer->raster.height=height;
     buffer->raster.scaleX=f.scale.x;buffer->raster.scaleY=f.scale.y;
-    initializeWork(buffer->coverage,static_cast<std::size_t>(count),u8{0},*ex.workBudget);
+    initializeWork(buffer->coverage,static_cast<std::size_t>(count),u8{0},*ex.workMeter);
     for(u32 y=0;y<height;++y){ ex.work(); for(u32 x=0;x<width;++x)
         { ex.work(); buffer->coverage[static_cast<std::size_t>(y)*width+x]=maskCoverage(mask,static_cast<i64>(left)+x,static_cast<i64>(top)+y); } }
     const auto mapping=partSurfaceMapping(ex,p,*buffer,{{},{left,top}});return {std::move(buffer),mapping};
@@ -63,13 +63,11 @@ void drawPart(Execution& ex,const Part2dValue& part){
         const auto* captured=std::get_if<LayerValue>(&p.source);
         if(!captured)ex.trap("dynamic part has no appearance",ErrorReason::RuntimeViolation);
         auto image=*captured;image.mapping=partSurfaceMapping(ex,p,*image.buffer,image.mapping);
-        ex.spend(static_cast<u64>(image.buffer->raster.width)*image.buffer->raster.height);
         paintSurface(ex,image);return;
     }
     const auto mask=originalMask(ex,p);const auto mapping=partSurfaceMapping(ex,p,*mask.buffer,mask.mapping);
     const auto& raster=mask.buffer->raster;
     const RasterPoint extent{static_cast<i32>(raster.width),static_cast<i32>(raster.height)};
-    ex.spend(static_cast<u64>(raster.width)*raster.height*(p.texture?2:1));
     for(u32 y=0;y<raster.height;++y){ ex.work(); for(u32 x=0;x<raster.width;++x){
         ex.work();
         const auto at=static_cast<std::size_t>(y)*raster.width+x;

@@ -34,7 +34,7 @@ GenerationResult runSource(const std::string& source, u32 seed = 0) {
 
 TEST_CASE("a minimal program assembles, validates and runs") {
     const std::string source = R"(
-        meta: size=8x8 fuel=1000
+        meta: size=8x8
         fn draw (  ) -> ( ):
           const.i32 1
           const.i32 1
@@ -50,7 +50,7 @@ TEST_CASE("a minimal program assembles, validates and runs") {
 
 TEST_CASE("constants are deduplicated into the pools") {
     const std::string source = R"(
-        meta: size=8x8 fuel=1000
+        meta: size=8x8
         fn draw (  ) -> ( ):
           const.i32 1
           const.i32 1
@@ -105,7 +105,7 @@ TEST_CASE("assembly preserves subnormal and nonfinite float encodings losslessly
 
 TEST_CASE("negative and hex integer literals keep their bit patterns") {
     const std::string source = R"(
-        meta: size=8x8 fuel=1000
+        meta: size=8x8
         fn draw (  ) -> ( ):
           const.i32 -1
           const.i32 0xffffffff
@@ -123,7 +123,7 @@ TEST_CASE("negative and hex integer literals keep their bit patterns") {
 
 TEST_CASE("named output slots resolve to global indices") {
     const std::string source = R"(
-        meta: size=8x8 fuel=1000
+        meta: size=8x8
         output: point anchor
         output: list rect colliders
         fn draw (  ) -> ( ):
@@ -151,7 +151,7 @@ TEST_CASE("named output slots resolve to global indices") {
 
 TEST_CASE("helpers and parts assemble with named references") {
     const std::string source = R"(
-        meta: size=8x8 fuel=100000
+        meta: size=8x8
         part stamp:
           meta: size=8x8 origin=0,0
           fn draw (  ) -> ( ):

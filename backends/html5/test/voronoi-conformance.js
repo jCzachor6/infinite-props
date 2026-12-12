@@ -3,7 +3,7 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("nod
 const {execFileSync,spawnSync}=require("node:child_process");
 const reference=require("../../../tests/reference/voronoi-reference.js");
 const {outputBits,sections}=require("./harness.js");
-const repo=path.resolve(__dirname,"../../.."),fixturePath=path.join(repo,"tests/fixtures/voronoi-v0.9.json");
+const repo=path.resolve(__dirname,"../../.."),fixturePath=path.join(repo,"tests/fixtures/voronoi.json");
 const digest=v=>crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const vec=v=>"{"+v.join(",")+"}";
 function argumentsOf(c){
@@ -11,7 +11,7 @@ function argumentsOf(c){
     if(c.sites)return [...initial,c.relax||0,...c.sites.flat().map(reference.bits)].map(String);
     const o={...reference.defaults,...c.options};
     return [...initial,o.count,o.seed>>>0,o.method,reference.bits(o.jitter),o.relax,reference.bits(o.anisotropy),...o.direction.map(reference.bits),
-        reference.bits(o.rowBias),reference.bits(o.rowJitter),reference.bits(o.rowOffset),1000000000].map(String);
+        reference.bits(o.rowBias),reference.bits(o.rowJitter),reference.bits(o.rowOffset)].map(String);
 }
 function expression(c){
     const first=[vec(c.origin),vec(c.size)];
@@ -52,10 +52,9 @@ function run(iprop,tool,directory,probes={}){
             let data;
             if(hasNative){data=JSON.parse(execFileSync(nativeProbe,argumentsOf(c),{encoding:"utf8"}));reference.verify(c,data);assert.equal(digest(data),c.geometry_sha256,c.name+" complete topology pin");++topologies;}
             if(probes.wasm){const wasm=JSON.parse(execFileSync(process.execPath,[probes.wasm,...argumentsOf(c)],{encoding:"utf8"}));reference.verify(c,wasm);
-                assert.equal(digest(wasm),c.geometry_sha256,c.name+" WASM complete topology pin");if(data)assert.deepEqual(wasm,data,c.name+" every geometry record, fuel and quota");}
+                assert.equal(digest(wasm),c.geometry_sha256,c.name+" WASM complete topology pin");if(data)assert.deepEqual(wasm,data,c.name+" every geometry record and quota");}
             for(const optimize of [false,true])for(const debug of [false,true])for(const compressed of [false,true]){
-                let bytes=compile(source(c),[...(optimize?[]:["--no-opt"]),debug?"--debug":"--strip",...(compressed?[]:["--no-compress"])]);
-                if(c.budget)bytes=assemble(nativeRun("ipdis",[base+".iprop"]).replace(/fuel=\d+/,"fuel="+c.budget));
+                const bytes=compile(source(c),[...(optimize?[]:["--no-opt"]),debug?"--debug":"--strip",...(compressed?[]:["--no-compress"])]);
                 const outputs=generate(bytes);
                 assert.equal(digest(outputs.slice(0,2)),c.public_sha256,c.name+" public site/neighbor pin");assert.deepEqual(outputs[2].values,control,"Voronoi preserves active RNG");
                 if(data){assert.deepEqual(outputs[0].values,data.sites.map(([x,y])=>({x,y})));assert.deepEqual(outputs[1].values,data.regions.flatMap((r,i)=>r[8].map(j=>({x:reference.bits(i),y:reference.bits(j)}))));}
@@ -65,12 +64,6 @@ function run(iprop,tool,directory,probes={}){
         const maximum=cases.find(c=>c.name==="maximum-grid");
         const explicitMaximum={...maximum,sites:reference.sites(maximum)};
         assert.equal(digest(generate(compile(source(explicitMaximum))).slice(0,2)),maximum.public_sha256,"256 explicit sites use the same complete diagram");
-        for(const c of cases.filter(c=>c.budget)) {
-            const bytes=compile(source(c),["--no-compress"]);
-            const spent=JSON.parse(nativeRun("ipgen",[base+".iprop","-o",base+".png"])).fuel.spent;
-            bytes.writeBigUInt64LE(BigInt(spent-1),sections(bytes).get(1)+16);
-            reject(bytes,/fuel exhausted/);
-        }
         for(const [call,message] of [
             ["voronoi({0,0},{1,1},0,0)",/count must be in/],["voronoi({0,0},{1,1},257,0)",/count must be in/],
             ["voronoi({0,0},{0,1},1,0)",/rectangle/],["voronoi({0,0},{1,1},[{0,0},{0,0}])",/distinct/],

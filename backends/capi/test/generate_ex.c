@@ -13,7 +13,7 @@ static size_t floats(const iprop_output* output) {
     return output->count * (output->kind==IPROP_OUTPUT_POINT ? 2u : output->kind==IPROP_OUTPUT_RECT ? 4u : 3u);
 }
 
-/* Bitwise equality of image, every output slot and the fuel statistics. */
+/* Bitwise equality of image, every output slot and the result statistics. */
 static int same(const iprop_result* a, const iprop_result* b) {
     iprop_image x,y; iprop_result_stats_ex sx,sy; uint32_t i;
     iprop_result_image(a,&x); iprop_result_image(b,&y);
@@ -27,7 +27,7 @@ static int same(const iprop_result* a, const iprop_result* b) {
     }
     CHECK(iprop_result_stats_ex_init(&sx,sizeof(sx))==IPROP_EX_OK && iprop_result_stats_ex_init(&sy,sizeof(sy))==IPROP_EX_OK);
     CHECK(iprop_result_query_stats(a,&sx,NULL)==IPROP_EX_OK && iprop_result_query_stats(b,&sy,NULL)==IPROP_EX_OK);
-    CHECK(sx.fuel_budget==sy.fuel_budget && sx.fuel_used==sy.fuel_used && sx.output_element_count==sy.output_element_count);
+    CHECK(sx.image_byte_count==sy.image_byte_count && sx.output_element_count==sy.output_element_count);
     return 0;
 }
 
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     CHECK(iprop_error_ex_init(&error,sizeof(error))==IPROP_EX_OK); error.message_buffer=message; error.message_capacity=sizeof(message);
 
     /* Defaults: NULL parameters, a fresh default set and the legacy entry give
-     * the same pixels, output slots and fuel, across seeds, explicit inputs and sizes. */
+     * the same pixels, output slots and statistics, across seeds, explicit inputs and sizes. */
     CHECK(iprop_parameters_create(portrait,&defaults,NULL)==IPROP_EX_OK);
     { const uint32_t seeds[]={0,7,26}, sizes[][2]={{0,0},{32,48},{1,0}};
       size_t s;
@@ -125,13 +125,17 @@ int main(int argc, char** argv) {
       CHECK(iprop_generate(uniforms,&old,&legacy,NULL,0)==IPROP_OK);
       request=options_ex(3,0,0);
       CHECK(iprop_generate_ex(uniforms,&request,values,&checked,&error)==IPROP_EX_OK && same(legacy,checked)==0);
-      { iprop_image image; iprop_result_image(checked,&image); CHECK(image.pixels[0]==0xff && image.pixels[3]==0xff); }
+      /* base on (0,0); shade(base, 10) on (1,1) and shade(base, 7) on (2,2): the first ux wins. */
+      { iprop_image image; iprop_result_image(checked,&image); CHECK(image.pixels[0]==0xff && image.pixels[3]==0xff);
+        CHECK(image.pixels[36]==0x3d && image.pixels[37]==0x5f && image.pixels[38]==0xb4);
+        CHECK(image.pixels[72]==0x3a && image.pixels[73]==0x5c && image.pixels[74]==0xb1); }
       iprop_result_free(checked); checked=NULL;
       /* The default set differs: overrides really came from the handle. */
       CHECK(iprop_parameters_create(uniforms,&foreign,NULL)==IPROP_EX_OK);
       CHECK(iprop_generate_ex(uniforms,&request,foreign,&checked,&error)==IPROP_EX_OK);
       { iprop_image a,b; iprop_result_image(legacy,&a); iprop_result_image(checked,&b);
-        CHECK(memcmp(a.pixels,b.pixels,(size_t)a.width*a.height*4)!=0); }
+        CHECK(memcmp(a.pixels,b.pixels,(size_t)a.width*a.height*4)!=0);
+        CHECK(b.pixels[0]==0x33 && b.pixels[1]==0x55 && b.pixels[2]==0xaa && b.pixels[3]==0xff); }
       iprop_result_free(checked); iprop_parameters_free(foreign); checked=NULL; foreign=NULL;
 
       /* Generation reads the set without changing it; the result is then

@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "contract": "spec/voronoi.md",
+  "provenance": "Analytic polygon pins plus independent transformed-rectangle JS reference; topology digests freeze fully reference-validated native records and must match WASM exactly.",
+  "cases": [
+    {
+      "name": "single",
+      "origin": [0, 0],
+      "size": [4, 2],
+      "sites": [[1, 1]],
+      "polygons": [[[0, 0], [4, 0], [4, 2], [0, 2]]],
+      "geometry_sha256": "eface5d2803d0a6bfe8f2e1eafb51f7c81dc6879acae6249e1f467252e744cb3",
+      "public_sha256": "b82e7702b07cd0580e18463a6c98d8841552a49e6ec440c257818bf4f65cd5bb"
+    },
+    {
+      "name": "split",
+      "origin": [0, 0],
+      "size": [4, 2],
+      "sites": [[1, 1], [3, 1]],
+      "polygons": [[[0, 0], [2, 0], [2, 2], [0, 2]], [[2, 0], [4, 0], [4, 2], [2, 2]]],
+      "geometry_sha256": "9dc2a479284ca66bbdb45e744f408e2ab9165f385d8615107a8e4565fb7a47f7",
+      "public_sha256": "8d13b812ff7dc59c20846a226042daaa44fa7be9bc43a5d85aaee8a9ee0038bb"
+    },
+    {
+      "name": "cocircular",
+      "origin": [0, 0],
+      "size": [8, 8],
+      "sites": [[2, 2], [6, 2], [6, 6], [2, 6]],
+      "polygons": [[[0, 0], [4, 0], [4, 4], [0, 4]], [[4, 0], [8, 0], [8, 4], [4, 4]], [[4, 4], [8, 4], [8, 8], [4, 8]], [[0, 4], [4, 4], [4, 8], [0, 8]]],
+      "geometry_sha256": "e8bd1fa284cef3d38537879649c450f0458a5b2672ce5a2d13fe8d769bd2f210",
+      "public_sha256": "06a764fd4b679f6fda67930a573e26e482814e27a77f36200aa546568d289704"
+    },
+    {
+      "name": "collinear",
+      "origin": [0, 0],
+      "size": [8, 6],
+      "sites": [[1, 3], [3, 3], [5, 3], [7, 3]],
+      "geometry_sha256": "5daf656143fd530415b871e49a4a0e5b36c8fd527e90910e66ae9cfb05b93b7b",
+      "public_sha256": "1f41e928c2e9324b1d1b75b30c4fab478a9a14751c7a574a35e0774b3968a98c"
+    },
+    {
+      "name": "boundary",
+      "origin": [0, 0],
+      "size": [8, 8],
+      "sites": [[0, 0], [8, 0], [8, 8], [0, 8]],
+      "geometry_sha256": "f11e38f61a4df8d2a894d765aa89621a6f5343ce16a1788e98252fdf8b5071f2",
+      "public_sha256": "8242f735bb198107ca60e7a3abbd5305830ae3dbea0890186cb137f0fb43aba5"
+    },
+    {
+      "name": "lloyd-explicit",
+      "origin": [0, 0],
+      "size": [8, 6],
+      "sites": [[0, 0], [8, 0], [8, 6], [0, 6]],
+      "relax": 4,
+      "geometry_sha256": "bec8b7352b1769df15018f205b672646a5ec7d78bee924b61441cb7005650a1d",
+      "public_sha256": "db4c6170ddad682c24c4bb3689f4408a39fe27251fddb67e7ef0b80a953d9cb1"
+    },
+    {
+      "name": "random-short",
+      "origin": [-7, -3],
+      "size": [32, 24],
+      "options": {"count": 7, "seed": 0},
+      "arity": 4,
+      "geometry_sha256": "83c07c969edce8151db0d1cdbcd928e07577e29fb5a8f67e7ef1c404984fc72a",
+      "public_sha256": "bcc1c46ded082216e45316e3ef2943c2aae9fc5d795d7d551f2f4b257f64ec3a"
+    },
+    {
+      "name": "random-jitter-neutral",
+      "origin": [-7, -3],
+      "size": [32, 24],
+      "options": {"count": 7, "seed": -1, "jitter": 0},
+      "arity": 7,
+      "geometry_sha256": "9b318d6b53c35ede5ff93bbf2230a0de1107a0cc37e4c54de11d8afce68de954",
+      "public_sha256": "56ede8a3f2f5b9700bb4229e27ec1bb2f97e2e9bc99eff22cbd81f4370125304"
+    },
+    {
+      "name": "grid-partial",
+      "origin": [0, 0],
+      "size": [12, 8],
+      "options": {"count": 7, "seed": 18, "method": 1, "jitter": 0},
+      "arity": 7,
+      "geometry_sha256": "288b9171bef8196e51479b1cdcdced598ab665ff0f4df54fc83752df44f20225",
+      "public_sha256": "d39ed9669421b8f4c7833ed85252634213aeccc7bc949a349e2bea0caeeb5c9b"
+    },
+    {
+      "name": "grid-jitter",
+      "origin": [0, 0],
+      "size": [12, 8],
+      "options": {"count": 7, "seed": 18, "method": 1, "jitter": 1},
+      "arity": 7,
+      "geometry_sha256": "9449ec57452ebcfa811c2694217c4154aced44062be38a830f0b58e7ef659692",
+      "public_sha256": "81557dab87aab911e672f54be41e1418b9145aebc24b778073915e3aaa503c7c"
+    },
+    {
+      "name": "metric-diagonal",
+      "origin": [-4, -6],
+      "size": [31, 17],
+      "options": {"count": 9, "seed": 71, "anisotropy": 4, "direction": [3, 4]},
+      "arity": 9,
+      "geometry_sha256": "13c0980b4588e9526b49ce8bcf6ba7d6908d3d3eb08717ce090e011db0141a57",
+      "public_sha256": "e3734909bf62d369f9af85a11e656293eb79cdfedfefd370c7209670dec4de6f"
+    },
+    {
+      "name": "metric-minimum",
+      "origin": [-4, -6],
+      "size": [31, 17],
+      "options": {"count": 11, "seed": -19, "anisotropy": 0.25, "direction": [-3, 4]},
+      "arity": 9,
+      "geometry_sha256": "96d658413cd5f994af571ee985e2d6d4cc90f226a8e6df25ab4a553e33f89d02",
+      "public_sha256": "52ea211e09f4c3db013d8225a2ceb38f74b4951c7051a3b01463f60810c6704b"
+    },
+    {
+      "name": "rows-diagonal",
+      "origin": [-4, -6],
+      "size": [31, 17],
+      "options": {"count": 17, "seed": 71, "anisotropy": 2, "direction": [3, 4], "rowBias": 1, "rowJitter": 1, "rowOffset": 0.5},
+      "arity": 12,
+      "geometry_sha256": "1b896472b4c3b40efd1cc7e30a6f4472814c7bde5a06df73d10ebb3bceb6c170",
+      "public_sha256": "d4eceb6ff1d4b1ba07541139ca15929526f10de9d323128cc7af01bfca1443d9"
+    },
+    {
+      "name": "rows-reversed-lloyd",
+      "origin": [-4, -6],
+      "size": [31, 17],
+      "options": {"count": 19, "seed": 7, "anisotropy": 4, "direction": [-3, -4], "rowBias": 0.8, "rowJitter": 1, "rowOffset": 1, "relax": 4},
+      "arity": 12,
+      "geometry_sha256": "62aca44c19dba9d095585a1d998fb72dc4225d88ca0b24a675a7390f78c1b75e",
+      "public_sha256": "b85c9c54afea599f8c3881ba460bbaffd31901955cfbf3f2284ab24d5748e19c"
+    },
+    {
+      "name": "maximum-grid",
+      "origin": [0, 0],
+      "size": [256, 256],
+      "options": {"count": 256, "seed": 7, "method": 1, "jitter": 0},
+      "arity": 7,
+      "geometry_sha256": "b004106a328631ab4fa4449692231a30a68dd4bd7af3ea0524b7813e8a14dd7f",
+      "public_sha256": "3899cca0be529e3cd661c7e017b47e3a4e8170650eebd992eaaa55c20c1448ef"
+    },
+    {
+      "name": "maximum-random",
+      "origin": [0, 0],
+      "size": [256, 256],
+      "options": {"count": 256, "seed": -1},
+      "arity": 4,
+      "geometry_sha256": "a93ab4ae280100380cbaae4326faccdfa9058905c4d0a1a1a79e3ee9872705fc",
+      "public_sha256": "33bb356895633aef80674c4c671310ab3cf2016105c7de291bc7184d0cb49116"
+    },
+    {
+      "name": "neutral-full",
+      "origin": [-7, -3],
+      "size": [32, 24],
+      "options": {"count": 7, "seed": 0, "direction": [-3, 4], "rowJitter": 1, "rowOffset": 1},
+      "arity": 12,
+      "geometry_sha256": "83c07c969edce8151db0d1cdbcd928e07577e29fb5a8f67e7ef1c404984fc72a",
+      "public_sha256": "bcc1c46ded082216e45316e3ef2943c2aae9fc5d795d7d551f2f4b257f64ec3a"
+    },
+    {
+      "name": "fractional-rectangle",
+      "origin": [0.1, -0.3],
+      "size": [1.7, 0.6],
+      "options": {"count": 11, "seed": -31, "method": 1, "jitter": 0.3, "anisotropy": 0.7, "direction": [0.3, -0.7], "rowBias": 0.7, "rowJitter": 0.3, "rowOffset": 0.2},
+      "arity": 12,
+      "geometry_sha256": "3721c84fe12ff32803a2c73101724bcf63de19cc80f6b92f694aaf50620f280f",
+      "public_sha256": "a55b2507a38909a5d87cd765b14c78137c85b9d8a1ddb3a632282d9ea95db857"
+    },
+    {
+      "name": "maximum-lloyd",
+      "origin": [0, 0],
+      "size": [256, 256],
+      "options": {"count": 256, "seed": 7, "relax": 4},
+      "arity": 7,
+      "geometry_sha256": "ce51ac51ab9158438437ae7027d794308bb82818eb2fc7b37981dfda39fef156",
+      "public_sha256": "af122f7bf898e5db23e3d9593317c2bb3cc3288243e818b9af48a03bcdd6210a"
+    }
+  ]
+}

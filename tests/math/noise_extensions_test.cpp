@@ -52,9 +52,9 @@ u32 hash(u32 x) {
 }
 } // namespace
 
-TEST_CASE("noise extensions preserve F1 and resolve the frozen Worley ties", "[noise-v09]") {
+TEST_CASE("noise extensions preserve F1 and resolve the frozen Worley ties", "[noise]") {
     struct Tie { f32 x, y; i32 seed; u32 distance; };
-    // Exact witnesses captured before cell_id existed (compat-v0.8.json).
+    // Exact witnesses captured before cell_id existed (compatibility.json).
     for (const auto& t : {Tie{0.9841634631156921f, 0.5463124513626099f, 1, 1058696814},
                           Tie{1.0360546112060547f, 0.24961066246032715f, 5, 1060418595},
                           Tie{0.9441530108451843f, 0.4423506259918213f, 22, 1053651649}}) {
@@ -78,7 +78,7 @@ TEST_CASE("noise extensions preserve F1 and resolve the frozen Worley ties", "[n
     }
 }
 
-TEST_CASE("configured fBm uses pinned gradient samples and skips only gain-zero octaves", "[noise-v09]") {
+TEST_CASE("configured fBm uses pinned gradient samples and skips only gain-zero octaves", "[noise]") {
     for (const i32 n : {-2147483647 - 1, -3, 0, 1, 2, 4, 8, 9, 2147483647}) {
         for (const f32 lac : {f32FromBits(1), 0.25f, 1.f, 2.f, 8.f}) {
             for (const f32 gain : {-0.f, 0.5f, 1.f}) {
@@ -113,7 +113,7 @@ TEST_CASE("configured fBm uses pinned gradient samples and skips only gain-zero 
     numericTrap(fbmProgram(nan, inf, 0, 2.f, nan), "fbm gain out of range");
 }
 
-TEST_CASE("warp_vec reuses legacy inner fields and validates its zero shortcut", "[noise-v09]") {
+TEST_CASE("warp_vec offsets by two fbm fields and validates its zero shortcut", "[noise]") {
     for (const auto p : {Vec2{0.5f, 0.5f}, Vec2{-3.25f, 4.75f}, Vec2{0.f, -0.f}}) {
         const f32 qx = evalProgF32(Prog{}.F(p.x).F(p.y).I(4).I(7).emit(0x8A));
         const f32 qy = evalProgF32(Prog{}.F(p.x + 3.7f).F(p.y + 9.1f).I(4).I(7).emit(0x8A));
@@ -142,44 +142,18 @@ TEST_CASE("warp_vec reuses legacy inner fields and validates its zero shortcut",
     numericTrap(warpProgram(0.5f, 0.5f, std::numeric_limits<f32>::max()), "noise coordinate out of range");
 }
 
-TEST_CASE("new noise reserves its complete fuel before sampling and preserves RNG", "[noise-v09]") {
-    std::vector<std::pair<Prog, u64>> cases{
-        {cellProgram(cell2, 0.5f, 0.5f), 24}, {cellProgram(cellId, 0.5f, 0.5f), 24},
-        {warpProgram(0.5f, 0.5f, 0.2f), 7}, {warpProgram(-0.f, 268435440.f, 0.f), 0},
-        {cellProgram(0x8B, 0.5f, 0.5f), 0}};
+TEST_CASE("cell, warp and fbm noise leave the random streams untouched", "[noise]") {
+    std::vector<Prog> cases{cellProgram(cell2, 0.5f, 0.5f), cellProgram(cellId, 0.5f, 0.5f),
+        warpProgram(0.5f, 0.5f, 0.2f), warpProgram(-0.f, 268435440.f, 0.f), cellProgram(0x8B, 0.5f, 0.5f)};
     for (const i32 n : {-3, 0, 1, 2, 8, 9}) for (const f32 gain : {0.f, 0.5f, 1.f})
-        cases.emplace_back(fbmProgram(0.5f, 0.5f, n, 2.f, gain), static_cast<u64>(std::clamp(n, 1, 8) - 1));
-    for (auto& [program, extra] : cases) {
-        const u64 exact = program.body.size() / 4 + extra;
-        const auto bytes = buildProgFile(program);
-        auto file = loadFile(bytes);
-        file.meta.fuel = exact;
-        VM vm(file, {});
-        REQUIRE_NOTHROW(vm.run());
-        CHECK(vm.fuel() == 0);
-        file.meta.fuel = exact - 1;
-        VM low(file, {});
-        try { low.run(); FAIL("insufficient fuel accepted"); }
-        catch (const Trap& error) { CHECK(error.reason == ErrorReason::FuelExhausted); }
-        CHECK_THROWS_AS(low.takeResult(), std::logic_error);
+        cases.push_back(fbmProgram(0.5f, 0.5f, n, 2.f, gain));
+    for (auto& program : cases) {
         program.emit(static_cast<u8>(Opcode::Drop)).emit(static_cast<u8>(Opcode::StreamState));
         CHECK(evalProgI32(program) == 0); // default seed, no stream draws
     }
-    // Invalid first samples distinguish an up-front reservation from billing
-    // after work. The reservation fails before the numeric check can execute.
-    for (auto program : {cellProgram(cell2, std::numeric_limits<f32>::infinity(), 0.f),
-                         fbmProgram(std::numeric_limits<f32>::infinity(), 0.f, 8, 2.f, 1.f),
-                         warpProgram(1073741824.f, 0.f, 1.f)}) {
-        const auto bytes = buildProgFile(program);
-        auto file = loadFile(bytes);
-        file.meta.fuel = program.body.size() / 4;
-        VM vm(file, {});
-        try { vm.run(); FAIL("native work was not reserved"); }
-        catch (const Trap& error) { CHECK(error.reason == ErrorReason::FuelExhausted); }
-    }
 }
 
-TEST_CASE("noise extensions bind named arguments once in signature order and roundtrip formatting", "[noise-v09]") {
+TEST_CASE("noise extensions bind named arguments once in signature order and roundtrip formatting", "[noise]") {
     const std::string header = R"(asset t{size 1x1 output list point trace output point value output point state
       point()->vec2{trace={1,unit()} return {unit(),unit()}}
       octaves()->i32{trace={2,unit()} return 4}

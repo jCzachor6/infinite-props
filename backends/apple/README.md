@@ -1,6 +1,6 @@
 # Apple / Swift
 
-A Swift package over C API 0.7 / ABI 0.5 for macOS 12+ and iOS 15+.
+A Swift package over C API 0.8 / ABI 0.6 for macOS 12+ and iOS 15+.
 It provides typed inputs, metadata, owned RGBA/geometry/statistics results,
 structured errors and CGImage, SpriteKit and Metal helpers. It has no game
 dependencies. See the [shared binding contract](../../docs/native-bindings.md).
@@ -66,8 +66,14 @@ if let normal = lit.normal {
 }
 ```
 
-An `AuxiliaryImage` owns its `rgba` bytes and has `makeCGImage()` (opaque,
-linear colour space), `makeSKTexture()` and `makeMetalTexture(device:)`.
+The [material maps](../../docs/language/material-maps.md#the-maps) of a prop come in the same list, after the normal map and
+in kind order: `image.image(.roughness)` finds one, or `nil`. Every map is
+linear data except emission, the colour of the glow, encoded like the main
+image (sRGB); a map that holds one value keeps it in R, G and B.
+
+An `AuxiliaryImage` owns its `rgba` bytes and has `makeCGImage()` (opaque;
+linear colour space, sRGB for an emission map), `makeSKTexture()` and
+`makeMetalTexture(device:)`.
 
 Use `.float(Float)`, `.uint(UInt32)` or `.int(Int32)` for numeric inputs.
 The program closes automatically on deinitialization; `close()` releases it
@@ -76,14 +82,11 @@ For distinct Unicode names that Swift dictionaries consider canonically
 equivalent, use `generate(overrides: [InputOverride(name, value), ...])`.
 This array API and output lookup compare the exact UTF-8 bytes.
 
-`generate(..., limits: ExecutionLimits(...))` accepts `workLimit`,
-`timeoutNanoseconds` and an optional `CancellationToken`. Zero work selects
-its finite native default; zero timeout disables the monotonic deadline.
+`generate(..., limits: ExecutionLimits(cancellation: token))` takes an optional
+`CancellationToken`; only cancellation stops a running generation.
 Call `token.cancel()` from another thread while synchronous generation runs.
 ARC retains the atomic token through the native call and frees it after its
-last reference. Results expose `statistics.workBudget`, `workRemaining` and
-`workUsed`; `IpropError.reason` distinguishes work (3015), cancel (3016) and
-deadline (3017). Successful pixels, RNG and fuel remain unchanged.
+last reference. A cancelled generation throws `IpropError` with reason 3016.
 
 Raw `rgba` is unchanged top-left RGBA8 with the runtime's legacy destination
 alpha tag. CGImage/SpriteKit presentation interprets stored channels as

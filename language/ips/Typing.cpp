@@ -19,11 +19,10 @@ ValueType outputValueType(OutputKind kind) {
     case OutputKind::Rect: return ValueType::Rect;
     case OutputKind::Circle: return ValueType::Circle;
     case OutputKind::Mask: return ValueType::Mask;
-    case OutputKind::Layer: return ValueType::Layer;
-    case OutputKind::Normal: return ValueType::Layer;
     case OutputKind::Part: return ValueType::Part2d;
+    case OutputKind::Layer:
+    default: return ValueType::Layer; // an image output is a layer slot
     }
-    return ValueType::Vec2;
 }
 
 } // namespace

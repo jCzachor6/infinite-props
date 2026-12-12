@@ -53,8 +53,7 @@ Helper parameters stay read-only.
 
 Check libraries with `ipc materials/forest.ips --check`; format with
 `ipc materials/forest.ips --format-only --format formatted.ips`. Neither
-creates an `.iprop`; compile an importing asset instead. The editor uses
-these commands for diagnostics and Format Document.
+creates an `.iprop`; compile an importing asset instead.
 
 Materials never draw. The drawing helper decides where to use author-defined
 fields such as `edge`, `edge_width` and `taper`. For example, omit the edge

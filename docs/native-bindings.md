@@ -3,7 +3,7 @@
 The [Apple](../backends/apple/README.md), [Unity](../backends/unity/README.md),
 [Android](../backends/android/README.md) and [Python](../backends/python/README.md)
 packages call the same [C API](../backends/capi/README.md). They require C API
-0.7 / ABI 0.5 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
+0.8 / ABI 0.6 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
 shipping assets. No compiler, server or network connection is needed at runtime.
 
 ## Shared contract
@@ -13,7 +13,7 @@ shipping assets. No compiler, server or network connection is needed at runtime.
 - Inputs start at their declared defaults on every call. Overrides require an
   exact declared binary type. Source `i32` and `u32` both reflect as uint32;
   signed helpers preserve the integer's 32-bit representation.
-- Metadata includes declared dimensions, geometric origin, fuel budget,
+- Metadata includes declared dimensions, geometric origin,
   emission metadata and physical container flags. Actual generated dimensions
   belong to the result.
 - Results own copied RGBA8 pixels, actual row stride, pixel/alpha/storage tags,
@@ -39,7 +39,7 @@ See the [ownership and error contracts](c-api-contracts.md) and
 
 ## Typed part results
 
-`output list part` uses the additive C API 0.5 contract; the C ABI remains 0.5.
+`output list part` uses the typed-part C API contract.
 Managed wrappers negotiate both typed-part/resource capabilities and enable
 `IPROP_GENERATE_PART_OUTPUTS`. Each part slot keeps its declaration index,
 static owner, exact name and append order, including empty slots. Old packed
@@ -81,25 +81,29 @@ part kind/count with zero float leaves; full snapshots/resources use this gate.
 
 ## Normal maps and other auxiliary images
 
-A generation can publish images beside the main one. The first kind is the
-normal map of a prop that declares `output normal`
-([authoring](language/relief.md), [C API](c-api-aux-images.md)). Every binding
-exposes the full list, a convenience for the normal map and the opt-in request
-for a derived one; a result without auxiliary images has an empty list.
+A generation can publish images beside the main one: the normal map of a prop
+that declares `output normal` ([authoring](language/relief.md),
+[C API](c-api-aux-images.md)), then its
+[material maps](language/material-maps.md). Every binding exposes the full
+list, a lookup by kind, a convenience for the normal map and the opt-in
+request for a derived one; a result without auxiliary images has an empty
+list.
 
-| Host | All images | Normal map | Derive one | Declared by the program |
-| --- | --- | --- | --- | --- |
-| Python | `image.images` | `image.normal` | `generate(derive_normal=True)` or a `DerivedNormal` | `program.images` |
-| Swift | `image.images` | `image.normal` | `generate(deriveNormal: DerivedNormal())` | `program.images` |
-| C#/Unity | `image.Images` | `image.Normal` | `Generate(deriveNormal: new DerivedNormal())` | `program.Images` |
-| Kotlin/Android | `image.images` | `image.normal` | `generate(deriveNormal = DerivedNormal())` | `program.images` |
-| HTML5/WASM | `result.images` | `result.normal` | `generate(bytes, {deriveNormal: true})` | — |
-| Godot | `asset.images` | `asset.normal_image` | `asset.derive_normal = true` | `asset.declared_images` |
-| SFML | `copyResult(result).images` | `copyResult(result).normal()` | `generate(..., &request)` | `declaredImages(program)` |
+| Host | All images | Normal map | Image of a kind | Derive one | Declared by the program |
+| --- | --- | --- | --- | --- | --- |
+| Python | `image.images` | `image.normal` | `image.image_of(ImageKind.ROUGHNESS)` | `generate(derive_normal=True)` or a `DerivedNormal` | `program.images` |
+| Swift | `image.images` | `image.normal` | `image.image(.roughness)` | `generate(deriveNormal: DerivedNormal())` | `program.images` |
+| C#/Unity | `image.Images` | `image.Normal` | `image.Image(ImageKind.Roughness)` | `Generate(deriveNormal: new DerivedNormal())` | `program.Images` |
+| Kotlin/Android | `image.images` | `image.normal` | `image.image(ImageKind.ROUGHNESS)` | `generate(deriveNormal = DerivedNormal())` | `program.images` |
+| HTML5/WASM | `result.images` | `result.normal` | `result.images.find(i => i.kind === iprop.IMAGE_ROUGHNESS)` | `generate(bytes, {deriveNormal: true})` | — |
+| Godot | `asset.images` | `asset.normal_image` | `asset.get_image(IpropAsset.IMAGE_ROUGHNESS)` | `asset.derive_normal = true` | `asset.declared_images` |
+| SFML | `copyResult(result).images` | `copyResult(result).normal()` | `copyResult(result).image(IPROP_AUX_IMAGE_ROUGHNESS)` | `generate(..., &request)` | `declaredImages(program)` |
 
-Each image carries its kind (1 = normal), its source (1 = authored by the
-program, 2 = derived by the runtime), its name and owned top-left RGBA8 bytes
-of the main image's size. An authored image always wins over a request, so one
+Each image carries its kind (1 = normal, then the material maps, numbered as
+in the [C API](c-api-aux-images.md#reading-a-material-map)), its source
+(1 = authored by the program, 2 = derived by the runtime), its name and owned
+top-left RGBA8 bytes of the main image's size. A result lists its images in
+kind order. An authored image always wins over a request, so one
 code path serves both kinds of program. A kind or source a wrapper does not
 know is skipped, never an error.
 
@@ -112,6 +116,11 @@ coverage is the main image's alpha. Green-up is the convention of Godot's
 channel flip: Unity flips only the row order on upload, as for the main image,
 which leaves "up on the displayed sprite" unchanged.
 
+Material maps are linear data too, except emission, a colour encoded like the
+main image (sRGB); a map that holds one value keeps it in R, G and B. Their
+contents, backgrounds and the channels engines read are listed with the
+[C API](c-api-aux-images.md#reading-a-material-map).
+
 | Host | Presentation helper |
 | --- | --- |
 | Godot | `IpropSprite2D` sets a `CanvasTexture` with the normal map, lit by `Light2D` |
@@ -123,8 +132,8 @@ which leaves "up on the displayed sprite" unchanged.
 
 The derived request has three numbers, each defaulting when zero: `depth`
 (longer side / 16) and `rounding` (longer side / 32, at most 64) in image
-pixels, and `detail` (0.5), the share of brightness in the height. It spends
-work, not fuel, and leaves the main image and outputs untouched. Values out of
+pixels, and `detail` (0.5), the share of brightness in the height. It leaves
+the main image and outputs untouched. Values out of
 range are argument errors before execution.
 
 ## Pixels and presentation

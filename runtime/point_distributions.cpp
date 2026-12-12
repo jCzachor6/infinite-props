@@ -91,7 +91,6 @@ bool stepPointDistributions(Execution& ex, Instruction ins) {
         if (ins.operand >= ex.file.collections.distributions.size()) ex.trap("distribution constant index out of range", ErrorReason::IndexRange);
         const auto& d = ex.file.collections.distributions[ins.operand];
         if (!ex.resources.distributionConstants.contains(d.points.get())) {
-            ex.spend(d.points->points.size());
             ex.allocateResource(ResourceArena::distributionBytes(d.points->points.size()));
             ex.resources.distributionConstants.insert(d.points.get());
         }
@@ -103,7 +102,6 @@ bool stepPointDistributions(Execution& ex, Instruction ins) {
         if (ins.operand > 255 || !math::pointDistributionSpec(family)) ex.trap("unknown point distribution family", ErrorReason::NumericRange);
         if (const auto* error = math::pointDistributionCountError(family,count < 0 ? 0 : static_cast<std::size_t>(count)))
             ex.trap(error, ErrorReason::NumericRange);
-        ex.spend(static_cast<u64>(count));
         ex.allocateResource(ResourceArena::distributionBytes(static_cast<std::size_t>(count)));
         auto data = std::make_shared<PointDistributionBuilderData>();
         data->distribution.family = static_cast<DistributionFamily>(ins.operand);
@@ -131,7 +129,7 @@ bool stepPointDistributions(Execution& ex, Instruction ins) {
         if (!(data->mass > 0.0)) ex.trap(data->distribution.family == DistributionFamily::Density ?
             "density needs positive total area" : "weighted needs positive total mass", ErrorReason::NumericRange);
         std::shared_ptr<const PointDistributionData> frozen(data, &data->distribution);
-        appendWork(ex.resources.distributions, frozen, *ex.workBudget);
+        appendWork(ex.resources.distributions, frozen, *ex.workMeter);
         Distribution d; d.family = frozen->family; d.points = std::move(frozen);
         ex.push(std::move(d)); break;
     }

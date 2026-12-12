@@ -2,7 +2,7 @@
 // Independent coordinate-key graph and raster flood-fill oracles. No runtime
 // executable, extracted geometry or runtime source supplies expected topology.
 const assert=require("node:assert/strict");
-const table=require("../fixtures/contours-v0.9.json");
+const table=require("../fixtures/contours.json");
 const bits=x=>{const b=Buffer.alloc(4);b.writeFloatLE(x);return b.readUInt32LE();};
 const number=x=>{const b=Buffer.alloc(4);b.writeUInt32LE(x);return b.readFloatLE();};
 const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);

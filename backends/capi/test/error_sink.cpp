@@ -44,13 +44,13 @@ int main(int argc, char** argv) {
     descriptor.message_capacity = sizeof(buffer);
     ErrorSink sink;
     CHECK(sink.bind(&descriptor) == ErrorSinkIssue::None);
-    FormatError runtime("arbitrary borrowed runtime message", ErrorReason::FuelExhausted, ErrorStage::Execute,
+    FormatError runtime("arbitrary borrowed runtime message", ErrorReason::Cancelled, ErrorStage::Execute,
         ErrorLocation::instruction(1234, 2, 7));
     armed = true;
     allocationCount = 0; failAt = 1; injected = 0;
     CHECK(sink.bind(&descriptor) == ErrorSinkIssue::None);
     sink.runtime(IPROP_EX_E_TRAP, runtime);
-    CHECK(descriptor.status == IPROP_EX_E_TRAP && descriptor.reason == IPROP_REASON_FUEL_EXHAUSTED);
+    CHECK(descriptor.status == IPROP_EX_E_TRAP && descriptor.reason == IPROP_REASON_CANCELLED);
     CHECK(descriptor.byte_offset == 1234 && descriptor.function_index == 2 && descriptor.pc == 7);
     sink.argument("required output pointer is null");
     CHECK(std::strcmp(buffer, "required output pointer is null") == 0);

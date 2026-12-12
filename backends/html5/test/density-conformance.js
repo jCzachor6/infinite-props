@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {execFileSync,spawnSync}=require("node:child_process");
 const {decodePng}=require("./png.js");
-const {instructions,outputBits,sections}=require("./harness.js");
+const {instructions,outputBits,sections,rejected}=require("./harness.js");
 function run(iprop,tool,directory){
     const base=path.join(directory,"density"),seeds=[0,1,7,26,0x61c88647,0x37c2760b,0xffffffff];
     let comparisons=0,traps=0,rejections=0;
@@ -21,7 +21,7 @@ function run(iprop,tool,directory){
     }
     // Expected values were generated independently in Python; exact CDFs were
     // cross-checked with 90-digit Decimal arithmetic, including raw hash edges.
-    const vectors=JSON.parse(fs.readFileSync(path.resolve(__dirname,"../../../tests/fixtures/density-v0.6-vectors.json"),"utf8"));
+    const vectors=JSON.parse(fs.readFileSync(path.resolve(__dirname,"../../../tests/fixtures/density-vectors.json"),"utf8"));
     for(const opt of [false,true])for(const c of vectors.cases){
         const binary=compile(asset(`const sampler<f32> s=sampler(${c.expression})`,"p={s.pick(),0}"),opt);
         for(const r of c.rows){const out=generate(binary,r.seed);assert.equal(out[0].values[0].x,r.value_bits,c.name+" independent bits");
@@ -83,8 +83,7 @@ function run(iprop,tool,directory){
         "d=density{0:0,1:0,2:1} x=0.0 to 1.0 with d","d=density{0:0,1:1} x=2.0 to 2.0 with d",
         "if(v==1){d=density{0:0,1:1}} x=0.0 to 1.0 with d"])
         for(const opt of [false,true])trap(compile(asset("",body),opt),/nonnegative|strictly increasing|finite|positive total area|no probability|outside the distribution|not initialized/);
-    function reject(data){fs.writeFileSync(base+"-bad.iprop",data);const native=spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;}
+    function reject(data){rejected(iprop,tool,base+"-bad.iprop",data);++rejections;}
     const valid=compile(asset("const distribution shape=density{0.0:0.0,1.0:1.0} const sampler<f32> s=sampler(0.0 to 1.0 with shape) const list<distribution> shapes=[shape]","x=s.pick() items=shapes"),false,"-valid");
     const original=fs.readFileSync(valid),map=sections(original),pool=map.get(9);
     for(const [at,value] of [[pool,0],[pool,65537],[pool+4,0x00000105],[pool+4,0x00000206],[pool+4,0x00000285],
@@ -93,15 +92,13 @@ function run(iprop,tool,directory){
     }
     for(const id of [7,8])for(const family of [4,255]){const bad=Buffer.from(original);bad[map.get(id)+(id===7?8:16)]=family;reject(bad);}
     for(const id of [7,8]){const bad=Buffer.from(original);bad.writeUInt16LE(65535,map.get(id)+(id===7?9:17));reject(bad);}
-    for(let minor=1;minor<=5;++minor){const bad=Buffer.from(original);bad.writeUInt16LE(minor,6);reject(bad);}
     fs.writeFileSync(base+"-dead.ipa","meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\ndistribution.begin 5\ndistribution.append 0\ndistribution.end\nendfn\n");
     execFileSync(tool("ipa"),[base+"-dead.ipa","-o",base+"-dead.iprop"]);const dead=fs.readFileSync(base+"-dead.iprop"),ins=instructions(dead);
     for(const i of [1,2,3]){const bad=Buffer.from(dead);bad[ins[i]+1]=1;reject(bad);}
     for(const [i,operand] of [[1,0],[1,261],[2,4],[3,1]]){const bad=Buffer.from(dead);bad.writeUInt16LE(operand,ins[i]+2);reject(bad);}
     const many="density{"+Array.from({length:256},(_,i)=>`${i}:1`).join(",")+"}";
     generate(compile(asset(`const distribution shape=${many}`,`runtime=${many} p={0.0 to 255.0 with shape,0.0 to 255.0 with runtime}`),false,"-max"),26);
-    const quota=compile(asset("",`for i in 0..9000{d=${many}}`),false,"-quota"),quotaBytes=fs.readFileSync(quota);
-    quotaBytes.writeBigUInt64LE(100000000n,sections(quotaBytes).get(1)+16);fs.writeFileSync(quota,quotaBytes);trap(quota,/generation data exceeds 64 MiB/);
+    const quota=compile(asset("",`for i in 0..9000{d=${many}}`),false,"-quota");trap(quota,/generation data exceeds 64 MiB/);
     generate(valid,26);return {comparisons,traps,rejections,vectors:vectors.cases.reduce((n,c)=>n+c.rows.length,0)};
 }
 module.exports={run};

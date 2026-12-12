@@ -4,11 +4,11 @@ const {execFileSync,spawnSync}=require("node:child_process");
 const {decodePng}=require("./png.js");
 const reference=require("../../../tests/reference/contours-reference.js");
 const {outputBits}=require("./harness.js");
-const fixture=path.resolve(__dirname,"../../../tests/fixtures/contours-v0.9.json");
+const fixture=path.resolve(__dirname,"../../../tests/fixtures/contours.json");
 const digest=d=>crypto.createHash("sha256").update(JSON.stringify(d)).digest("hex");
-function argumentsOf(c,budget=1e9,occupied=0){return [c.pixels[0].length,c.pixels.length,Buffer.from(c.pixels.flat()).toString("hex"),
+function argumentsOf(c,occupied=0){return [c.pixels[0].length,c.pixels.length,Buffer.from(c.pixels.flat()).toString("hex"),
     ...[c.threshold??.5,c.simplify||0,c.minArea||0].map(reference.bits),c.connectivity||0,...(c.scale||[1,1]).map(reference.bits),c.d4||0,
-    ...(c.origin||[0,0]).map(x=>x>>>0),budget,occupied].map(String);}
+    ...(c.origin||[0,0]).map(x=>x>>>0),occupied].map(String);}
 function source(c,arity=5,a8=false){
     const pixels=c.pixels.map((row,y)=>row.map((a,x)=>`pixel(${x},${y},#ffffff${a.toString(16).padStart(2,"0")})`).join(" ")).join(" ");
     return `asset t{size ${c.pixels[0].length}x${c.pixels.length} output point state
@@ -47,7 +47,7 @@ function run(iprop,tool,directory,probes={}){
             let data;
             if(hasNative){data=JSON.parse(execFileSync(nativeProbe,argumentsOf(c),{encoding:"utf8"}));reference.verify(c,data);assert.equal(digest(data),c.geometry_sha256,c.name+" complete topology pin");++topologies;}
             if(probes.wasm){const wasm=JSON.parse(execFileSync(process.execPath,[probes.wasm,...argumentsOf(c)],{encoding:"utf8"}));reference.verify(c,wasm);
-                assert.equal(digest(wasm),c.geometry_sha256,c.name+" complete WASM pin");if(data)assert.deepEqual(wasm,data,c.name+" geometry, hierarchy, metadata, fuel and arena");}
+                assert.equal(digest(wasm),c.geometry_sha256,c.name+" complete WASM pin");if(data)assert.deepEqual(wasm,data,c.name+" geometry, hierarchy, metadata and arena");}
             for(const [optimize,debug,compressed,a8] of [[true,false,true,false],[false,true,false,false],[true,true,false,true],[false,false,true,true]]){
                 const flags=[...(optimize?[]:["--no-opt"]),debug?"--debug":"--strip",...(compressed?[]:["--no-compress"])];
                 const bytes=compile(source(c,5,a8),flags);assert.deepEqual(generate(bytes),control,"no RNG consumption");
@@ -62,18 +62,15 @@ function run(iprop,tool,directory,probes={}){
         }
         if(hasNative)for(const name of ["empty","nested-simplify-1000","seeded-gray-7"]){
             const c=corpus.cases.find(c=>c.name===name),args=argumentsOf(c),normal=JSON.parse(execFileSync(nativeProbe,args));
-            const probe=(budget,occupied,wasm=false)=>spawnSync(wasm?process.execPath:nativeProbe,
-                [...(wasm?[probes.wasm]:[]),...argumentsOf(c,budget,occupied)],{encoding:"utf8"});
-            const exact=probe(normal.fuel,0);assert.equal(exact.status,0,exact.stderr);assert.deepEqual(JSON.parse(exact.stdout),normal);
-            const oneLess=probe(normal.fuel-1,0);assert.equal(oneLess.status,4);assert.match(oneLess.stderr,/fuel exhausted/);
+            const probe=(occupied,wasm=false)=>spawnSync(wasm?process.execPath:nativeProbe,
+                [...(wasm?[probes.wasm]:[]),...argumentsOf(c,occupied)],{encoding:"utf8"});
             let lo=0,hi=64*1024*1024-(128+c.pixels.length*c.pixels[0].length);
-            while(lo+1<hi){const mid=Math.floor((lo+hi)/2),r=probe(1e9,mid);if(r.status===0)lo=mid;else{assert.equal(r.status,4);assert.match(r.stderr,/64 MiB/);hi=mid;}}
+            while(lo+1<hi){const mid=Math.floor((lo+hi)/2),r=probe(mid);if(r.status===0)lo=mid;else{assert.equal(r.status,4);assert.match(r.stderr,/64 MiB/);hi=mid;}}
             for(const wasm of probes.wasm?[false,true]:[false]){
-                const fits=probe(1e9,lo,wasm),fails=probe(1e9,lo+1,wasm);assert.equal(fits.status,0,fits.stderr);assert.deepEqual(JSON.parse(fits.stdout),normal);
+                const fits=probe(lo,wasm),fails=probe(lo+1,wasm);assert.equal(fits.status,0,fits.stderr);assert.deepEqual(JSON.parse(fits.stdout),normal);
                 assert.equal(fails.status,4);assert.match(fails.stderr,/64 MiB/);
-                const fuelFails=probe(normal.fuel-1,0,wasm);assert.equal(fuelFails.status,4);assert.match(fuelFails.stderr,/fuel exhausted/);
             }
-            resourceBoundaries.push({name,fuel:normal.fuel,minimumFreeBytes:64*1024*1024-lo});
+            resourceBoundaries.push({name,minimumFreeBytes:64*1024*1024-lo});
         }
         const empty=corpus.cases[0];assert.deepEqual(generate(compile(source(empty,2))),control,"short overload");
         for(const [tail,message] of [["-1",/threshold/],["2",/threshold/],["0.5,-1,0,0",/simplify/],["0.5,0,-1,0",/min_area/],["0.5,0,0,2",/connectivity/]])

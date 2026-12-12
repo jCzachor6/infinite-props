@@ -109,7 +109,7 @@ Json resourceJson(const Resource& source) {
 
 #ifndef __EMSCRIPTEN__
 void capi(const std::vector<u8>& bytes,const GenerationInputs& inputs,const GenerationResult& expected,
-          const std::vector<u32>& owners,const Resources& resources,u64 budget,u64 remaining) {
+          const std::vector<u32>& owners,const Resources& resources) {
     iprop_program* rawProgram=nullptr;require(iprop_program_load_ex(bytes.data(),bytes.size(),&rawProgram,nullptr)==IPROP_EX_OK,"C API load");
     std::unique_ptr<iprop_program,decltype(&iprop_program_free)> program(rawProgram,iprop_program_free);
     u32 count=0;require(iprop_program_output_count(program.get(),&count,nullptr)==IPROP_EX_OK&&count==expected.outputs.size(),"C API declaration count");
@@ -136,11 +136,13 @@ void capi(const std::vector<u8>& bytes,const GenerationInputs& inputs,const Gene
     require(image.width==expected.image.width&&image.height==expected.image.height&&image.byte_count==expected.image.pixels.size()*4,"C API image size");
     require(!image.byte_count||std::memcmp(image.pixels,expected.image.pixels.data(),static_cast<std::size_t>(image.byte_count))==0,"C API complete RGBA");
     iprop_result_stats_ex stats{};iprop_result_stats_ex_init(&stats,sizeof(stats));
-    require(iprop_result_query_stats(result.get(),&stats,nullptr)==IPROP_EX_OK&&stats.fuel_budget==budget&&stats.fuel_remaining==remaining,"C API fuel");
+    require(iprop_result_query_stats(result.get(),&stats,nullptr)==IPROP_EX_OK&&stats.image_byte_count==image.byte_count,"C API stats");
     require(iprop_result_output_count(result.get(),&count,nullptr)==IPROP_EX_OK&&count==expected.outputs.size(),"C API slot count");
+    u64 elements=0;
     for(u32 i=0;i<count;++i) {
         const auto& slot=expected.outputs[i];iprop_output_slot_ex view{};iprop_output_slot_ex_init(&view,sizeof(view));
         require(iprop_result_output_slot(result.get(),i,&view,nullptr)==IPROP_EX_OK,"C API slot");
+        elements+=view.element_count;
         require(view.output_index==i&&view.owner==owners[i]&&view.kind==static_cast<u32>(slot.kind)&&view.is_list==u32{slot.isList},"C API slot tags/owner");
         require(std::string_view(view.name.data,view.name.byte_count)==slot.name,"C API slot name");
         u32 found=UINT32_MAX;require(iprop_result_output_find(result.get(),owners[i],view.name,&found,nullptr)==IPROP_EX_OK&&found==i,"C API owner/name lookup");
@@ -161,6 +163,7 @@ void capi(const std::vector<u8>& bytes,const GenerationInputs& inputs,const Gene
             require(actual.dump()==values(slot).dump()&&view.element_count==old.element_count,"C API old values");
         }
     }
+    require(stats.output_element_count==elements,"C API stats output elements");
     require(iprop_result_resource_count(result.get(),&count,nullptr)==IPROP_EX_OK&&count==resources.stores.size(),"C API resource count");
     for(u32 i=0;i<count;++i) {
         iprop_resource_info_ex view{};iprop_resource_info_ex_init(&view,sizeof(view));
@@ -214,16 +217,16 @@ int main(int argc,char** argv) {
         inputs.seed=integer(argv[2]);inputs.sizeX=integer(argv[3]);inputs.sizeY=integer(argv[4]);
         std::ifstream stream(argv[1],std::ios::binary);require(bool(stream),"cannot read program");
         bytes.assign(std::istreambuf_iterator<char>(stream),{});
-        GenerationResult result;std::vector<u32> owners;u64 budget=0,remaining=0;
+        GenerationResult result;std::vector<u32> owners;
         {
             const auto file=loadFile(bytes);validate(file);
             owners.insert(owners.end(),file.meta.outputs.size(),0);
             for(u32 i=0;i<file.code.parts.size();++i)owners.insert(owners.end(),file.code.parts[i].outputs.size(),i+1);
-            VM vm(file,inputs);vm.run();budget=vm.fuelBudget();remaining=vm.fuel();result=vm.takeResult();
+            VM vm(file,inputs);vm.run();result=vm.takeResult();
         }
         const Resources resources(result);
 #ifndef __EMSCRIPTEN__
-        capi(bytes,inputs,result,owners,resources,budget,remaining);
+        capi(bytes,inputs,result,owners,resources);
 #endif
         auto outputs=Json::array(),stores=Json::array();
         for(u32 i=0;i<result.outputs.size();++i) {
@@ -234,7 +237,7 @@ int main(int argc,char** argv) {
         }
         for(const auto source:resources.stores)stores.push_back(resourceJson(source));
         const auto json=Json::object({{"schema",1},{"size",Json::array({result.image.width,result.image.height})},
-            {"fuel",Json::array({budget,remaining})},{"rgba",bytesJson(reinterpret_cast<const u8*>(result.image.pixels.data()),result.image.pixels.size()*4)},
+            {"rgba",bytesJson(reinterpret_cast<const u8*>(result.image.pixels.data()),result.image.pixels.size()*4)},
             {"outputs",std::move(outputs)},{"resources",std::move(stores)}});
         std::cout<<json.dump()<<'\n';return 0;
     } catch(const FormatError& error) {

@@ -37,6 +37,11 @@ Successful jobs also retain downloadable builds for 14 days:
   The Android job cross-compiles all three ABI slices, checks ELF alignment
   and runs the production JNI/Bitmap paths on an API 35 emulator.
 
+[Material maps](language/material-maps.md) are covered like normal maps: by
+the unit tests (`[material-maps]`), the C API tests (`capi_material_maps_*`),
+`material_maps` and the native/WASM runner, the binding tests over the shared
+`binding-maps` fixture and the pixel corpus, which every binding replays.
+
 The native matrix installs/tests the Python image package and exercises the
 production Unity C# binding against the built C library. Both macOS runners
 additionally build the Apple XCFramework and run Swift/CGImage/SpriteKit/Metal
@@ -92,7 +97,7 @@ Every SDK ships the book under `share/iprop/docs/`; WASM and website archives
 use `docs/` at their root. Schema-3 `language-manifest.json` records separate
 product, source-language, C API and C ABI versions, source commit,
 development/release status, compiler catalog and file digests. The current
-book is `language-v1.1.0.md`; the collector checks all four version fields
+book is `language-v2.0.0.md`; the collector checks all four version fields
 against their source constants in every archive and validation/CI report.
 Installed SDK checks compare it with the installed compiler. Archive collection
 also requires the complete documentation payload, unchanged authored inputs,
@@ -120,9 +125,8 @@ commit. Every manual CI run exercises this collection gate as well.
 `.github/workflows/release.yml` runs on a pushed `vX.Y.Z` tag. It first requires:
 
 - An existing tag identifying the checked-out commit, present in `main` history.
-- Matching product, editor, website, lockfile, Unity package and Python package versions.
+- Matching product, website, lockfile, Unity package and Python package versions.
 - A dated changelog heading: `## vX.Y.Z — YYYY-MM-DD`.
-- A format specification whose status is frozen rather than a draft/candidate.
 
 It then calls the complete CI workflow on that exact tagged commit. After
 the build, tests, archive extraction and collection succeed, the publish job
@@ -146,9 +150,9 @@ git tag -a vX.Y.Z -m "Release X.Y.Z"
 git push origin vX.Y.Z
 ```
 
-Replace X.Y.Z with the finalized release version. Product 0.7.0 has a dated
-changelog and a frozen 0.7 specification; later releases finalize the changelog
-date and freeze the matching specification before creating a release tag. A manual CI run on `develop` retains and validates
+Replace X.Y.Z with the finalized release version and date its changelog
+heading before creating the tag; `spec/` always describes the current
+contract and needs no release step. A manual CI run on `develop` retains and validates
 candidate packages without publishing a GitHub Release.
 
 Local diagnostic commands:

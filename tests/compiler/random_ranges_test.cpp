@@ -21,7 +21,7 @@
 #include "support/compiler_support.hpp"
 #include "support/test_support.hpp"
 
-// Uniform random ranges (spec v0.5 §3). The pinned vectors were computed from
+// Uniform random ranges. The pinned vectors were computed from
 // the spec formulas by an independent reference program.
 
 using namespace iprop;
@@ -37,7 +37,6 @@ constexpr i32 kMin = std::numeric_limits<i32>::min(), kMax = std::numeric_limits
 
 struct Draw {
     std::vector<Value> stack;
-    u64 spent = 0;
 };
 
 Draw run(const test_support::Prog& prog) {
@@ -45,7 +44,7 @@ Draw run(const test_support::Prog& prog) {
     const auto loaded = loadFile(bytes);
     VM vm(loaded, {});
     vm.run();
-    return {vm.debugStack(), vm.fuelBudget() - vm.fuel()};
+    return {vm.debugStack()};
 }
 
 // stream.push(seed); range; stream.state — six instructions plus redraws.
@@ -87,7 +86,7 @@ double chiSquare(const std::vector<u32>& counts) {
 }
 } // namespace
 
-TEST_CASE("rng.int matches the pinned rejection vectors, stream states and fuel") {
+TEST_CASE("rng.int matches the pinned rejection vectors and stream states") {
     const IntVector vectors[] = {
         {0, -5, 5, 1, 0x9e3779b9u, 1},
         {0, 0, 255, 82, 0x9e3779b9u, 1},
@@ -112,7 +111,7 @@ TEST_CASE("rng.int matches the pinned rejection vectors, stream states and fuel"
         REQUIRE(draw.stack.size() == 2);
         CHECK(std::get<i32>(draw.stack[0]) == vector.value);
         CHECK(static_cast<u32>(std::get<i32>(draw.stack[1])) == vector.state);
-        CHECK(draw.spent == 5 + vector.draws); // 6 instructions, the first draw included
+        CHECK(vector.state == vector.seed + vector.draws * 0x9e3779b9u); // the first draw included
     }
 }
 
@@ -126,7 +125,6 @@ TEST_CASE("rng.float matches pinned vectors and stays inside its bounds") {
         const auto draw = run(floatRange(seed, lo, hi));
         CHECK(test_support::bitsOf(std::get<f32>(draw.stack[0])) == bits);
         CHECK(static_cast<u32>(std::get<i32>(draw.stack[1])) == seed + 0x9e3779b9u);
-        CHECK(draw.spent == 6);
     }
     constexpr f32 big = std::numeric_limits<f32>::max(), tiny = std::numeric_limits<f32>::denorm_min();
     const std::array<std::pair<f32, f32>, 6> bounds{{
@@ -200,7 +198,6 @@ TEST_CASE("'to' types its result from the bounds and draws in source order") {
 })";
     for (const bool optimize : {false, true}) {
         const auto bytes = compileChecked(source, optimize);
-        CHECK(bytes[6] == 0);
         CHECK(usesOpcode(bytes, Opcode::RngInt));
         CHECK(usesOpcode(bytes, Opcode::RngFloat));
         const auto loaded = loadFile(bytes);

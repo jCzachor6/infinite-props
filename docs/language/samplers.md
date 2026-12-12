@@ -74,18 +74,16 @@ receiver and count are retained.
 Descriptions and result lists share the generation's 64 MiB arena with other
 collections and additional part canvases. A description costs a fixed 256
 accounted bytes; each list uses its existing 128-byte header and 64-byte slots.
-Copies and helper transfers charge the original allocation once. Batch pick
-costs its base instruction, one unit per stored element and each draw's existing
-kernel cost. Empty batches have no draw cost; constant descriptions have no RNG
-draw cost. Fuel or memory failure publishes no partially built list or successful
-generation result. See the [format contract](../../spec/iprop-v0.8.md).
+Copies and helper transfers charge the original allocation once. Empty batches
+and constant descriptions draw nothing from the RNG. A memory failure publishes
+no partially built list or successful generation result. See the [format contract](../../spec/format.md).
 
 Serialized const descriptions share the same arena budget. A first read charges
 each retained description once; repeated reads and aliases share its handle.
 A const list of descriptions charges its list buffer and each distinct retained
 description once, even when entries repeat or a standalone const already uses
-the same description. Its first load also costs one fuel per entry; later
-cached reads cost only the instruction base. Compilation never draws a result.
+the same description. Later reads use the cached handle. Compilation never
+draws a result.
 
 ## Executable example
 

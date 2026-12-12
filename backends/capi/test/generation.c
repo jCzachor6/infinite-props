@@ -147,7 +147,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Preserved stage-7 direct-render oracle for the captured panel. */
+    /* The direct-render oracle for the captured panel. */
     {
         char path[1024]; snprintf(path,sizeof(path),"%s/captured-panels.iprop",program_dir);
         size_t length=0; uint8_t* bytes=read_file(path,&length);
@@ -235,7 +235,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Preserved stage-4 runtime pins for constant samplers and palettes. */
+    /* Runtime pins for constant samplers and palettes. */
     {
         char path[1024]; snprintf(path,sizeof(path),"%s/sampling-palettes.iprop",program_dir);
         size_t length=0; uint8_t* bytes=read_file(path,&length);
@@ -265,7 +265,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Independent stage-3 ordinary-range pins, before sampler support. */
+    /* Independent pins for ordinary ranges. */
     {
         char path[1024]; snprintf(path,sizeof(path),"%s/samplers.iprop",program_dir);
         size_t length=0; uint8_t* bytes=read_file(path,&length);
@@ -296,7 +296,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Independent stage-2 ordinary polygon/RNG pins, before list support. */
+    /* Independent pins for ordinary polygons and the RNG. */
     {
         char path[1024];
         snprintf(path, sizeof(path), "%s/collections.iprop", program_dir);
@@ -344,7 +344,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Pins from the preserved stage-1 runtime, using ordinary constructors. */
+    /* Pins for asset constants built with ordinary constructors. */
     {
         char path[1024];
         snprintf(path, sizeof(path), "%s/asset-constants.iprop", program_dir);
@@ -391,7 +391,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Format 0.6 math still uses the frozen host geometry and input layouts. */
+    /* The math builtins through the host geometry and input layouts. */
     {
         char path[1024];
         snprintf(path, sizeof(path), "%s/math-bounds.iprop", program_dir);
@@ -404,141 +404,35 @@ void check_generation(const char* program_dir) {
         const uint32_t expected[] = {UINT32_C(0x3f800000), UINT32_C(0x3f800000),
             UINT32_C(0x3f19999a), UINT32_C(0x3f4ccccd), 0, 0,
             UINT32_C(0x40000000), UINT32_C(0x40000000)};
-        CHECK(bytes != NULL, "cannot read format 0.6 math fixture");
+        CHECK(bytes != NULL, "cannot read the math fixture");
         if (bytes != NULL) {
             CHECK(iprop_program_load(bytes, length, &program, err, sizeof(err)) == IPROP_OK,
-                  "format 0.6 math load: %s", err);
+                  "math load: %s", err);
             free(bytes);
         }
         if (program != NULL) {
             CHECK(iprop_generate(program, &options, &result, err, sizeof(err)) == IPROP_OK,
-                  "format 0.6 math generation: %s", err);
+                  "math generation: %s", err);
             iprop_program_free(program);
         }
         if (result != NULL) {
             iprop_image image;
             iprop_result_image(result, &image);
-            CHECK(image.output_count == 4, "format 0.6 host output count");
+            CHECK(image.output_count == 4, "math host output count");
             for (uint32_t i = 0; i < image.output_count; ++i) {
                 const iprop_output* output = &image.outputs[i];
                 CHECK(output->kind == IPROP_OUTPUT_POINT && output->owner == 0 &&
-                      !output->is_list && output->count == 1, "format 0.6 host output metadata");
+                      !output->is_list && output->count == 1, "math host output metadata");
                 if (i < 4 && output->count == 1) {
                     uint32_t bits[2];
                     memcpy(bits, output->values, sizeof(bits));
                     CHECK(bits[0] == expected[i * 2] && bits[1] == expected[i * 2 + 1],
-                          "format 0.6 math output bits at slot %u", i);
+                          "math output bits at slot %u", i);
                 }
             }
             CHECK(image.pixels[0] == 0x20 && image.pixels[1] == 0xc0 && image.pixels[2] == 0x80,
-                  "format 0.6 math pixel");
+                  "math pixel");
             iprop_result_free(result);
-        }
-    }
-
-    /* The uniform overrides: the fixture's three inputs drive three
-       diagonal pixels — the defaults, all three overrides, an unknown
-       name (ignored) and a type mismatch (a trap). */
-    {
-        char path[1024];
-        snprintf(path, sizeof(path), "%s/uniforms.iprop", program_dir);
-        size_t length = 0;
-        uint8_t* bytes = read_file(path, &length);
-        CHECK(bytes != NULL, "cannot read %s", path);
-        if (bytes != NULL) {
-            iprop_program* program = NULL;
-            CHECK(iprop_program_load(bytes, length, &program, err,
-                                     sizeof(err)) == IPROP_OK,
-                  "load %s: %s", path, err);
-            if (program != NULL) {
-                iprop_generate_options options;
-                memset(&options, 0, sizeof(options));
-                iprop_result* result = NULL;
-                iprop_image image;
-
-                CHECK(iprop_generate(program, &options, &result, err,
-                                     sizeof(err)) == IPROP_OK,
-                      "uniform defaults: %s", err);
-                if (result != NULL) {
-                    iprop_result_image(result, &image);
-                    CHECK(image.width == 8 && image.height == 8,
-                          "fixture size %ux%u", image.width, image.height);
-                    CHECK(image.pixels[0] == 0x33 && image.pixels[1] == 0x55 &&
-                              image.pixels[2] == 0xaa &&
-                              image.pixels[3] == 0xff,
-                          "the default colour pixel");
-                    iprop_result_free(result);
-                }
-
-                iprop_uniform uniforms[3];
-                memset(uniforms, 0, sizeof(uniforms));
-                uniforms[0].name = "base";
-                uniforms[0].type = IPROP_UNIFORM_COLOR;
-                uniforms[0].r = 0xff;
-                uniforms[0].g = 0xff;
-                uniforms[0].b = 0xff;
-                uniforms[0].a = 0xff;
-                uniforms[1].name = "fx";
-                uniforms[1].type = IPROP_UNIFORM_F32;
-                uniforms[1].f = 10.f;
-                uniforms[2].name = "ux";
-                uniforms[2].type = IPROP_UNIFORM_U32;
-                uniforms[2].u = 7;
-                options.uniforms = uniforms;
-                options.uniform_count = 3;
-                result = NULL;
-                CHECK(iprop_generate(program, &options, &result, err,
-                                     sizeof(err)) == IPROP_OK,
-                      "uniform overrides: %s", err);
-                if (result != NULL) {
-                    iprop_result_image(result, &image);
-                    CHECK(image.pixels[0] == 0xff && image.pixels[1] == 0xff &&
-                              image.pixels[2] == 0xff &&
-                              image.pixels[3] == 0xff,
-                          "the overridden colour pixel");
-                    /* shade(base, 10) on (1,1) — byte offset 36. */
-                    CHECK(image.pixels[36] == 0x3d &&
-                              image.pixels[37] == 0x5f &&
-                              image.pixels[38] == 0xb4,
-                          "the f32 override: shade +10");
-                    /* shade(base, 7) on (2,2) — byte offset 72. */
-                    CHECK(image.pixels[72] == 0x3a &&
-                              image.pixels[73] == 0x5c &&
-                              image.pixels[74] == 0xb1,
-                          "the u32 override: shade +7");
-                    iprop_result_free(result);
-                }
-
-                options.uniform_count = 1;
-                uniforms[0].name = "not_an_input";
-                uniforms[0].type = IPROP_UNIFORM_U32;
-                uniforms[0].u = 9;
-                result = NULL;
-                CHECK(iprop_generate(program, &options, &result, err,
-                                     sizeof(err)) == IPROP_OK,
-                      "unknown uniform: %s", err);
-                if (result != NULL) {
-                    iprop_result_image(result, &image);
-                    CHECK(image.pixels[0] == 0x33 && image.pixels[1] == 0x55 &&
-                              image.pixels[2] == 0xaa,
-                          "the unknown uniform must leave the default in "
-                          "place");
-                    iprop_result_free(result);
-                }
-
-                uniforms[0].name = "base";
-                uniforms[0].type = IPROP_UNIFORM_F32;
-                uniforms[0].f = 1.f;
-                result = NULL;
-                CHECK(iprop_generate(program, &options, &result, err,
-                                     sizeof(err)) == IPROP_E_TRAP,
-                      "the type mismatch must trap, got %s", err);
-                CHECK(strstr(err, "type mismatch") != NULL,
-                      "the trap message must mention the mismatch: %s", err);
-
-                iprop_program_free(program);
-            }
-            free(bytes);
         }
     }
 
@@ -603,7 +497,7 @@ void check_generation(const char* program_dir) {
         }
     }
 
-    /* Compiled 0.2 source: palettes, typed helpers, loop control, math,
+    /* Compiled source: palettes, typed helpers, loop control, math,
        empty lists, ordinary v/a inputs, size and uniform overrides. */
     {
         char path[1024];

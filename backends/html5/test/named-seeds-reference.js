@@ -1,7 +1,7 @@
 "use strict";
-// Named seeds (spec/named-seeds-v1.1.md): an independent JavaScript model of
+// Named seeds (spec/named-seeds.md): an independent JavaScript model of
 // the fork contract. It shares no code with the compiler or the Python script
-// that froze tests/fixtures/named-seeds-v1.1.json, and must reproduce it.
+// that froze tests/fixtures/named-seeds.json, and must reproduce it.
 
 const fnv1a32 = bytes => {
     let h = 2166136261;
@@ -35,7 +35,7 @@ function fixture() {
         for (const index of INDICES) vectors.push({base: hex(base), index, result: hex(forkIndex(base, index))});
     }
     const chains = CHAINS.map(([base, keys]) => ({base: hex(base), keys, result: hex(keys.reduce(fork, base))}));
-    return {contract: "spec/named-seeds-v1.1.md",
+    return {contract: "spec/named-seeds.md",
         generator: "independent Python implementation of FNV-1a 32, the domain tags and splitmix32",
         text_domain: TEXT_DOMAIN, text_tag: hex(TEXT_TAG), index_domain: INDEX_DOMAIN, index_tag: hex(INDEX_TAG),
         vectors, chains};

@@ -69,7 +69,7 @@ TEST_CASE("const samplers and palette captures replay existing single and batch 
     }
 }
 
-TEST_CASE("range palettes lift constants and select once with legacy fallback", "[sampling-palette]") {
+TEST_CASE("range palettes lift constants and select once with the out-of-range fallback", "[sampling-palette]") {
     const std::string declarations = R"(
       const sampler<i32> fixed=sampler(40)
       palette widths=[low to high,20 to 30 with shape,fixed]
@@ -240,23 +240,23 @@ TEST_CASE("constant description loading charges each buffer once and preflights 
     const auto bytes=compileChecked("asset t{size 1x1 const sampler<i32> s=sampler(10 to 15) const list<sampler<i32>> specs=[s,s,s] draw{x=s items=specs}}",false);
     const auto file=loadFile(bytes);
     REQUIRE(file.collections.samplers.size()==1); REQUIRE(file.collections.lists.size()==1);
-    detail::Execution ex(file); ex.frames.push_back({}); ex.frame().stream=26; ex.fuel=100;
+    detail::Execution ex(file); ex.frames.push_back({}); ex.frame().stream=26;
     REQUIRE(detail::stepSamplers(ex,{Opcode::ConstSampler,0,0}));
     const auto sampler=std::get<SamplerValue>(ex.pop());
     CHECK(ex.resources.bytes==256); CHECK(ex.frame().stream==26);
     REQUIRE(detail::stepCollections(ex,{Opcode::ConstList,0,0}));
     const auto list=std::get<ListValue>(ex.pop());
     CHECK(std::get<SamplerValue>(list.data->elements[0]).data==sampler.data);
-    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3)); CHECK(ex.fuel==97);
+    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3));
     for (int i=0;i<100;++i) {
         REQUIRE(detail::stepSamplers(ex,{Opcode::ConstSampler,0,0})); ex.pop();
         REQUIRE(detail::stepCollections(ex,{Opcode::ConstList,0,0}));
         CHECK(std::get<ListValue>(ex.pop()).data==list.data);
     }
-    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3)); CHECK(ex.fuel==97); CHECK(ex.frame().stream==26);
-    for (const bool quota : {false,true}) {
-        detail::Execution fail(file); fail.frames.push_back({}); fail.frame().stream=26; fail.fuel=quota?100:2;
-        fail.resources.bytes=quota?kMaxGenerationData-ResourceArena::listBytes(3):0;
+    CHECK(ex.resources.bytes==256+ResourceArena::listBytes(3)); CHECK(ex.frame().stream==26);
+    {
+        detail::Execution fail(file); fail.frames.push_back({}); fail.frame().stream=26;
+        fail.resources.bytes=kMaxGenerationData-ResourceArena::listBytes(3);
         const auto before=fail.resources.bytes;
         const auto attempt = [&] { return detail::stepCollections(fail,{Opcode::ConstList,0,0}); };
         CHECK_THROWS_AS(attempt(),Trap);
@@ -265,7 +265,7 @@ TEST_CASE("constant description loading charges each buffer once and preflights 
     }
 }
 
-TEST_CASE("sampler pools reject malformed constants references aux and older formats", "[sampling-palette]") {
+TEST_CASE("sampler pools reject malformed constants, references and aux bytes", "[sampling-palette]") {
     const auto bytes=stripDebug(compileChecked("asset t{size 1x1 const sampler<f32> s=sampler(0.0 to 1.0 with beta(2,3)) const list<sampler<f32>> specs=[s] draw{items=specs t=s}}",false));
     const auto file=loadFile(bytes);
     const auto pool=file.layout.find(SectionId::Samplers)->offset;
@@ -278,7 +278,6 @@ TEST_CASE("sampler pools reject malformed constants references aux and older for
     bad=bytes;patch32(bad,pool+8,0x7f800000);CHECK_THROWS_AS(loadFile(bad),FormatError);
     bad=bytes;patch32(bad,pool+8,0x40000000);CHECK_THROWS_AS(loadFile(bad),FormatError);
     bad=bytes;patch32(bad,pool+17,0);CHECK_THROWS_AS(loadFile(bad),FormatError); // beta alpha
-    for (u16 minor=1;minor<6;++minor) {bad=bytes;patch16(bad,6,minor);CHECK_THROWS_AS(loadFile(bad),FormatError);}
     for (const auto& function : file.code.functions) for (std::size_t i=0;i<function.code.size()/4;++i)
         if (decodeInstruction(function.code.subspan(i*4,4)).opcode==Opcode::ConstSampler) {
             const auto at=function.fileOffset+i*4;
@@ -294,7 +293,7 @@ TEST_CASE("sampler pools reject malformed constants references aux and older for
     CHECK_THROWS_AS(loadFile(bad),FormatError);
 }
 
-TEST_CASE("sampling palette and constant list limits preserve large legacy palettes", "[sampling-palette]") {
+TEST_CASE("sampling palette and constant list limits allow large palettes", "[sampling-palette]") {
     const auto repeated = [](int count,const std::string& value) {
         std::string result="["; for (int i=0;i<count;++i) {if(i)result+=",";result+=value;} return result+"]";
     };

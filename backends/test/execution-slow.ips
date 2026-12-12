@@ -1,5 +1,5 @@
 // Used to cancel inside an active native scan, then recover on the same
-// program with enabled=0. prepare-bindings.py raises only this fixture's fuel.
+// program with enabled=0.
 asset Slow {
     size 1x1
     input i32 enabled = 1

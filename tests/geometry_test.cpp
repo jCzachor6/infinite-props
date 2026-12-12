@@ -47,7 +47,7 @@ template<class F> void failsWithoutLeak(detail::Execution& ex, F action) {
 }
 }
 
-TEST_CASE("geometry handles append descriptor codes and reject every forbidden container", "[geometry-v09]") {
+TEST_CASE("geometry handles append descriptor codes and reject every forbidden container", "[geometry]") {
     for (std::size_t i = 0; i < std::size(handles); ++i) {
         const auto type = handles[i]; const std::string name = valueTypeName(type);
         CHECK(static_cast<u8>(type) == 15+i);
@@ -82,7 +82,7 @@ TEST_CASE("geometry handles append descriptor codes and reject every forbidden c
     }
 }
 
-TEST_CASE("geometry descriptors validate unused code and malformed wire records", "[geometry-v09]") {
+TEST_CASE("geometry descriptors validate unused code and malformed wire records", "[geometry]") {
     for (const auto type : handles) {
         const std::string name = valueTypeName(type);
         const auto bytes = assemble("meta: size=1x1\ntypes: "+name+"\nfn draw ( ) -> ( ):\nreturn\nendfn\n"
@@ -104,7 +104,7 @@ TEST_CASE("geometry descriptors validate unused code and malformed wire records"
     }
 }
 
-TEST_CASE("geometry type spellings stay ordinary names; namespaces and builtins keep theirs", "[geometry-v09]") {
+TEST_CASE("geometry type spellings stay ordinary names; namespaces and builtins keep theirs", "[geometry]") {
     const auto imported=[](const std::string& name){
         const std::map<std::string,std::string> files{{"root.ips","import "+name+" from \"child.ips\" asset t{size 1x1 draw{"+name+".draw(seed,at={0,0})}}"},
             {"child.ips","asset t{size 1x1 draw{pixel(0,0,#fff)}}"}};
@@ -134,8 +134,8 @@ TEST_CASE("geometry type spellings stay ordinary names; namespaces and builtins 
     }
 }
 
-TEST_CASE("shared geometry records cache holes provenance adjacency and f32 metadata", "[geometry-v09]") {
-    LoadedFile file; detail::Execution ex(file); ex.fuel=10000000;
+TEST_CASE("shared geometry records cache holes provenance adjacency and f32 metadata", "[geometry]") {
+    LoadedFile file; detail::Execution ex(file);
     {
         const auto data=geometry_fixture::adjacent(ex); const auto bytes=ex.resources.bytes;
         CHECK(data->points.size()==6); CHECK(data->edges.size()==7); CHECK(data->uses.size()==8);
@@ -147,9 +147,8 @@ TEST_CASE("shared geometry records cache holes provenance adjacency and f32 meta
         CHECK(data->regionNeighbors(0)[0]==1);CHECK(data->regionNeighbors(1)[0]==0);
         const Diagram2dValue d{data}; const Contours2dValue c{data}; const Regions2dValue r{data};
         CHECK(d.data==c.data); CHECK(c.data==r.data); CHECK(ex.resources.bytes==bytes);
-        const auto fuel=ex.fuel;
         CHECK(r.data->regions[1].area==4); CHECK(r.data->regionNeighbors(0)[0]==1);
-        CHECK(ex.fuel==fuel); CHECK(ex.resources.bytes==bytes);
+        CHECK(ex.resources.bytes==bytes);
     }
     CHECK(ex.resources.bytes==0);
     {
@@ -163,10 +162,10 @@ TEST_CASE("shared geometry records cache holes provenance adjacency and f32 meta
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("geometry locals helpers dynamic records and last references share one arena", "[geometry-v09]") {
+TEST_CASE("geometry locals helpers dynamic records and last references share one arena", "[geometry]") {
     for (const bool optimize : {false,true}) for (const auto type : handles) {
         auto file=loadFile(compile(relay(valueTypeName(type)),optimize));
-        detail::Execution ex(file); ex.fuel=100000;
+        detail::Execution ex(file);
         ex.frames.emplace_back(); ex.frame().locals={i32{0},i32{0}};ex.frame().stream=26;
         std::weak_ptr<const GeometryData> weak;
         {
@@ -223,7 +222,7 @@ TEST_CASE("geometry locals helpers dynamic records and last references share one
     }
 }
 
-TEST_CASE("unset geometry reads trap and failed VM exposes no result", "[geometry-v09]") {
+TEST_CASE("unset geometry reads trap and failed VM exposes no result", "[geometry]") {
     for (const auto type : handles) {
         const auto name=std::string(valueTypeName(type));
         const auto bytes=assemble("meta: size=1x1\ntypes: "+name+"\nfn draw ( ) -> ( ):\nlocals: "+name+"\nlocal.get 0\ndrop\nreturn\nendfn\n");
@@ -234,18 +233,16 @@ TEST_CASE("unset geometry reads trap and failed VM exposes no result", "[geometr
     }
 }
 
-TEST_CASE("geometry quotas fuel scratch rollback and retained ownership are bounded", "[geometry-v09]") {
-    LoadedFile file; detail::Execution ex(file); ex.fuel=10000000;
-    failsWithoutLeak(ex,[&]{ex.fuel=0;geometry_fixture::adjacent(ex);});CHECK_FALSE(ex.resources.surfaceLifetime);ex.fuel=10000000;
+TEST_CASE("geometry quotas, scratch rollback and retained ownership are bounded", "[geometry]") {
+    LoadedFile file; detail::Execution ex(file);
+    CHECK_FALSE(ex.resources.surfaceLifetime);
     for (const u64 available : {0u,511u,512u,700u,1000u}) {
         ex.resources.bytes=kMaxGenerationData-available;
         failsWithoutLeak(ex,[&]{geometry_fixture::adjacent(ex);});
     }
     ex.resources.bytes=0;
-    u64 cost=0, retained=0;
-    {const auto before=ex.fuel;auto data=geometry_fixture::adjacent(ex);cost=before-ex.fuel;retained=ex.resources.bytes;}
-    ex.fuel=cost;CHECK_NOTHROW(geometry_fixture::adjacent(ex));CHECK(ex.fuel==0);CHECK(ex.resources.bytes==0);
-    ex.fuel=cost-1;failsWithoutLeak(ex,[&]{geometry_fixture::adjacent(ex);});ex.fuel=10000000;
+    u64 retained=0;
+    {auto data=geometry_fixture::adjacent(ex);retained=ex.resources.bytes;}CHECK(ex.resources.bytes==0);
     // Find the exact memory boundary, which includes transient reallocations
     // and validation scratch rather than just the retained result.
     u64 minimum=0;
@@ -270,12 +267,12 @@ TEST_CASE("geometry quotas fuel scratch rollback and retained ownership are boun
     }
     CHECK(ex.resources.bytes==0);
     std::shared_ptr<const GeometryData> retainedData;
-    {detail::Execution inner(file);inner.fuel=100000;retainedData=geometry_fixture::holes(inner);inner.resources.clear();CHECK(inner.resources.bytes==0);}
+    {detail::Execution inner(file);retainedData=geometry_fixture::holes(inner);inner.resources.clear();CHECK(inner.resources.bytes==0);}
     CHECK(retainedData->regions[0].area==76);retainedData.reset();CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("geometry rejects invalid topology limits and data before publishing", "[geometry-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+TEST_CASE("geometry rejects invalid topology limits and data before publishing", "[geometry]") {
+    LoadedFile file;detail::Execution ex(file);
     for(const auto p:{Vec2{NAN,0},Vec2{0,INFINITY}}) failsWithoutLeak(ex,[&]{detail::GeometryBuilder b(ex,GeometryOrigin::Contours);b.point(p);});
     failsWithoutLeak(ex,[&]{detail::GeometryBuilder b(ex,GeometryOrigin::Offset);});
     failsWithoutLeak(ex,[&]{detail::GeometryBuilder b(ex,static_cast<GeometryOrigin>(3));});
@@ -296,8 +293,8 @@ TEST_CASE("geometry rejects invalid topology limits and data before publishing",
     });
 }
 
-TEST_CASE("geometry admits exact site region ring and aggregate vertex limits", "[geometry-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=100000000;
+TEST_CASE("geometry admits exact site region ring and aggregate vertex limits", "[geometry]") {
+    LoadedFile file;detail::Execution ex(file);
     for(const auto origin:{GeometryOrigin::Diagram,GeometryOrigin::Contours}){
         detail::GeometryBuilder b(ex,origin);const auto empty=std::move(b).finish();
         CHECK(empty->points.empty());CHECK(empty->regions.empty());CHECK(empty->rings.empty());CHECK(ex.resources.bytes==512);
@@ -341,8 +338,8 @@ TEST_CASE("geometry admits exact site region ring and aggregate vertex limits", 
     CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("geometry dependencies share raster quota and unwind overwritten and branched handles", "[geometry-v09]") {
-    LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);ex.fuel=10000000;ex.frames.emplace_back();
+TEST_CASE("geometry dependencies share raster quota and unwind overwritten and branched handles", "[geometry]") {
+    LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);ex.frames.emplace_back();
     std::weak_ptr<const GeometryData> weak;
     {
         auto root=geometry_fixture::holes(ex);const auto rootBytes=ex.resources.bytes;
@@ -354,7 +351,7 @@ TEST_CASE("geometry dependencies share raster quota and unwind overwritten and b
         }
         CHECK(ex.resources.bytes==rootBytes+current->points.capacity()*8+current->edges.capacity()*32+
             current->uses.capacity()*8+current->rings.capacity()*48+current->regions.capacity()*64+512+5*32);
-        // Reserve the existing raster tariff, then retain it in a part.
+        // Reserve the raster's bytes, then retain it in a part.
         ex.allocateResource(maskBytes(2,2));auto pixels=ex.resources.makeSurface(maskBytes(2,2));
         pixels->format=SurfaceBuffer::Format::A8;pixels->raster.width=2;pixels->raster.height=2;pixels->coverage={255,0,128,255};
         const auto both=ex.resources.bytes;
@@ -375,8 +372,8 @@ TEST_CASE("geometry dependencies share raster quota and unwind overwritten and b
     CHECK_THROWS_AS(allocator.allocate(1),Trap);CHECK(ex.resources.bytes==0);
 }
 
-TEST_CASE("actual geometry workspace allocation fills the shared 64 MiB quota", "[geometry-v09]") {
-    LoadedFile file;detail::Execution ex(file);ex.fuel=1000000;
+TEST_CASE("actual geometry workspace allocation fills the shared 64 MiB quota", "[geometry]") {
+    LoadedFile file;detail::Execution ex(file);
     {
         detail::ResourceVector<Vec2,8> workspace{detail::ResourceAllocator<Vec2,8>(ex.resources)};
         workspace.reserve((kMaxGenerationData-32)/8);

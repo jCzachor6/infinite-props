@@ -41,8 +41,6 @@ int main(int argc, char** argv) {
                 inputs.sizeY = scaled ? 11 : 0;
                 iprop::VM vm(file, inputs);
                 vm.run();
-                const auto fuelBudget = vm.fuelBudget();
-                const auto fuelRemaining = vm.fuel();
                 const auto generation = vm.takeResult();
                 uint64_t elements = 0;
                 for (const auto& slot : generation.outputs) {
@@ -68,8 +66,7 @@ int main(int argc, char** argv) {
                 armed = true;
                 CHECK(iprop_result_stats_ex_init(&stats, sizeof(stats)) == IPROP_EX_OK);
                 CHECK(iprop_result_query_stats(result, &stats, &error) == IPROP_EX_OK);
-                CHECK(stats.fuel_budget == fuelBudget && stats.fuel_remaining == fuelRemaining);
-                CHECK(stats.fuel_used == fuelBudget - fuelRemaining && stats.output_element_count == elements);
+                CHECK(stats.output_element_count == elements);
                 CHECK(stats.image_byte_count == uint64_t{generation.image.pixels.size()} * 4);
                 CHECK(error.status == IPROP_EX_OK && message[0] == '\0');
                 for (uint32_t capacity = 0; capacity <= sizeof(stats); ++capacity) {
@@ -97,5 +94,5 @@ int main(int argc, char** argv) {
         }
         iprop_program_free(program);
     }
-    std::printf("%zu actual C generations match independent VM fuel/image/typed-element counters; all stats paths allocate nothing: PASS\n", cases);
+    std::printf("%zu actual C generations match independent VM image/typed-element counters; all stats paths allocate nothing: PASS\n", cases);
 }

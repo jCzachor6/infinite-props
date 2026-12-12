@@ -72,7 +72,7 @@ module.exports = async function checkButterflyWorker(site) {
                 const image = frame.parts[name];
                 assert.equal(image.data.length, image.width * image.height * 4);
                 assert.ok(image.data.some((value, index) => index % 4 === 3 && value > 0), `${name} is empty`);
-                assert.ok(image.fuel.used > 0 && image.fuel.used <= image.fuel.budget);
+                assert.ok(Number.isFinite(image.milliseconds) && image.milliseconds >= 0);
             }
             generated++;
         }

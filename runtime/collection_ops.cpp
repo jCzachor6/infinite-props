@@ -27,15 +27,15 @@ bool stepCollections(Execution& ex, Instruction ins) {
             const bool sort=ins.opcode==Opcode::ListSort;
             // Inspection itself is prepaid; reserve all bounded comparison/copy
             // work before either algorithm or an output-buffer allocation.
-            const auto n=source.data->elements.size();ex.spend(2u*n);ex.work(2u*n);
-            const auto checked=checkListSelection(source,sort);ex.spend(checked.work-2u*n);
-            const auto selection=selectList(checked,ex.workBudget.get());
+            const auto n=source.data->elements.size();ex.work(2u*n);
+            const auto checked=checkListSelection(source,sort);
+            const auto selection=selectList(checked,ex.workMeter.get());
             if(selection.unchanged(source)) ex.push(source);
             else {
                 ex.allocateResource(ResourceArena::listBytes(selection.count));
                 ex.work(selection.count);
                 auto result=materializeListSelection(source,selection);
-                appendWork(ex.resources.lists, result.data, *ex.workBudget);ex.push(std::move(result));
+                appendWork(ex.resources.lists, result.data, *ex.workMeter);ex.push(std::move(result));
             }
         } catch(const std::invalid_argument& error) {ex.trap(error.what(),ErrorReason::RuntimeViolation);}
         break;
@@ -53,7 +53,6 @@ bool stepCollections(Execution& ex, Instruction ins) {
             };
             auto& descriptionConstants = ex.resources.descriptionConstants;
             if (list.type.item().isDescription()) {
-                ex.spend(list.data->elements.size());
                 for (const auto& value : list.data->elements) {
                     ex.work();
                     const auto* data = descriptionData(value);
@@ -64,11 +63,10 @@ bool stepCollections(Execution& ex, Instruction ins) {
             }
             if (list.type.item() == ValueType::Distribution) {
                 for (const auto& value : list.data->elements) { ex.work(); retainPoints(std::get<Distribution>(value)); }
-                if (!points.empty()) ex.spend(list.data->elements.size());
             }
             for (const auto* data : points) {
                 ex.work();
-                ex.spend(data->points.size()); bytes += ResourceArena::distributionBytes(data->points.size());
+                bytes += ResourceArena::distributionBytes(data->points.size());
             }
             ex.allocateResource(bytes);
             descriptionConstants.insert(descriptions.begin(), descriptions.end());
@@ -82,7 +80,6 @@ bool stepCollections(Execution& ex, Instruction ins) {
         const auto expected = type();
         const auto count = ex.popI32();
         if (count < 0 || count > kMaxListElements) ex.trap("list size must be between 0 and 256", ErrorReason::NumericRange);
-        ex.spend(static_cast<u64>(count));
         ex.allocateResource(ResourceArena::listBytes(static_cast<std::size_t>(count)));
         auto data = std::make_shared<ListBuilderData>();
         data->list.type = expected;
@@ -108,7 +105,7 @@ bool stepCollections(Execution& ex, Instruction ins) {
         // Freeze without copying the element storage. No mutable alias is
         // observable by the source or any later instruction.
         std::shared_ptr<const ListData> frozen(data, &data->list);
-        appendWork(ex.resources.lists, frozen, *ex.workBudget);
+        appendWork(ex.resources.lists, frozen, *ex.workMeter);
         ex.push(ListValue{expected, std::move(frozen)});
         break;
     }

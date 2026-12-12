@@ -20,7 +20,7 @@
 #include "support/compiler_support.hpp"
 #include "support/test_support.hpp"
 
-// Color gradients and vec2 segments drawn with `to` (spec v0.5 §5).
+// Color gradients and vec2 segments drawn with `to`.
 
 using namespace iprop;
 using compiler_test::outputPointBits;
@@ -107,7 +107,6 @@ TEST_CASE("a color gradient shares one position across all channels") {
 })";
     for (const bool optimize : {false, true}) {
         const auto bytes = compileChecked(source, optimize);
-        CHECK(bytes[6] == 0);
         const auto result = generateVariant(bytes, 13);
         for (const auto& point : result.outputs[0].points) {
             CHECK(point.x == 0.f);

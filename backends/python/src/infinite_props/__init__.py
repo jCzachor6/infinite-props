@@ -99,7 +99,6 @@ class Metadata:
     height: int
     origin_x: float
     origin_y: float
-    fuel: int
     emission_color: Color | None
     emission_offset_x: float
     emission_offset_y: float
@@ -214,18 +213,24 @@ class Output:
 
 @dataclass(frozen=True)
 class Statistics:
-    fuel_budget: int
-    fuel_remaining: int
-    fuel_used: int
     image_byte_count: int
     output_element_count: int
-    work_budget: int = 0
-    work_remaining: int = 0
-    work_used: int = 0
 
 
 class ImageKind(IntEnum):
+    """What an auxiliary image holds: a normal map or a material map."""
     NORMAL = 1
+    ROUGHNESS = 2
+    METALLIC = 3
+    AO = 4
+    EMISSION = 5
+    TRANSMISSION = 6
+    SUBSURFACE = 7
+    THICKNESS = 8
+    CLEARCOAT = 9
+    CLEARCOAT_ROUGHNESS = 10
+    SPECULAR = 11
+    ANISOTROPY = 12
 
 
 class ImageSource(IntEnum):
@@ -233,9 +238,13 @@ class ImageSource(IntEnum):
     DERIVED = 2
 
 
+_IMAGE_KINDS = frozenset(int(kind) for kind in ImageKind)
+_IMAGE_SOURCES = frozenset(int(source) for source in ImageSource)
+
+
 @dataclass(frozen=True)
 class DeclaredImage:
-    """An auxiliary image a program can publish: the normal output of its root."""
+    """An auxiliary image a program can publish: an image output of its root."""
     index: int
     kind: ImageKind
     name: str
@@ -260,8 +269,11 @@ class AuxiliaryImage:
 
     A normal map stores one direction per pixel: R is x rightward, G is y
     upward, B is z toward the viewer, each byte b decoding as b / 127.5 - 1.
-    The bytes are linear data, not colour, and alpha is 255 everywhere
-    (alpha_mode == 2): use the main image's alpha for coverage.
+    Roughness, metallic and AO maps hold one value in R, G and B (255 is
+    fully rough, metal, unoccluded). These are linear data, not colour; an
+    emission map holds the colour of the glow, encoded like the main image
+    (sRGB). Alpha is 255 everywhere (alpha_mode == 2): use the main image's
+    alpha for coverage.
     """
     index: int
     kind: ImageKind
@@ -298,7 +310,11 @@ class GeneratedImage:
     @property
     def normal(self):
         """The normal map published with this image, or None."""
-        return next((image for image in self.images if image.kind == ImageKind.NORMAL), None)
+        return self.image_of(ImageKind.NORMAL)
+
+    def image_of(self, kind):
+        """The auxiliary image of a kind published with this image, or None."""
+        return next((image for image in self.images if image.kind == kind), None)
 
     def resource(self, resource_id):
         """Resolve a result-local nonzero ID; invalid IDs are never indices."""
@@ -336,7 +352,7 @@ class Program:
             meta = n.sized(n.Meta)
             self._native.call("program_query", self._handle, c.byref(meta))
             emission = meta.emission_color
-            self.metadata = Metadata(meta.size_x, meta.size_y, meta.origin_x, meta.origin_y, meta.fuel,
+            self.metadata = Metadata(meta.size_x, meta.size_y, meta.origin_x, meta.origin_y,
                 Color(emission.r, emission.g, emission.b, emission.a) if meta.has_emission else None,
                 meta.emission_offset_x, meta.emission_offset_y, meta.emission_radius, meta.container_flags)
             count = c.c_uint32()
@@ -360,7 +376,9 @@ class Program:
             for index in range(count.value):
                 declared = n.sized(n.AuxInfo)
                 self._native.call("program_aux_image_get", self._handle, index, c.byref(declared))
-                images.append(DeclaredImage(declared.image_index, ImageKind(declared.kind), n.text(declared.name)))
+                # A kind this package does not know is skipped, not an error.
+                if declared.kind in _IMAGE_KINDS:
+                    images.append(DeclaredImage(declared.image_index, ImageKind(declared.kind), n.text(declared.name)))
             self.images = tuple(images)
         except BaseException:
             self.close()
@@ -381,8 +399,7 @@ class Program:
     def cancellation_token(self):
         return CancellationToken(_native=self._native)
 
-    def generate(self, seed=0, *, inputs=None, width=0, height=0, work_limit=0, timeout_ns=0, cancellation=None,
-                 derive_normal=None):
+    def generate(self, seed=0, *, inputs=None, width=0, height=0, cancellation=None, derive_normal=None):
         """Generate one image. derive_normal=True (or a DerivedNormal) asks the
         runtime for a normal map when the program publishes none of its own."""
         for number in (seed, width, height):
@@ -393,8 +410,6 @@ class Program:
             derive_normal = None
         if derive_normal is not None and not isinstance(derive_normal, DerivedNormal):
             raise TypeError("derive_normal must be a bool or a DerivedNormal")
-        for number in (work_limit, timeout_ns):
-            _integer(number, 0, 0xffffffffffffffff)
         if cancellation is not None and (not isinstance(cancellation, CancellationToken) or
                 cancellation._native.library._handle != self._native.library._handle):
             raise ValueError("Cancellation token must use this runtime library")
@@ -426,7 +441,6 @@ class Program:
                 options.flags = 1  # IPROP_GENERATE_PART_OUTPUTS, negotiated by Native.
                 options.seed, options.size_x, options.size_y = seed, width, height
                 limits = n.sized(n.Limits)
-                limits.work_limit, limits.timeout_ns = work_limit, timeout_ns
                 if cancellation is not None:
                     limits.cancellation = cancellation._handle.value
                 request = None
@@ -445,10 +459,9 @@ class Program:
                 self._native.parameters_free(parameters)
 
     def _read_result(self, result):
-        image, stats, work = n.sized(n.Image), n.sized(n.Stats), n.sized(n.Work)
+        image, stats = n.sized(n.Image), n.sized(n.Stats)
         self._native.call("result_query_image", result, c.byref(image))
         self._native.call("result_query_stats", result, c.byref(stats))
-        self._native.call("result_query_work", result, c.byref(work))
         count = c.c_uint32()
         self._native.call("result_output_count", result, c.byref(count))
         outputs = []
@@ -472,13 +485,14 @@ class Program:
         for index in range(count.value):
             view = n.sized(n.AuxImage)
             self._native.call("result_aux_image_get", result, index, c.byref(view))
+            if view.kind not in _IMAGE_KINDS or view.source not in _IMAGE_SOURCES:
+                continue  # a kind or source this package does not know is skipped, not an error
             images.append(AuxiliaryImage(view.image_index, ImageKind(view.kind), ImageSource(view.source), n.text(view.name),
                 view.width, view.height, view.row_stride, view.pixel_format, view.alpha_mode, view.origin,
                 c.string_at(view.pixels, view.byte_count) if view.byte_count else b""))
         return GeneratedImage(image.width, image.height, image.row_stride, image.pixel_format, image.alpha_mode,
             image.origin, c.string_at(image.pixels, image.byte_count), tuple(outputs),
-            Statistics(stats.fuel_budget, stats.fuel_remaining, stats.fuel_used, stats.image_byte_count, stats.output_element_count,
-                work.budget, work.remaining, work.used), resources, tuple(images))
+            Statistics(stats.image_byte_count, stats.output_element_count), resources, tuple(images))
 
     def _read_part(self, result, slot, entry):
         value = n.sized(n.Part)

@@ -36,13 +36,13 @@ extern "C" {
 #endif
 
 /* Header API feature version, independent of the product/file versions.
- * API 0.7 uses ABI line 0.5. API 0.4/0.5/0.6 declarations, enum values,
- * layouts and ownership cannot change in an additive API release.
- * Later APIs add symbols and separate sized descriptors; they do not
- * append fields to these structs. See docs/c-api-abi.md for the policy.
+ * API 0.8 uses ABI line 0.6. Declarations, enum values, layouts and
+ * ownership cannot change in an additive API release. Later APIs add
+ * symbols and separate sized descriptors; they do not append fields to
+ * these structs. See docs/c-api-abi.md for the policy.
  * These macros describe this header, not a loaded library's capabilities. */
 #define IPROP_API_VERSION_MAJOR 0
-#define IPROP_API_VERSION_MINOR 7
+#define IPROP_API_VERSION_MINOR 8
 
 /* Opaque handles. */
 typedef struct iprop_program iprop_program; /* a loaded, validated .iprop */
@@ -53,7 +53,7 @@ typedef enum {
     IPROP_OK = 0,        /* success */
     IPROP_E_OOM = 1,     /* allocation failure */
     IPROP_E_FORMAT = 2,  /* the bytes are not a valid .iprop */
-    IPROP_E_TRAP = 3,    /* a runtime trap (fuel, bad operand, ...) */
+    IPROP_E_TRAP = 3,    /* a runtime trap (bad operand, cancelled, ...) */
     IPROP_E_ARGUMENT = 4 /* a bad argument (null handle, null bytes, ...) */
 } iprop_status;
 
@@ -89,7 +89,6 @@ typedef struct {
     uint32_t size_y;
     float origin_x; /* asset units, y grows downward */
     float origin_y;
-    uint64_t fuel;
 } iprop_meta;
 
 /* Structured output kinds (spec §5.4). */
@@ -208,6 +207,7 @@ typedef struct {
 #define IPROP_CAP_EXECUTION_LIMITS (UINT64_C(1) << 20)
 #define IPROP_CAP_AUX_IMAGES (UINT64_C(1) << 21)
 #define IPROP_CAP_DERIVED_NORMAL (UINT64_C(1) << 22)
+#define IPROP_CAP_MATERIAL_MAPS (UINT64_C(1) << 23)
 
 /* All fields except struct_size are output-only. Set struct_size to the
  * actual caller capacity, at least sizeof(uint32_t). Only complete fields
@@ -275,7 +275,6 @@ typedef uint32_t iprop_error_reason;
 #define IPROP_REASON_INVALID_SIGNATURE UINT32_C(2001)
 #define IPROP_REASON_PART_CYCLE UINT32_C(2002)
 #define IPROP_REASON_RUNTIME_VIOLATION UINT32_C(3000)
-#define IPROP_REASON_FUEL_EXHAUSTED UINT32_C(3001)
 #define IPROP_REASON_STACK_UNDERFLOW UINT32_C(3002)
 #define IPROP_REASON_STACK_TYPE UINT32_C(3003)
 #define IPROP_REASON_STACK_LIMIT UINT32_C(3004)
@@ -289,9 +288,7 @@ typedef uint32_t iprop_error_reason;
 #define IPROP_REASON_PART_OUTPUT_MISSING UINT32_C(3012)
 #define IPROP_REASON_INVALID_PART UINT32_C(3013)
 #define IPROP_REASON_STREAM_UNDERFLOW UINT32_C(3014)
-#define IPROP_REASON_WORK_EXHAUSTED UINT32_C(3015)
 #define IPROP_REASON_CANCELLED UINT32_C(3016)
-#define IPROP_REASON_DEADLINE_EXCEEDED UINT32_C(3017)
 #define IPROP_REASON_INVALID_ARGUMENT UINT32_C(4000)
 #define IPROP_REASON_CANVAS_SIZE UINT32_C(4003)
 #define IPROP_REASON_UNIFORM_TYPE UINT32_C(4004)
@@ -381,7 +378,7 @@ typedef struct {
 /* Program metadata query, separate from frozen iprop_meta. Only struct_size
  * is input; minimum capacity is four bytes. Success writes complete known
  * fields, preserving size, partial fields, padding and unknown tail. Failure
- * leaves the output untouched. Fields through fuel retain their old offsets.
+ * leaves the output untouched.
  * METADATA_EXTENDED advertises the appended emission/physical format fields.
  * has_emission is 0 or 1; when zero all emission fields are zero, otherwise
  * channels and binary32 bits are exact. container_flags describe the actual
@@ -392,7 +389,6 @@ typedef struct {
     uint32_t struct_size;
     uint32_t size_x, size_y;
     float origin_x, origin_y;
-    uint64_t fuel;
     uint32_t has_emission;
     iprop_color_rgba8 emission_color;
     float emission_offset_x, emission_offset_y, emission_radius;
@@ -662,8 +658,6 @@ IPROP_API iprop_status_ex iprop_program_part_input_find(const iprop_program* pro
  * struct_size/flags are input: minimum four bytes, absent flags zero; any
  * nonzero complete flags field is E_ARGUMENT. Complete scalar outputs only;
  * size/flags, padding, partial fields and unknown tail remain untouched.
- * fuel_budget/remaining come from the existing VM counters at completion;
- * used = budget - remaining. These are fuel units, not instructions or time.
  * image_byte_count is owned RGBA8 pixel storage, excluding metadata/outputs.
  * output_element_count sums all generated values across root/part slots;
  * empty/unset slots add zero, singular values one, lists their element count.
@@ -673,9 +667,6 @@ IPROP_API iprop_status_ex iprop_program_part_input_find(const iprop_program* pro
 typedef struct {
     uint32_t struct_size;
     uint32_t flags;
-    uint64_t fuel_budget;
-    uint64_t fuel_remaining;
-    uint64_t fuel_used;
     uint64_t image_byte_count;
     uint64_t output_element_count;
 } iprop_result_stats_ex;
@@ -944,45 +935,30 @@ IPROP_API iprop_status_ex iprop_generate_ex(const iprop_program* program,
                                           const iprop_parameters* parameters,
                                           iprop_result** out_result, iprop_error_ex* error);
 
-/* API 0.6, IPROP_CAP_EXECUTION_LIMITS. Every generation, including legacy
- * entries, has a finite independent work budget; fuel remains unchanged.
- * A zero/absent work_limit selects IPROP_DEFAULT_WORK_LIMIT. timeout_ns is
- * a relative monotonic generation timeout, zero/absent disables the clock.
- * UINT64_MAX requests a finite large budget/timeout (saturated at clock max).
- * Cancellation is one-way and thread safe. Keep the token handle alive for
- * every call using it; execution retains the shared flag during the call.
- * An optional poll returns nonzero to cancel. It runs on the generation's
- * thread, must be bounded, and must not throw or reenter generation. It can
- * read host-owned atomic/shared memory. poll_context is borrowed for the call.
- * Polls also occur inside long operations and copies; OS allocation/scheduling
- * and host callback time cannot be bounded by the interpreter.
+/* IPROP_CAP_EXECUTION_LIMITS: the host stops a generation by cancelling it.
+ * Nothing else limits how long a program runs: a program that never ends
+ * runs until it is cancelled. Cancellation is one-way and thread safe. Keep
+ * the token handle alive for every call using it; execution retains the
+ * shared flag during the call. An optional poll returns nonzero to cancel.
+ * It runs on the generation's thread, must be bounded, and must not throw
+ * or reenter generation. It can read host-owned atomic/shared memory.
+ * poll_context is borrowed for the call. The runtime polls at least once
+ * every 1024 steps, also inside long operations and copies; OS allocation,
+ * scheduling and host callback time cannot be bounded by the interpreter.
  * flags must be zero. Sized descriptors use the existing complete-field and
- * unknown-tail policy. A null limits pointer uses finite defaults.
- * Loading/validation and host rendering/encoding are outside the deadline.
+ * unknown-tail policy. A null limits pointer means no cancellation.
  * Failure preserves *out_result, publishes no partial result and returns a
- * structured reason; WORK_EXHAUSTED/CANCELLED/DEADLINE_EXCEEDED are E_TRAP at
- * Execute stage, including generation setup, without a fabricated PC. */
-#define IPROP_DEFAULT_WORK_LIMIT UINT64_C(100000000)
-#define IPROP_WORK_POLL_INTERVAL UINT64_C(1024)
+ * structured reason; CANCELLED is E_TRAP at Execute stage, including
+ * generation setup, without a fabricated PC. */
 typedef uint32_t (*iprop_cancel_poll)(void* context);
 typedef struct {
     uint32_t struct_size;
     uint32_t flags;
-    uint64_t work_limit;
-    uint64_t timeout_ns;
     const iprop_cancellation* cancellation;
     iprop_cancel_poll poll;
     void* poll_context;
 } iprop_execution_limits_ex;
-typedef struct {
-    uint32_t struct_size;
-    uint32_t flags;
-    uint64_t work_budget;
-    uint64_t work_remaining;
-    uint64_t work_used;
-} iprop_work_stats_ex;
 IPROP_API iprop_status_ex iprop_execution_limits_ex_init(iprop_execution_limits_ex* out, uint32_t capacity);
-IPROP_API iprop_status_ex iprop_work_stats_ex_init(iprop_work_stats_ex* out, uint32_t capacity);
 IPROP_API iprop_status_ex iprop_cancellation_create(iprop_cancellation** out, iprop_error_ex* error);
 IPROP_API void iprop_cancellation_cancel(iprop_cancellation* token);
 IPROP_API uint32_t iprop_cancellation_is_cancelled(const iprop_cancellation* token);
@@ -990,8 +966,6 @@ IPROP_API void iprop_cancellation_free(iprop_cancellation* token);
 IPROP_API iprop_status_ex iprop_generate_controlled(const iprop_program* program,
     const iprop_generate_options_ex* options, const iprop_parameters* parameters,
     const iprop_execution_limits_ex* limits, iprop_result** out_result, iprop_error_ex* error);
-IPROP_API iprop_status_ex iprop_result_query_work(const iprop_result* result,
-    iprop_work_stats_ex* out, iprop_error_ex* error);
 
 /* API 0.7 additive auxiliary images, IPROP_CAP_AUX_IMAGES. A generation may
  * publish images beside the main one. The first kind is the normal map of a
@@ -1005,8 +979,8 @@ IPROP_API iprop_status_ex iprop_result_query_work(const iprop_result* result,
  * bytes are linear data, not colour: upload them without an sRGB transfer.
  * Alpha is 255 in every pixel, tagged IPROP_IMAGE_ALPHA_OPAQUE. `source`
  * tells an image the program authored from one the runtime derived.
- * program_aux_image_* describe what a program declares: zero or one normal
- * output of the root asset. A declared image is absent from the result of a
+ * program_aux_image_* describe what a program declares: the root asset's
+ * image outputs, at most one of each kind, in kind order. A declared image is absent from the result of a
  * generation that never assigned it, so index results by result_aux_image_*.
  * Descriptors follow the sized policy of image views: four-byte minimum,
  * flags input and zero, only complete output fields written, size/flags,
@@ -1017,6 +991,25 @@ IPROP_API iprop_status_ex iprop_result_query_work(const iprop_result* result,
  * first image of a kind and fails with E_ARGUMENT when there is none. */
 typedef uint32_t iprop_aux_image_kind;
 #define IPROP_AUX_IMAGE_NORMAL UINT32_C(1)
+/* IPROP_CAP_MATERIAL_MAPS: the material maps a root declares with
+ * `output <kind> name` (spec/maps.md). Each is tight top-left RGBA8
+ * with the main image's dimensions and alpha 255, tagged
+ * IPROP_IMAGE_ALPHA_OPAQUE. A map that holds a value keeps it in R, G and B
+ * as linear data: upload it without an sRGB transfer, like a normal image. A
+ * result lists its images in kind order, so a normal image is always the
+ * first. A host that does not know a kind can skip it. The kind numbers are
+ * the image kinds of the format's resource-export records. */
+#define IPROP_AUX_IMAGE_ROUGHNESS UINT32_C(2) /* value: 0 a mirror, 255 matt */
+#define IPROP_AUX_IMAGE_METALLIC UINT32_C(3) /* value: 0 not metal, 255 metal */
+#define IPROP_AUX_IMAGE_AO UINT32_C(4) /* value: 0 no ambient light, 255 all of it */
+#define IPROP_AUX_IMAGE_EMISSION UINT32_C(5) /* colour of the glow, sRGB like the main image */
+#define IPROP_AUX_IMAGE_TRANSMISSION UINT32_C(6) /* one value in R, G and B: 0 opaque, 255 all light passes through */
+#define IPROP_AUX_IMAGE_SUBSURFACE UINT32_C(7) /* one value in R, G and B: 0 none, 255 all light scatters through */
+#define IPROP_AUX_IMAGE_THICKNESS UINT32_C(8) /* one value in R, G and B: 0 a thin film, 255 the full thickness */
+#define IPROP_AUX_IMAGE_CLEARCOAT UINT32_C(9) /* one value in R, G and B: 0 no coat, 255 a full coat */
+#define IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS UINT32_C(10) /* one value in R, G and B: 0 a mirror coat, 255 a matt coat */
+#define IPROP_AUX_IMAGE_SPECULAR UINT32_C(11) /* one value in R, G and B: 0 no reflection, 255 the usual reflection */
+#define IPROP_AUX_IMAGE_ANISOTROPY UINT32_C(12) /* a direction in R and G, as a normal map's, and the strength in B */
 typedef uint32_t iprop_aux_image_source;
 #define IPROP_AUX_IMAGE_AUTHORED UINT32_C(1)
 #define IPROP_AUX_IMAGE_DERIVED UINT32_C(2)
@@ -1063,8 +1056,8 @@ IPROP_API iprop_status_ex iprop_result_aux_image_find(const iprop_result* result
  * generate_controlled with one more optional descriptor. A non-NULL request
  * asks for a normal image derived from the finished image when the program
  * publishes none: a pillow of the alpha plane blended with alpha-weighted
- * brightness. It is deterministic like every result, costs no fuel and runs
- * under the work limit, deadline and cancellation of the generation. An
+ * brightness. It is deterministic like every result and runs under the
+ * cancellation of the generation. An
  * authored normal image wins; the request is then ignored. depth is the
  * height of full coverage and rounding a Gaussian sigma, both in image
  * pixels; detail is the share of brightness in the height. A zero field

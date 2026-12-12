@@ -1,9 +1,7 @@
 package dev.infiniteprops
 
-/** Independent native work and monotonic timeout. Zero work uses the finite
- * default; zero timeout disables the clock. */
-data class ExecutionLimits(val workLimit: ULong = 0u, val timeoutNanoseconds: ULong = 0u,
-    val cancellation: CancellationToken? = null)
+/** Only cancellation stops a running generation. */
+data class ExecutionLimits(val cancellation: CancellationToken? = null)
 
 /** One-way native cancellation. Its lock is independent of Program.generate;
  * close defers native destruction until active generation leases finish. */

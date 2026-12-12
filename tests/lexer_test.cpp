@@ -12,7 +12,7 @@ using namespace iprop::ips;
 
 namespace {
 
-// The README §7.2 rock sketch (without the body's exact content).
+// A rock sketch (without the body's exact content).
 const std::string kRockSketch = R"(asset rock {
   size 192x192
   origin 96,170
@@ -31,7 +31,7 @@ const std::string kRockSketch = R"(asset rock {
   }
 })";
 
-// The README §7.2 hair/portrait sketches.
+// Hair and portrait sketches.
 const std::string kPortraitSketch = R"(
 import hair from "hair.ips"
 import eyes from "eyes.ips"

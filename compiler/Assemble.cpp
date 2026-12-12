@@ -78,7 +78,7 @@ std::vector<u8> Assembler::assemble() {
     meta.writeU32(*asset.sizeY);
     meta.writeF32(asset.originX ? foldOrigin(*asset.originX) : 0.f);
     meta.writeF32(asset.originY ? foldOrigin(*asset.originY) : 0.f);
-    meta.writeU64(kDefaultFuelBudget);
+    meta.writeU64(0);       // reserved
     meta.writeU16(0);       // emission: no offset/radius/colour
     for (int i = 0; i < 6; ++i) {
         meta.writeU8(0);
@@ -238,7 +238,7 @@ std::vector<u8> Assembler::assemble() {
             exports.writeU32(output.owner);
             exports.writeU32(plan_.pools.indexOf(output.name));
             exports.writeU16(plan_.pools.typeIndexOf(output.type));
-            exports.writeU16(output.normal ? kResourceExportNormal : u16{0});
+            exports.writeU16(static_cast<u16>(output.image)); // image kind, 0 for none
         }
         exports.writeU32(static_cast<u32>(plan_.functions.size()));
         for (const auto& function : plan_.functions)

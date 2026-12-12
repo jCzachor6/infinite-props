@@ -19,9 +19,9 @@ struct Input {
 };
 }
 int main(int argc,char** argv){
-    if(argc!=10)return 1;
-    LoadedFile file;detail::Execution ex(file);ex.fuel=1000000000;
-    const u64 budget=std::strtoull(argv[8],nullptr,10),occupied=std::strtoull(argv[9],nullptr,10);
+    if(argc!=9)return 1;
+    LoadedFile file;detail::Execution ex(file);
+    const u64 occupied=std::strtoull(argv[8],nullptr,10);
     try{
         ex.target=RenderTarget::create(1,1,{number(argv[5]),number(argv[6])});
         {
@@ -41,9 +41,9 @@ int main(int argc,char** argv){
                 const auto mask=test_support::contourMask(ex,w,h,pixels);source=detail::maskContours(ex,mask,{});
             }else return 2;
             if(*input.at)return 2;
-            const auto sourceBytes=ex.resources.bytes,sourceFuel=1000000000-ex.fuel;ex.fuel=budget;ex.resources.bytes+=occupied;
+            const auto sourceBytes=ex.resources.bytes;ex.resources.bytes+=occupied;
             const auto result=detail::offsetRegions(ex,source,number(argv[3]),number(argv[4]));
-            const auto geometryFuel=budget-ex.fuel,retained=ex.resources.bytes-occupied;
+            const auto retained=ex.resources.bytes-occupied;
             std::printf("{\"source\":");test_support::geometryJson(*source);std::printf(",\"result\":");test_support::geometryJson(*result);
             const auto index=static_cast<i32>(std::strtol(argv[7],nullptr,10));
             std::printf(",\"mask\":");
@@ -53,9 +53,8 @@ int main(int argc,char** argv){
                 test_support::jsonPoint({b.raster.scaleX,b.raster.scaleY});std::printf(",\"pixels\":[");
                 for(u32 i=0;i<b.coverage.size();++i){if(i)std::printf(",");std::printf("%u",b.coverage[i]);}std::printf("]}");
             }else std::printf("null");
-            std::printf(",\"shared\":%s,\"sourceBytes\":%llu,\"sourceFuel\":%llu,\"bytes\":%llu,\"fuel\":%llu,\"geometryFuel\":%llu",
-                result.get()==source.get()?"true":"false",static_cast<unsigned long long>(sourceBytes),static_cast<unsigned long long>(sourceFuel),
-                static_cast<unsigned long long>(retained),static_cast<unsigned long long>(budget-ex.fuel),static_cast<unsigned long long>(geometryFuel));
+            std::printf(",\"shared\":%s,\"sourceBytes\":%llu,\"bytes\":%llu",
+                result.get()==source.get()?"true":"false",static_cast<unsigned long long>(sourceBytes),static_cast<unsigned long long>(retained));
             ex.resources.bytes-=occupied;
         }
         std::printf(",\"released\":%llu}\n",static_cast<unsigned long long>(ex.resources.bytes));return ex.resources.bytes?3:0;

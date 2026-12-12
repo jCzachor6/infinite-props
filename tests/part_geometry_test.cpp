@@ -55,7 +55,6 @@ TEST_CASE("part render plans validate dimensions and placement before integer co
     CHECK(plan.sourceExtent == RasterPoint{18,8});
     CHECK(plan.targetExtent == RasterPoint{8,18});
     CHECK(plan.targetOrigin == RasterPoint{7,4});
-    CHECK(plan.blitCost == 144);
     for (const f32 value : {0.f, -1.f, 1e30f, std::numeric_limits<f32>::infinity(),
                             std::numeric_limits<f32>::quiet_NaN()}) {
         CHECK_THROWS_AS(PartRenderPlan::create(part,{value,1},{0,0},{}), std::invalid_argument);
@@ -98,7 +97,7 @@ TEST_CASE("all D4 images match output bounds with asymmetric scale origin and pl
         append(draw,Opcode::PartGetPoint,3); append(draw,Opcode::OutPoint,1);
         append(draw,Opcode::Return);
         const auto bytes = fullFile(
-            metaSection(16,16,0,0,1000000,false,{},0,0,0,{},{{1,0,1},{0,0,3}}),
+            metaSection(16,16,0,0,false,{},0,0,0,{},{{1,0,1},{0,0,3}}),
             constSection({"draw","root","part","anchor"},{0},{0.f,1.f,3.f,8.f,5.f,2.5f,1.5f},{{255,0,0,255}}),
             codeSection({drawSpec(draw), {kAnonymousName,{},{},{},part},
                          {kAnonymousName,{},{},{},helper}},
@@ -167,7 +166,7 @@ TEST_CASE("nested axis swaps preserve image output alignment and restore helper 
     append(draw,Opcode::PartGetRect,2); append(draw,Opcode::OutRect,0);
     append(draw,Opcode::Return);
     const auto bytes = fullFile(
-        metaSection(16,16,0,0,1000000,false,{},0,0,0,{},{{1,0,1}}),
+        metaSection(16,16,0,0,false,{},0,0,0,{},{{1,0,1}}),
         constSection({"draw","root","a","b"},{0},{0,1,2,3,8,5},{{255,0,0,255}}),
         codeSection({drawSpec(draw),{kAnonymousName,{},{},{},a},
                      {kAnonymousName,{},{},{},b},

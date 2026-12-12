@@ -294,7 +294,7 @@ void Planner::registerNames() {
             plan_->pools.addType(type);
             plan_->resourceSlotIndex.emplace(std::pair{owner, output.name},
                 static_cast<u16>(plan_->resourceExports.size()));
-            plan_->resourceExports.push_back({owner, output.name, type, output.kind == ips::OutputKind::Normal});
+            plan_->resourceExports.push_back({owner, output.name, type, ips::imageKindOf(output.kind)});
         }
     };
     exports(entry_, kRootParent);
@@ -491,7 +491,7 @@ void Planner::prepareFunctionBody(const std::string& name) {
     for (const auto& [expr, type] : typer_->expressions()) {
         PlannedExpression planned{type, std::nullopt};
         // Constant point literals are still emitted through their builder in
-        // runtime code, preserving operand effects, construction fuel and traps.
+        // runtime code, preserving operand effects and traps.
         if (Value value; constants.fold(*expr, value)) planned.constant = value;
         if (const auto* id = std::get_if<ips::Identifier>(expr))
             if (const auto found = assetConstants.find(id->name); found != assetConstants.end()) planned.constant = found->second;

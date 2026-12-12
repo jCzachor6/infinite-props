@@ -165,21 +165,3 @@ TEST_CASE("writer pads to alignment") {
     REQUIRE(w.data()[1] == 0);
     REQUIRE(w.data()[3] == 0);
 }
-
-TEST_CASE("format constants match spec section 2") {
-    REQUIRE(kMagic[0] == 0x49);
-    REQUIRE(kMagic[1] == 0x50);
-    REQUIRE(kMagic[2] == 0x52);
-    REQUIRE(kMagic[3] == 0x50);
-    REQUIRE(kHeaderSize == 20);
-    REQUIRE(static_cast<u32>(SectionId::Meta) == 1);
-    REQUIRE(static_cast<u32>(SectionId::Const) == 2);
-    REQUIRE(static_cast<u32>(SectionId::Code) == 3);
-    REQUIRE(static_cast<u32>(SectionId::Debug) == 4);
-    REQUIRE(static_cast<u8>(InputType::Color) == 0);
-    REQUIRE(static_cast<u8>(InputType::F32) == 1);
-    REQUIRE(static_cast<u8>(InputType::U32) == 2);
-    REQUIRE(static_cast<u8>(OutputKind::Point) == 0);
-    REQUIRE(static_cast<u8>(OutputKind::Rect) == 1);
-    REQUIRE(static_cast<u8>(OutputKind::Circle) == 2);
-}

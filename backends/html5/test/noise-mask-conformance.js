@@ -3,14 +3,14 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const {execFileSync,spawnSync}=require("node:child_process");
 const {decodePng}=require("./png.js");
 const {replaceFloatConstants}=require("./vector-conformance.js"),reference=require("./noise-mask-reference.js");
-const B=require("./noise-v09-reference.js").bits,repo=path.resolve(__dirname,"../../..");
-const {instructions,outputBits,sections}=require("./harness.js");
+const B=require("./noise-reference.js").bits,repo=path.resolve(__dirname,"../../..");
+const {instructions,outputBits}=require("./harness.js");
 const numeric=n=>Number.isInteger(n)?n+".0":Math.fround(n).toPrecision(9);
 const vector=p=>"{"+p.map(numeric).join(",")+"}";
 const pin=r=>({...r,coverage:Buffer.from(r.coverage).toString("hex"),visible:Buffer.from(r.visible).toString("hex")});
 function run(iprop,tool,directory){
-    const cases=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/noise-mask-v0.9.json"))).cases;
-    const base=path.join(directory,"noise-mask-v09");let generations=0,pins=0,traps=0,rejections=0,compilerErrors=0;
+    const cases=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/noise-mask.json"))).cases;
+    const base=path.join(directory,"noise-mask-conformance");let generations=0,pins=0,traps=0,rejections=0,compilerErrors=0;
     function compile(source,flags=[]){
         fs.writeFileSync(base+".ips",source);
         execFileSync(tool("ipc"),[base+".ips",...flags,"-o",base+".iprop"],{stdio:"pipe"});
@@ -38,13 +38,12 @@ function run(iprop,tool,directory){
         }
         ++generations;return {image,output};
     }
-    function reject(bytes,message,validation=false,options={}){
+    function reject(bytes,message,validation=false){
         fs.writeFileSync(base+".iprop",bytes);const png=base+"-failed.png";fs.rmSync(png,{force:true});
-        const result=spawnSync(tool(validation?"ipval":"ipgen"),[base+".iprop",...(validation?[]:["-o",png]),
-            ...(options.workLimit?["--work-limit",String(options.workLimit)]:[])],{encoding:"utf8"});
+        const result=spawnSync(tool(validation?"ipval":"ipgen"),[base+".iprop",...(validation?[]:["-o",png])],{encoding:"utf8"});
         assert.equal(result.signal,null);assert.equal(result.status,1,result.stderr);assert.match(result.stderr,message);
         assert.equal(fs.existsSync(png),false,"failed mask generation must not publish a PNG");
-        if(iprop)assert.throws(()=>iprop.generate(new Uint8Array(bytes),options),message);
+        if(iprop)assert.throws(()=>iprop.generate(new Uint8Array(bytes),{}),message);
         if(validation)++rejections;else ++traps;
     }
     const controls=new Map();for(const seed of [0,26,4294967295])controls.set(seed,generate(compile("asset t{size 1x1 output point state draw{state={1,unit()}}}"),{seed}).output.outputs);
@@ -85,7 +84,7 @@ function run(iprop,tool,directory){
     function raw(args=good,full=true){
         const floats=[];const constant=x=>`const.f32 ${100+floats.push(B(x))-1}\n`;
         const push=([kind,x])=>kind==='v'?constant(x[0])+constant(x[1])+"vec2.make\n":kind==='i'?`const.i32 ${x}\n`:constant(x);
-        const bytes=assemble(`meta: size=1x1 fuel=1000000\nfn draw ( ) -> ( ):\n${args.slice(0,full?10:6).map(push).join('')}noise.${full?'mask_config':'mask'}\ndrop\nendfn\n`);
+        const bytes=assemble(`meta: size=1x1\nfn draw ( ) -> ( ):\n${args.slice(0,full?10:6).map(push).join('')}noise.${full?'mask_config':'mask'}\ndrop\nendfn\n`);
         replaceFloatConstants(bytes,floats);return bytes;
     }
     const modified=(i,kind,value)=>good.map((arg,j)=>j===i?[kind,value]:arg);
@@ -108,21 +107,13 @@ function run(iprop,tool,directory){
         const args=modified(2,'i',kind);args[9]=['f',3.4028234663852886e38];reject(raw(args),/noise coordinate out of range/);
     }
     reject(raw(modified(0,'v',[2147483648,0])),/rectangle|mapping/);
-    // Exact fuel boundary includes every VM instruction and the whole native
-    // reservation. Invalid samples distinguish preflight from post-work bills.
-    const fuel=(bytes,n)=>{const copy=Buffer.from(bytes);copy.writeBigUInt64LE(BigInt(n),sections(copy).get(1)+16);return copy;};
+    // Every kind with one, four and eight octaves, with and without warp.
     for(const kind of [0,1,2,3,4,5])for(const n of [1,4,8])for(const warp of [0,0.3]){
-        const args=modified(2,'i',kind);args[6]=['i',n];args[9]=['f',warp];const bytes=raw(args);
-        const work=2+(kind===3||kind===4?25:kind===2||kind===5?4*n:4)+(warp===0?0:32);
-        const total=instructions(bytes).length-1+Math.ceil((1+work)/5); // whole opcode at 20%
-        generate(fuel(bytes,total));reject(fuel(bytes,total-1),/fuel exhausted/);
-        const invalid=args.map((arg,i)=>i===3?['v',[3.4028234663852886e38,1]]:arg);
-        reject(fuel(raw(invalid),total-2),/fuel exhausted/);
+        const args=modified(2,'i',kind);args[6]=['i',n];args[9]=['f',warp];generate(raw(args));
     }
-    // Retain distinct mask locals until they collectively exceed the shared
-    // arena. Raise fuel and work only in this test to isolate memory preflight.
+    // Retain distinct mask locals until they collectively exceed the shared arena.
     const many=compile(`asset t{size 1x1 draw{${Array.from({length:65},(_,i)=>`m${i}=noise.mask({0,0},{1024,1024},0,{0.01,0.01},0.5,7)`).join(' ')}}}`,['--no-opt','--no-compress']);
-    reject(fuel(many,500000000),/generation data exceeds 64 MiB/,false,{workLimit:1000000000});
+    reject(many,/generation data exceeds 64 MiB/);
     for(const full of [false,true]){
         const valid=raw(good,full),opcode=full?0xe4:0xe3;
         const ops=instructions(valid);let cursor=0;

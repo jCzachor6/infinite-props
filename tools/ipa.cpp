@@ -33,7 +33,7 @@ namespace {
 // .ipa text format:
 //
 //   ; comments
-//   meta: size=64x64 origin=32,60 fuel=1000000
+//   meta: size=64x64 origin=32,60
 //   input: color skin = #d9b58c          (type: color|f32|u32)
 //   output: point pupilCenter            (kind: point|rect|circle, opt. "list")
 //   output: list rect colliders
@@ -105,7 +105,6 @@ struct AsmPart {
 struct Program {
     u32 sizeX = 0, sizeY = 0;
     f32 originX = 0.f, originY = 0.f;
-    u64 fuel = kDefaultFuelBudget;
     std::vector<AsmInput> inputs;
     std::vector<AsmOutput> outputs;
     std::vector<AsmFunction> functions;
@@ -116,7 +115,8 @@ struct Program {
     std::vector<Collection> samplers;
     std::vector<Collection> steppers;
     std::vector<std::vector<u8>> distributions;
-    struct Export { TypeDescriptor type; std::string name; u32 owner; bool normal = false; };
+    // `image` is the AuxImageKind a normal or material map output publishes.
+    struct Export { TypeDescriptor type; std::string name; u32 owner; u32 image = 0; };
     std::vector<Export> resourceExports;
     std::map<std::string, u32> functionOwners;
 };
@@ -390,13 +390,7 @@ std::vector<u8> assemble(const std::string& source) {
                         } catch (...) {
                             throw error("bad origin");
                         }
-                    } else if (key == "fuel") {
-                        try {
-                            program.fuel = std::stoull(value);
-                        } catch (...) {
-                            throw error("bad fuel");
-                        }
-                    } else if (key != "size" && key != "origin" && key != "fuel") {
+                    } else if (key != "size" && key != "origin") {
                         throw error("unknown meta key '" + key + "'");
                     }
                 } else {
@@ -493,12 +487,19 @@ std::vector<u8> assemble(const std::string& source) {
             u32 owner = kRootParent;
             if (words.back() != "root" && !parseU32Text(words.back(), owner)) throw error("bad resource owner");
             if (output) {
-                // `normal` declares a layer export with the normal-output flag.
-                const bool normal = words[1] == "normal";
+                // An image kind's name (`normal`, `roughness`, ...) declares a
+                // layer export of that image kind.
+                u32 image = 0;
+                for (u32 kind = 1; kind <= kAuxImageKinds; ++kind)
+                    if (words[1] == auxImageKindName(kind)) image = kind;
                 ValueType type = ValueType::Layer;
-                if (!normal && (!parseValueType(words[1], type) || (type != ValueType::Mask && type != ValueType::Layer)))
-                    throw error("resource exports must be mask, layer or normal");
-                program.resourceExports.push_back({type, words[2], owner, normal});
+                if (!image && (!parseValueType(words[1], type) || (type != ValueType::Mask && type != ValueType::Layer))) {
+                    std::string kinds = "resource exports must be mask, layer";
+                    for (u32 kind = 1; kind <= kAuxImageKinds; ++kind)
+                        kinds += std::string(kind == kAuxImageKinds ? " or " : ", ") + auxImageKindName(kind);
+                    throw error(kinds);
+                }
+                program.resourceExports.push_back({type, words[2], owner, image});
             } else if (!program.functionOwners.emplace(words[1], owner).second) throw error("duplicate function owner");
             continue;
         }
@@ -786,7 +787,7 @@ std::vector<u8> assemble(const std::string& source) {
     meta.writeU32(program.sizeY);
     meta.writeF32(program.originX);
     meta.writeF32(program.originY);
-    meta.writeU64(program.fuel);
+    meta.writeU64(0); // reserved
     meta.writeU16(0); // no emission in the assembler v1
     for (int i = 0; i < 6; ++i) {
         meta.writeU8(0);
@@ -1111,7 +1112,7 @@ std::vector<u8> assemble(const std::string& source) {
             exports.writeU32(output.owner); exports.writeU32(stringIndex.at(output.name));
             const auto type = std::find(program.types.begin(), program.types.end(), output.type);
             exports.writeU16(static_cast<u16>(type - program.types.begin()));
-            exports.writeU16(output.normal ? kResourceExportNormal : u16{0});
+            exports.writeU16(static_cast<u16>(output.image)); // image kind, 0 for none
         }
         for (const auto& [name, owner] : program.functionOwners) {
             (void)owner;

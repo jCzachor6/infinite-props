@@ -1,6 +1,8 @@
 "use strict";
-// Pure helpers shared by the native/WASM conformance scripts.
+// Helpers shared by the native/WASM conformance scripts.
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const {spawnSync} = require("node:child_process");
 
 // Section offsets of an .iprop binary, keyed by section id.
 function sections(data) {
@@ -29,9 +31,37 @@ function canonical(value) {
     return value;
 }
 
+// An RGBA image that is transparent except for the listed opaque pixels,
+// each [pixel index, "rrggbb"].
+function opaqueImage(width, height, opaque) {
+    const rgba = Buffer.alloc(width * height * 4);
+    for (const [pixel, colour] of opaque) rgba.set([...Buffer.from(colour, "hex"), 255], pixel * 4);
+    return rgba;
+}
+
+// ipval and the WASM loader both reject `data`, which is first written to
+// `file`; a pattern must match both messages.
+function rejected(iprop, tool, file, data, pattern) {
+    fs.writeFileSync(file, data);
+    const native = spawnSync(tool("ipval"), [file], {encoding: "utf8"});
+    assert.equal(native.status, 1, native.stderr); assert.equal(native.signal, null);
+    if (pattern) assert.match(native.stderr, pattern);
+    assert.throws(() => iprop.generate(new Uint8Array(data), {}), pattern);
+}
+
+// ipgen and WASM both trap on the program at `file` with `pattern`, and ipgen
+// writes no image to `png`.
+function trapped(iprop, tool, file, pattern, png) {
+    const native = spawnSync(tool("ipgen"), [file, "-o", png], {encoding: "utf8"});
+    assert.equal(native.status, 1, native.stderr); assert.equal(native.signal, null);
+    assert.match(native.stderr, pattern);
+    assert.equal(fs.existsSync(png), false, "a trap writes no image");
+    assert.throws(() => iprop.generate(new Uint8Array(fs.readFileSync(file)), {}), pattern);
+}
+
 // WASM output slots in the shape `ipgen --float-bits` prints.
 function outputBits(outputs) {
     return outputs.map(slot => ({name: slot.name, kind: ["point", "rect", "circle"][slot.kind], list: slot.isList, values: slot.valueBits}));
 }
 
-module.exports = {sections, instructions, canonical, outputBits};
+module.exports = {sections, instructions, canonical, opaqueImage, outputBits, rejected, trapped};

@@ -3,12 +3,12 @@
 
 namespace iprop {
 
-RenderTarget RenderTarget::create(u32 width, u32 height, Vec2 scale, CompositionMode mode, detail::WorkBudget* work) {
+RenderTarget RenderTarget::create(u32 width, u32 height, Vec2 scale, CompositionMode mode, detail::WorkMeter* work) {
     return create(std::make_shared<SurfaceBuffer>(), width, height, scale, mode, work);
 }
 
 RenderTarget RenderTarget::create(std::shared_ptr<SurfaceBuffer> buffer,
-        u32 width, u32 height, Vec2 scale, CompositionMode mode, detail::WorkBudget* work) {
+        u32 width, u32 height, Vec2 scale, CompositionMode mode, detail::WorkMeter* work) {
     buffer->raster.resize(width, height, work);
     buffer->raster.scaleX = scale.x;
     buffer->raster.scaleY = scale.y;
@@ -18,7 +18,7 @@ RenderTarget RenderTarget::create(std::shared_ptr<SurfaceBuffer> buffer,
 ResourceArena::~ResourceArena() { clear(); }
 
 std::shared_ptr<ResourceArena::SurfaceLifetime> ResourceArena::resourceLifetime() {
-    if (!surfaceLifetime) surfaceLifetime = std::make_shared<SurfaceLifetime>(SurfaceLifetime{&bytes, {}, workBudget});
+    if (!surfaceLifetime) surfaceLifetime = std::make_shared<SurfaceLifetime>(SurfaceLifetime{&bytes, {}, workMeter});
     return surfaceLifetime;
 }
 
@@ -38,7 +38,7 @@ std::shared_ptr<SurfaceBuffer> ResourceArena::makeSurface(u64 chargedBytes) {
         u64 bytes;
         ~Refund() { arena.release(bytes); }
     } refund{*this, chargedBytes};
-    if (!surfaceLifetime) surfaceLifetime = std::make_shared<SurfaceLifetime>(SurfaceLifetime{&bytes, {}, workBudget});
+    if (!surfaceLifetime) surfaceLifetime = std::make_shared<SurfaceLifetime>(SurfaceLifetime{&bytes, {}, workMeter});
     const std::weak_ptr<SurfaceLifetime> lifetime = surfaceLifetime;
     auto* raw = new SurfaceBuffer;
     refund.bytes = 0; // shared_ptr invokes the deleter if its control allocation fails
@@ -73,7 +73,7 @@ void paintRows(Execution& ex, const LayerValue& image, CompositionMode mode, Sto
     for (u32 sy = 0; sy < source.height; ++sy) {
         if (ex.prepayRow(rowSteps)) {
             // No clip: each written pixel is one composition into the target.
-            PrepaidSteps polls{*ex.workBudget};
+            PrepaidSteps polls{*ex.workMeter};
             Canvas& target = ex.canvas();
             for (u32 sx = 0; sx < source.width; ++sx) {
                 polls.step();
@@ -105,11 +105,10 @@ void paintRows(Execution& ex, const LayerValue& image, CompositionMode mode, Sto
 }
 } // namespace
 
-// The caller reserves the whole source visit count before entering this loop.
 // Shared by part returns and surface.paint, including transparent-pixel skips,
 // placement rounding and D4's distinction between pixels and edge coordinates.
 // A direction buffer seen through a D4 view has its vectors re-oriented too
-// (spec normal maps v1.1); visits, fuel and work are those of any paint.
+// (spec normal maps v1.1).
 void paintSurface(Execution& ex, const LayerValue& image, CompositionMode mode) {
     mode = resolveComposition(mode, ex.target.mode);
     const u8 kind = image.buffer->encoding == SurfaceBuffer::Encoding::Direction
@@ -131,12 +130,11 @@ void Execution::beginLayer(u16 local, u8 mode) {
         trap("surface scope depth exceeds 32", ErrorReason::RuntimeViolation);
     const auto width = canvas().width, height = canvas().height;
     const Vec2 scale{canvas().scaleX, canvas().scaleY};
-    spend(fuelScaled(static_cast<u64>(width) * height, 70));
     allocateResource(surfaceBytes(width, height));
     // Like a part canvas, a capture starts without the parent's clips: they
     // apply exactly once, when the snapshot is painted.
     auto next = RenderTarget::create(resources.makeSurface(surfaceBytes(width, height)), width, height, scale,
-        composition, workBudget.get());
+        composition, workMeter.get());
     if (direction) next.buffer->encoding = SurfaceBuffer::Encoding::Direction;
     LayerScope scope{frames.size(), frame().labels.size() + 1, local, std::move(target)};
     layerScopes.push_back(std::move(scope));
@@ -160,8 +158,6 @@ bool stepSurfaces(Execution& ex, Instruction ins) {
     if (ins.opcode != Opcode::SurfacePaint) return false;
     if (!validCompositionMode(ins.operand)) ex.trap("unknown surface blend mode", ErrorReason::InvalidInstruction);
     const auto image = ex.popLayer();
-    const auto& source = image.buffer->raster;
-    ex.spend(static_cast<u64>(source.width) * source.height);
     paintSurface(ex, image, static_cast<CompositionMode>(ins.operand));
     ++ex.frame().ip;
     return true;

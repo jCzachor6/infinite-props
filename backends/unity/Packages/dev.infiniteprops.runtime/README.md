@@ -1,6 +1,6 @@
 # Infinite Props for Unity
 
-Typed part results require C API 0.5 / ABI 0.5. Part output slots expose
+Typed part results require C API 0.8 / ABI 0.6. Part output slots expose
 `Parts`; each snapshot references the generated image's shared `Resources`
 table by result-local IDs. Rings, hole assignments, exact A8/RGBA and effective
 transforms remain available independently of program disposal and later calls.
@@ -21,6 +21,8 @@ Native plugins must be built before using the package. In the Infinite Props
 source checkout run `python3 backends/unity/package-native.py --platform macos`
 (or windows, linux, android, ios), then add this package through Package Manager.
 Generation can run on a worker; Unity object creation belongs on the main thread.
+Only cancellation stops a running generation: pass
+`limits: new ExecutionLimits(token)` with a `System.Threading.CancellationToken`.
 
 The runtime uses MPL-2.0; the full license is included. This native package
 targets Unity 2022.3+ on desktop, Android and iOS. WebGL integration uses the

@@ -18,6 +18,16 @@ std::vector<u8> compileChecked(const std::string& source, bool optimize) {
     return compileProgram(program, {}, optimize);
 }
 
+std::vector<u8> compileFiles(const Sources& sources, bool optimize, bool compress) {
+    SourceCompilationOptions options; options.optimize = optimize; options.compress = compress;
+    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
+    std::string diagnostics;
+    for (const auto& diagnostic : result.diagnostics) diagnostics += diagnostic.message + "\n";
+    INFO(diagnostics);
+    REQUIRE(result.succeeded());
+    return result.bytes;
+}
+
 RunOutcome execute(const std::vector<u8>& bytes, u32 seed) {
     const auto loaded = loadFile(bytes);
     validate(loaded);

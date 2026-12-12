@@ -28,19 +28,3 @@ TEST_CASE("draw slots contain only authored inputs in declaration order") {
     CHECK(vm.result().outputs[0].points[0].x == 41.f);
     CHECK(vm.result().outputs[0].points[0].y == 17.f);
 }
-
-TEST_CASE("retired names have no implicit binding or count declaration syntax") {
-    for (const auto* name : {"v","a"}) {
-        CHECK_THROWS_AS(compiler_test::compileChecked("asset t {size 1x1 draw{x="+std::string(name)+"}}"),ips::SourceError);
-        CHECK_NOTHROW(compiler_test::compileChecked("asset t {size 1x1 draw{"+std::string(name)+"=1;x="+name+"}}"));
-    }
-    for (const auto* name : {"variants","archetypes"}) {
-        CHECK_THROWS_AS(compiler_test::compileChecked("asset t {size 1x1 "+std::string(name)+" 3 draw{}}"),ips::SourceError);
-        CHECK_NOTHROW(compiler_test::compileChecked("asset t {size 1x1 const i32 "+std::string(name)+"=3 draw{x="+name+"}}"));
-    }
-    const auto part = ips::parse("asset child {size 1x1 draw{}}");
-    for (const auto* arguments : {"seed,0,0,at={0,0}","seed,v=0,at={0,0}","seed,a=0,at={0,0}"}) {
-        const auto root=ips::parse("import child from \"child.ips\" asset root {size 1x1 draw{child.draw("+std::string(arguments)+")}}");
-        CHECK_THROWS_AS(compileProgram(root,{{"child",&part}}),ips::SourceError);
-    }
-}

@@ -101,8 +101,8 @@ with localcontext() as context:
    mathematical_bits=bits(float(precise))
    case['rows'].append({'seed':seed,'raw_hash':raw,'value_bits':bits(actual),'mathematical_value_bits':mathematical_bits,'state_bits':[bits(state&65535),bits(state>>16)]})
   cases.append(case)
-fixture={'note':'Independent Python binary64 reference of spec 0.6 density integration; cross-checked against independent 90-digit Decimal integrals/CDFs within 2^-42 times max(1,abs(coordinate)/span), accounting for binary64 coordinate quantization; operation-order and ideal-real f32 bits are recorded separately. No expected values come from the C++/WASM runtime.','maximum_cdf_error':str(maximum_error),'cases':cases}
-(Path(__file__).resolve().parents[1]/'tests/fixtures/density-v0.6-vectors.json').write_text(dumps(fixture)+'\n')
+fixture={'note':'Independent Python binary64 reference of density integration; cross-checked against independent 90-digit Decimal integrals/CDFs within 2^-42 times max(1,abs(coordinate)/span), accounting for binary64 coordinate quantization; operation-order and ideal-real f32 bits are recorded separately. No expected values come from the C++/WASM runtime.','maximum_cdf_error':str(maximum_error),'cases':cases}
+(Path(__file__).resolve().parents[1]/'tests/fixtures/density-vectors.json').write_text(dumps(fixture)+'\n')
 # Independently pin the visible example after its weighted material draw.
 state=26;values=[]
 for i in range(4):

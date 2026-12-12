@@ -22,6 +22,8 @@ using namespace iprop;
 using test_support::patch16;
 using compiler_test::rejectSource;
 using compiler_test::compileChecked;
+using compiler_test::compileFiles;
+using compiler_test::Sources;
 namespace {
 GenerationResult surfaceResult(const std::vector<u8>& bytes, u32 seed = 26, u32 width = 0, u32 height = 0) {
     const auto file = loadFile(bytes); validate(file); VM vm(file, {seed,width,height,{}}); vm.run(); return vm.result();
@@ -36,13 +38,6 @@ void sameOutputs(const GenerationResult& a, const GenerationResult& b) {
             CHECK(std::bit_cast<u32>(a.outputs[i].points[j].y) == std::bit_cast<u32>(b.outputs[i].points[j].y));
         }
     }
-}
-using Sources = std::map<std::string, std::string>;
-std::vector<u8> surfaceTree(const Sources& sources, bool optimize) {
-    SourceCompilationOptions options; options.optimize = optimize;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    for (const auto& diagnostic : result.diagnostics) INFO(diagnostic.message);
-    REQUIRE(result.succeeded()); return result.bytes;
 }
 }
 
@@ -134,7 +129,7 @@ TEST_CASE("captured part trees retain D4 placement scale outputs and isolated RN
           layer image{leaf.draw(seed,at={3,2},rot=90,mirror_y=1) p=leaf.outputs.p pixel(6,4,#00ff00)} surface.paint(image)
         }})";
         for (const bool optimize : {false,true}) {
-            const auto a = surfaceTree(captured,optimize), b = surfaceTree(reference,optimize);
+            const auto a = compileFiles(captured,optimize, true), b = compileFiles(reference,optimize, true);
             for (const auto size : std::vector<RasterPoint>{{16,12},{32,12},{8,24}}) for (const u32 seed : {0u,26u,0xffffffffu}) {
                 const auto actual = surfaceResult(a,seed,size.x,size.y), expected = surfaceResult(b,seed,size.x,size.y);
                 CHECK(actual.image.pixels == expected.image.pixels); sameOutputs(actual,expected);
@@ -144,15 +139,15 @@ TEST_CASE("captured part trees retain D4 placement scale outputs and isolated RN
     }
 }
 
-TEST_CASE("surface buffers share storage and quota and fuel preflight precede work", "[surfaces]") {
+TEST_CASE("surface buffers share storage and the quota preflight precedes work", "[surfaces]") {
     const auto bytes = compileChecked("asset t{size 2x2 echo(image:layer)->layer{return image} draw{layer image{}surface.paint(image)}}",false);
     auto file = loadFile(bytes);
-    detail::Execution ex(file); ex.target=RenderTarget::create(2,2,{0.5f,2}); ex.fuel=100;
+    detail::Execution ex(file); ex.target=RenderTarget::create(2,2,{0.5f,2});
     detail::Frame root;root.locals={i32{0},i32{0},LayerValue{}};root.stream=26;ex.frames.push_back(std::move(root));
     const auto original=ex.target.buffer;
     ex.beginLayer(2,0);
     const auto buffer=ex.target.buffer;
-    CHECK(buffer!=original);CHECK(ex.resources.bytes==144);CHECK(ex.fuel==97);
+    CHECK(buffer!=original);CHECK(ex.resources.bytes==144);
     CHECK(ex.canvas().scaleX==0.5f);CHECK(ex.canvas().scaleY==2.f);
     detail::compositePixel(ex,1,1,{146,156,168,255});ex.closeLayers(0);
     const auto image=std::get<LayerValue>(ex.frame().locals[2]);
@@ -162,19 +157,15 @@ TEST_CASE("surface buffers share storage and quota and fuel preflight precede wo
     ex.push(ex.frame().locals[0]);ex.leaveFrame();
     CHECK(std::get<LayerValue>(ex.peek()).buffer==image.buffer);
     CHECK(detail::stepSurfaces(ex,{Opcode::SurfacePaint,0,0}));
-    CHECK(ex.canvas().at(1,1)==Color{146,156,168,255});CHECK(ex.resources.bytes==144);CHECK(ex.fuel==93);CHECK(ex.frame().stream==26);
+    CHECK(ex.canvas().at(1,1)==Color{146,156,168,255});CHECK(ex.resources.bytes==144);CHECK(ex.frame().stream==26);
     auto view=image;view.mapping={*D4Transform::fromKind(1),{1,0}};
     CHECK(view.buffer==image.buffer);CHECK(ex.resources.bytes==144);
     detail::Execution limited(file);limited.target=RenderTarget::create(2,2,{1,1});limited.frames.push_back({});
-    limited.frame().locals={i32{0},i32{0},LayerValue{}};limited.fuel=2;
-    CHECK_THROWS_AS(limited.beginLayer(2,0),Trap);CHECK(limited.resources.bytes==0);CHECK(limited.layerScopes.empty());
-    limited.fuel=100;limited.resources.bytes=kMaxGenerationData-143;
+    limited.frame().locals={i32{0},i32{0},LayerValue{}};
+    limited.resources.bytes=kMaxGenerationData-143;
     CHECK_THROWS_AS(limited.beginLayer(2,0),Trap);CHECK(limited.resources.bytes==kMaxGenerationData-143);CHECK(limited.layerScopes.empty());
-    limited.push(image);limited.fuel=3;
+    limited.push(LayerValue{});
     CHECK_THROWS_AS(detail::stepSurfaces(limited,{Opcode::SurfacePaint,0,0}),Trap);
-    CHECK(std::all_of(limited.canvas().pixels.begin(),limited.canvas().pixels.end(),[](Color c){return c==Color{};}));
-    limited.fuel=100;limited.push(LayerValue{});
-    CHECK_THROWS_AS(detail::stepSurfaces(limited,{Opcode::SurfacePaint,0,0}),Trap);CHECK(limited.fuel==100);
 }
 
 TEST_CASE("surface scope and shared arena limits fail without publishing an image", "[surfaces]") {
@@ -190,7 +181,7 @@ TEST_CASE("surface scope and shared arena limits fail without publishing an imag
     const auto file=loadFile(recursive);validate(file);VM vm(file,{});
     try{vm.run();FAIL("33rd surface scope accepted");}catch(const Trap& error){CHECK(std::string(error.what())=="surface scope depth exceeds 32");}
     CHECK_THROWS_AS(vm.result(),std::logic_error);CHECK(vm.canvas().at(0,0)==Color{});CHECK_THROWS_AS(vm.run(),std::logic_error);
-    std::string assembly="meta: size=1024x1024 fuel=100000000\ntypes: layer\nfn draw ( ) -> ( ):\nlocals: layer\n";
+    std::string assembly="meta: size=1024x1024\ntypes: layer\nfn draw ( ) -> ( ):\nlocals: layer\n";
     for(int i=0;i<16;++i)assembly+="layer.begin 0\n";
     for(int i=0;i<16;++i)assembly+="end\n";
     assembly+="return\nendfn\n";
@@ -223,7 +214,6 @@ TEST_CASE("layer descriptors scopes and modes survive tools and reject malformed
             bad=bytes;bad.at(at+1)=1;CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
         }
     }
-    auto old=bytes;patch16(old,6,5);CHECK_THROWS_AS(loadFile(old),FormatError);
     for(const std::string dead:{"layer.begin 0 4\nend\n", "layer.begin 65535\nend\n", "surface.paint 3\n"})
         CHECK_THROWS_AS(assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\n"+dead+"endfn\n"),std::exception);
 }

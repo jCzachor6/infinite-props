@@ -67,22 +67,11 @@ static class PartOutputConformance
             {
                 result = program.Generate(seed, width: width, height: height);
                 Equal(result, expected, item["name"].GetValue<string>());
-                ulong used = result.Statistics.WorkUsed;
-                if (used == 0 || result.Statistics.WorkBudget != 100000000) throw new Exception("finite native work statistics");
-                var exact = program.Generate(seed, width: width, height: height, limits: new ExecutionLimits(used, 60000000000));
-                Equal(exact, expected, "exact work " + item["name"].GetValue<string>());
-                if (exact.Statistics.WorkRemaining != 0 || exact.Statistics.FuelUsed != result.Statistics.FuelUsed) throw new Exception("work boundary or changed fuel");
-                foreach (var control in new[] { (new ExecutionLimits(used - 1), 3015u), (new ExecutionLimits(timeoutNanoseconds: 1), 3017u) })
-                {
-                    try { program.Generate(seed, width: width, height: height, limits: control.Item1); throw new Exception("expected execution limit"); }
-                    catch (IpropException failure) { if (failure.Reason != control.Item2 || failure.Stage != 4) throw new Exception("wrong work/deadline reason"); }
-                }
-                Equal(program.Generate(seed, width: width, height: height), expected, "recovery");
+                Equal(program.Generate(seed, width: width, height: height), expected, "repeat " + item["name"].GetValue<string>());
                 program.Generate(seed ^ uint.MaxValue, width: width, height: height);
             }
             Equal(result, expected, "retained " + item["name"].GetValue<string>());
-            if (result.Statistics.FuelUsed != result.Statistics.FuelBudget - result.Statistics.FuelRemaining ||
-                result.Statistics.OutputElementCount != result.Outputs.Aggregate(0UL, (n,s) => n + s.Count)) throw new Exception("typed statistics");
+            if (result.Statistics.OutputElementCount != result.Outputs.Aggregate(0UL, (n,s) => n + s.Count)) throw new Exception("typed statistics");
             if (result.Resource(0) != null || result.Resource((uint)result.Resources.Count + 1) != null) throw new Exception("invalid resource ID");
         }
         Console.WriteLine("Production C# typed parts: PASS 23 complete C++/C fixtures and independent result lifetime");

@@ -77,7 +77,6 @@ void checkRelax(Execution& ex,i32 relax) {
     if (relax < 0 || relax > 4) invalid(ex,"voronoi relax must be in 0..4");
 }
 void checkSites(Execution& ex,const Rectangle& rect,const Workspace& ws,u32 count) {
-    ex.spend(1+static_cast<u64>(count)*(count+1)/2);
     for (u32 i=0;i<count;++i) {
         ex.work();
         if (!rect.contains(ws.sites[i])) invalid(ex,"voronoi site must be finite and inside the rectangle");
@@ -133,7 +132,6 @@ struct Planes {
         return out;
     }
     Vec2 canonical(Execution& ex,Point p,u32 incoming,u32 outgoing,u32 cell) const {
-        ex.spend(count+5);
         u32 boundaries=0;
         for (u32 k=0;k<4;++k) { ex.work(); if (line(k).classified(p) == 0) boundaries|=1u<<k; }
         for (const auto id : {incoming,outgoing}) { ex.work(); if (id < 4) boundaries|=1u<<id; }
@@ -164,7 +162,6 @@ struct Planes {
 // Iterative heapsort: no uncharged recursive/STL scratch and a fixed bound.
 template<class Iterator,class Less> void sort(Execution& ex,Iterator begin,Iterator end,Less less) {
     const auto size=static_cast<std::size_t>(end-begin);
-    ex.spend(1+4*static_cast<u64>(size)*(1+std::bit_width(size)));
     const auto sift=[&](std::size_t root,std::size_t count) {
         while (root < count/2) {
             ex.work();
@@ -190,7 +187,6 @@ std::shared_ptr<const GeometryData> construct(Execution& ex,const Rectangle& rec
         for (u32 other=0;other<count;++other) {
             ex.work();
             if (other == cell) continue;
-            ex.spend(1+2*length);
             const auto id=planes.pair(cell,other); const auto line=planes.line(id);
             const double sign=cell < other ? 1 : -1;
             u32 next=0;
@@ -243,7 +239,6 @@ std::shared_ptr<const GeometryData> construct(Execution& ex,const Rectangle& rec
     for (u32 cell=0;cell<count;++cell) {
         ex.work();
         const auto range=ws.cells[cell];
-        ex.spend(static_cast<u64>(range.count)*range.count);
         for (u32 k=0;k<range.count;++k) {
             ex.work();
             const auto i=range.begin+k,j=range.begin+(k+1)%range.count;
@@ -305,7 +300,6 @@ std::shared_ptr<const GeometryData> construct(Execution& ex,const Rectangle& rec
             ws.uses[k]={a.edge,a.point>b.point};
         }
         u32 neighbors=0;
-        ex.spend(count);
         for (u32 j=0;j<count;++j) { ex.work(); if (ws.adjacent[cell*4+j/64] & (u64{1}<<(j%64))) ws.neighbors[neighbors++]=static_cast<i32>(j); }
         const auto ring=builder.ring(std::span(ws.uses.data(),range.count));
         builder.region(ring,static_cast<i32>(cell),{},std::span(ws.neighbors.data(),neighbors));
@@ -353,7 +347,6 @@ std::shared_ptr<const GeometryData> relax(Execution& ex,const Rectangle& rect,Wo
         ex.work();
         auto result=construct(ex,rect,ws,count,o);
         if (iteration == o.relax) return result;
-        ex.spend(count);
         for (u32 i=0;i<count;++i) { ex.work(); ws.sites[i]=result->regions[i].center; }
         result.reset();
         checkSites(ex,rect,ws,count);
@@ -375,7 +368,6 @@ std::shared_ptr<const GeometryData> generatedVoronoi(Execution& ex,Vec2 origin,V
     if (!unitRange(o.rowBias) || !unitRange(o.rowJitter) || !unitRange(o.rowOffset))
         invalid(ex,"voronoi row parameters must be finite and in 0..1");
     ResourceReservation reservation(ex.resources,sizeof(Workspace));
-    ex.spend(1+sizeof(Workspace)/64);
     Workspace ws;
     const auto count=static_cast<u32>(o.count),seed=static_cast<u32>(o.seed);
     const auto cols=columns(count,rect.size.x,rect.size.y),rows=(count+cols-1)/cols;
@@ -384,7 +376,6 @@ std::shared_ptr<const GeometryData> generatedVoronoi(Execution& ex,Vec2 origin,V
         bool accepted=false;
         for (u32 attempt=0;attempt<32;++attempt) {
             ex.work();
-            ex.spend(16+i);
             Point p;
             if (o.method == 0 || attempt) p={unit(seed,i,0,attempt)*rect.size.x,unit(seed,i,1,attempt)*rect.size.y};
             else {
@@ -411,7 +402,6 @@ std::shared_ptr<const GeometryData> explicitVoronoi(Execution& ex,Vec2 origin,Ve
     if (sites.empty() || sites.size() > kMaxGeometrySites) invalid(ex,"voronoi sites count must be in 1..256");
     checkRelax(ex,iterations);
     ResourceReservation reservation(ex.resources,sizeof(Workspace));
-    ex.spend(1+sizeof(Workspace)/64+sites.size());
     Workspace ws;
     for (std::size_t i=0;i<sites.size();++i) { ex.work(); ws.sites[i]=sites[i]; }
     VoronoiOptions options; options.relax=iterations;
@@ -436,7 +426,6 @@ bool stepVoronoi(Execution& ex,Instruction ins) {
             invalid(ex,"voronoi sites count must be in 1..256");
         ResourceReservation reservation(ex.resources,kMaxGeometrySites*8);
         std::array<Vec2,kMaxGeometrySites> points;
-        ex.spend(sites.data->elements.size());
         for (std::size_t i=0;i<sites.data->elements.size();++i) {
             ex.work();
             const auto* p=std::get_if<Vec2>(&sites.data->elements[i]);
@@ -454,11 +443,10 @@ bool stepVoronoi(Execution& ex,Instruction ins) {
         if (ins.opcode == Opcode::DiagramSite) ex.push(d.data->sites[static_cast<u32>(index)]);
         else {
             const auto neighbors=d.data->regionNeighbors(static_cast<u32>(index));
-            ex.spend(neighbors.size());
             ex.allocateResource(ResourceArena::listBytes(neighbors.size()));
             auto data=std::make_shared<ListData>();data->type=ValueType::list(ValueType::I32);data->elements.reserve(neighbors.size());
             for (const auto neighbor : neighbors) { ex.work(); data->elements.emplace_back(neighbor); }
-            appendWork(ex.resources.lists, data, *ex.workBudget);ex.push(ListValue{data->type,std::move(data)});
+            appendWork(ex.resources.lists, data, *ex.workMeter);ex.push(ListValue{data->type,std::move(data)});
         }
         break;
     }

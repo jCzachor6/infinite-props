@@ -26,13 +26,12 @@ int main() {
     vm.run();
     const auto expected = vm.result();
     const auto* pixels = vm.canvas().pixels.data();
-    const auto remaining = vm.fuel();
     arm(0, true);
     bool failed = false;
     try { auto result = vm.takeResult(); armed = false; }
     catch (const std::bad_alloc&) { armed = false; failed = true; }
     catch (...) { armed = false; return 1; }
-    if (!failed || allocations != 1 || vm.canvas().pixels.data() != pixels || vm.fuel() != remaining) return 2;
+    if (!failed || allocations != 1 || vm.canvas().pixels.data() != pixels) return 2;
     const auto preserved = vm.result();
     if (preserved.image.pixels != expected.image.pixels || preserved.outputs.size() != 3) return 3;
     for (std::size_t i = 0; i < 3; ++i)

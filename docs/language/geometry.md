@@ -11,9 +11,22 @@ A random point of a segment is `a to b` between two `vec2` values; see
 
 <!-- example: ../../examples/language/geometry.ips -->
 
+## Pick the smallest pipeline
+
+For textures use `noise.mask` directly: cell/below gives cheetah spots and
+cell-edge/above gives giraffe patches. Internal warp avoids a handwritten pixel
+loop. Use `voronoi` or `contour` followed by `regions` when you need geometry,
+then `regions.gap`, `regions.bevel` or `regions.mask` for rendering. Create dynamic
+parts only when individual pieces need placement, appearance or export.
+
+The namespaces are ordinary canonical names: `noise.mode_cell`, `noise.below`,
+`voronoi.grid`, `contour.four`, `surface.source_over`; `part.*` operates on one
+instance and `parts.*` on a batch. Signatures and named parameters come from
+`ipc --describe-language` and the handbook builtin index.
+
 ## Geometry handles
 
-The 0.9 foundation adds five distinct immutable handle types: `diagram2d`,
+There are five distinct immutable handle types: `diagram2d`,
 `contours2d`, `regions2d`, `part2d` and `parts2d`. They can be inferred locals,
 explicitly typed locals, helper parameters and helper return values. Copying
 or passing a handle shares its data. These type spellings are contextual:
@@ -28,7 +41,14 @@ retain the language's existing function scope.
 
 Voronoi and contours produce topology; regions filter/offset it and dynamic
 parts retain shared sources for individual appearance, placement and export.
-See the [geometry core contract](../../spec/geometry-core-v0.9.md).
+Limits include 256 sites/regions/instances, 2048 rings and 65536 vertices
+within the shared 64 MiB arena.
+
+Placement uses D4: quarter turns and axis mirrors, then a rounded translation.
+There is no arbitrary-angle/scale instance transform. Captured source mapping
+and effective target grid matter; use `part.center`/bounds queries instead of
+reconstructing transforms.
+See the [geometry core contract](../../spec/geometry.md).
 
 <!-- example: ../../examples/language/geometry-handles.ips -->
 
@@ -59,8 +79,8 @@ row layout; anisotropy 1 is exactly the ordinary metric.
 
 Explicit sites accept an optional fourth argument, `relax`. Each iteration
 moves sites to clipped-cell centroids and rebuilds the diagram. The
-[Voronoi contract](../../spec/voronoi-v0.9.md) pins distribution, numeric
-degeneracies, canonical topology, limits and fuel.
+[Voronoi contract](../../spec/voronoi.md) pins distribution, numeric
+degeneracies, canonical topology and limits.
 
 <!-- example: ../../examples/language/voronoi.ips -->
 
@@ -98,7 +118,7 @@ Threshold must be finite in 0–1. At zero, alpha greater than zero is inside;
 otherwise alpha at least threshold is inside. An empty mask returns a valid
 empty set, and a full mask closes exactly on its rectangle. Alpha is linearly
 interpolated between pixel centers; the
-[contour contract](../../spec/contours-v0.9.md) pins the endpoint degeneracy rule
+[contour contract](../../spec/contours.md) pins the endpoint degeneracy rule
 and all sixteen Marching Squares cases.
 
 Simplify is a finite nonnegative distance in local units. It may retain extra
@@ -107,7 +127,7 @@ intersections. Min_area is a finite nonnegative net component area, after
 subtracting immediate holes and after simplification. It keeps or removes a
 whole component with its holes; islands inside holes are tested separately.
 Components have stable decreasing-area order with bounding-box and discovery
-tie breaks. Geometry limits and fuel also apply to data later filtered out.
+tie breaks. Geometry limits also apply to data later filtered out.
 Contours can be passed through helpers and converted with `regions`.
 
 <!-- example: ../../examples/language/contours.ips -->
@@ -122,7 +142,7 @@ inset shrinks the filled shape and negative inset grows it, with round joins.
 An offset can remove a component or split it into several fragments with the
 same ID. Min_area filters net fragment area after the offset. Different source
 regions remain independent when they grow into each other. It creates
-no dynamic part. See the [regions contract](../../spec/regions-v0.9.md).
+no dynamic part. See the [regions contract](../../spec/regions.md).
 
 <!-- example: ../../examples/language/regions.ips -->
 
@@ -182,7 +202,7 @@ A8 mask or an RGBA layer (`source`). Sources are shared. Region holes and source
 IDs survive; rasters keep soft alpha and have source ID -1. An entirely
 transparent raster traps. Creation does not draw. The generation can create at
 most 256 instances, even if earlier handles have been discarded.
-See the [dynamic part contract](../../spec/dynamic-parts-v0.9.md).
+See the [dynamic part contract](../../spec/parts.md).
 
 <!-- example: ../../examples/language/dynamic-parts.ips -->
 
@@ -292,7 +312,7 @@ seed. Zero variation is exactly the constant gap. Otherwise a bounded linear
 profile varies the width around its requested value. Both sides of an original
 shared edge read the same profile; independent contour islands need not match.
 Repeated calls use the current geometry while retaining original-edge profiles.
-See the [gap and bevel contract](../../spec/gap-bevel-v0.9.md).
+See the [gap and bevel contract](../../spec/regions.md#2-gaps-and-bevels).
 
 <!-- example: ../../examples/language/gap-bevel.ips -->
 
@@ -334,7 +354,7 @@ Returns a unit direction from a finite vector. Zero, including signed zero,
 returns `{+0, +0}`. NaN or infinity in either component traps. The scaled
 binary64 algorithm handles maximum and subnormal f32 components without
 overflowing the length; it draws no randomness. See the
-[normalization contract](../../spec/iprop-v0.8.md#22-stable-vector-normalization).
+[normalization contract](../../spec/format.md#22-stable-vector-normalization).
 
 <!-- example: ../../examples/language/errors/normalize-nonfinite.ips -->
 
@@ -352,7 +372,7 @@ vector rotation is distinct from the exact discrete part transforms.
 
 Folds a vector into a kaleidoscope domain of `sectors` sectors, returning a
 `vec2`. The sector count is an integer. Valid counts and angular folding follow
-[fold and polar](../../spec/iprop-v0.8.md#1213-the-dither-the-fold-and-the-polar).
+[fold and polar](../../spec/format.md#1213-the-dither-the-fold-and-the-polar).
 
 ## vec2.polar
 <!-- builtin: vec2.polar -->
@@ -381,7 +401,7 @@ corner radius. Supply dimensions/radius suitable for the shape being authored.
 <!-- builtin: dist.line -->
 
 Distance to a finite segment. Degenerate segments and nonfinite inputs follow
-the exact [distance-field contract](../../spec/iprop-v0.8.md#129-signed-distance-fields).
+the exact [distance-field contract](../../spec/format.md#129-signed-distance-fields).
 
 ## dist.bezier
 <!-- builtin: dist.bezier -->
@@ -399,16 +419,23 @@ The exact zero/nonpositive width and NaN rules are in the distance-field spec.
 ## Procedural workflows
 
 Use direct masks for textures; use region topology when the pieces need gaps,
-bevels, adjacency or independent placement. These examples run with the default
-fuel/work budgets. IDs determine appearance without drawing from the RNG stream.
+bevels, adjacency or independent placement. IDs determine appearance without
+drawing from the RNG stream.
 
 <!-- example: ../../examples/language/stone-wall.ips -->
 <!-- example: ../../examples/language/paving.ips -->
 <!-- example: ../../examples/language/dry-earth.ips -->
 
-Export requires an explicit `output list part` assignment. Drawing alone does
-not append a record. The image and typed snapshots share the same generation;
-see [result ownership](assets.md#structured-outputs) and the
-[0.9 migration guide](migration-v0.9.md#programs-and-generated-results).
+## Programs and generated results
+
+Export requires an explicit `output list part` assignment:
+`output list part pieces` appends immutable snapshots only when assigned, and
+`part.draw(piece)` paints without exporting. The image and typed snapshots
+share the same generation; see [result ownership](assets.md#structured-outputs).
+A result owns the shared resources and remains usable after the VM/program is
+released. It is not serialized into the `.iprop` program. Use the typed result
+APIs in all maintained bindings. Legacy JSON cannot represent parts;
+`ipgen --omit-part-outputs` deliberately renders the image and ordinary
+outputs and marks `part_outputs_omitted: true`.
 
 <!-- example: ../../examples/language/part-export.ips -->

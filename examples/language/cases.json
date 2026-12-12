@@ -37,7 +37,6 @@
     {"file": "errors/layer-const.ips", "expect": "compile-error", "message": "cannot be const"},
     {"file": "errors/surface-blend.ips", "expect": "compile-error", "message": "surface.paint blend must be surface.legacy or surface.source_over"},
     {"file": "traps/layer-unset.ips", "expect": "trap", "message": "layer is unassigned"},
-    {"file": "traps/layer-fuel.ips", "expect": "trap", "message": "fuel exhausted"},
 
     {"file": "point-distributions.ips", "expect": "pass"},
     {"file": "errors/density-size.ips", "expect": "compile-error", "message": "between 2 and 256"},
@@ -141,7 +140,6 @@
     {"file": "errors/i32-default-range.ips", "expect": "compile-error", "message": "must be in [-2147483648, 2147483647]"},
     {"file": "errors/declaration-constant.ips", "expect": "compile-error", "message": "declaration constants must be literals"},
     {"file": "errors/compound-local.ips", "expect": "compile-error", "message": "cannot store rect"},
-    {"file": "traps/fuel.ips", "expect": "trap", "message": "fuel exhausted"},
     {"file": "traps/noise-domain.ips", "expect": "trap", "message": "noise coordinate out of range"},
     {"file": "traps/divide-by-zero.ips", "expect": "trap", "message": "divide by zero"},
     {"file": "traps/stream-pop.ips", "expect": "trap", "message": "stream stack underflow"},
@@ -169,7 +167,6 @@
     {"file": "errors/reserved-clip.ips", "expect": "compile-error", "message": "expected a declaration inside the asset block, got clip"},
     {"file": "traps/mask-unset.ips", "expect": "trap", "message": "mask is unassigned"},
     {"file": "traps/mask-radius.ips", "expect": "trap", "message": "mask radius must be in 0..64"},
-    {"file": "traps/mask-fuel.ips", "expect": "trap", "message": "fuel exhausted"},
     {"file": "cheetah-spots.ips", "expect": "pass"},
     {"file": "giraffe-spots.ips", "expect": "pass"},
     {"file": "stone-wall.ips", "expect": "pass"},
@@ -184,6 +181,14 @@
     {"file": "errors/normal-direction.ips", "expect": "compile-error", "message": "color.normal needs a finite nonzero direction with z > 0"},
     {"file": "errors/normal-encoding.ips", "expect": "compile-error", "message": "a layer takes either 'alpha' or 'encoding', not both"},
     {"file": "traps/normal-colour-layer.ips", "expect": "trap", "message": "normal output needs a direction layer"},
-    {"file": "traps/normal-smoothing.ips", "expect": "trap", "message": "normal smoothing must be finite and in 0..64"}
+    {"file": "traps/normal-smoothing.ips", "expect": "trap", "message": "normal smoothing must be finite and in 0..64"},
+    {"file": "material-maps.ips", "expect": "pass"},
+    {"file": "errors/material-map-twice.ips", "expect": "compile-error", "message": "an asset declares at most one roughness map"},
+    {"file": "traps/material-map-direction.ips", "expect": "trap", "message": "emission output needs a colour layer, not a direction layer"},
+    {"file": "glass-maps.ips", "expect": "pass"},
+    {"file": "skin-maps.ips", "expect": "pass"},
+    {"file": "brushed-metal.ips", "expect": "pass"},
+    {"file": "errors/anisotropy-direction.ips", "expect": "compile-error", "message": "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1"},
+    {"file": "traps/anisotropy-colour-layer.ips", "expect": "trap", "message": "anisotropy output needs a direction layer"}
   ]
 }

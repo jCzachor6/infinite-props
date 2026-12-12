@@ -31,8 +31,7 @@ fun verifyPixelCorpus(load: (String) -> ByteArray, transport: (GeneratedImage, B
             val derive = word() != 0
             val request = DerivedNormal(Float.fromBits(word()), Float.fromBits(word()), Float.fromBits(word()))
             val expectedWidth = word().toUInt(); val expectedHeight = word().toUInt(); val expected = blob()
-            val image = program.generate(seed, inputs, width, height, ExecutionLimits(workLimit = 1_000_000_000u),
-                if (derive) request else null)
+            val image = program.generate(seed, inputs, width, height, deriveNormal = if (derive) request else null)
             val label = "Corpus case $index seed $seed"
             check(image.width == expectedWidth && image.height == expectedHeight) { "$label: size" }
             check(image.rgba.contentEquals(expected)) { "$label: RGBA" }

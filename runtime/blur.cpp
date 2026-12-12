@@ -34,7 +34,6 @@ std::shared_ptr<const SurfaceBuffer> filter(Execution& ex, const SurfaceBuffer& 
     const u64 pixels = static_cast<u64>(width) * height;
     const u64 resultBytes = Channels == 4 ? surfaceBytes(width, height) : maskBytes(width, height);
     const u64 cacheBytes = static_cast<u64>(width) * rows * Channels * sizeof(double);
-    ex.spend(kernel + pixels * (1u + 2u * kernel));
     if (!ex.resources.canAllocate(resultBytes + cacheBytes))
         ex.trap("generation data exceeds 64 MiB", ErrorReason::OutOfMemory);
     const ScratchCharge scratch(ex, cacheBytes);
@@ -44,10 +43,10 @@ std::shared_ptr<const SurfaceBuffer> filter(Execution& ex, const SurfaceBuffer& 
     if constexpr (Channels == 4) result->encoding = source.encoding;
     result->raster.width = width; result->raster.height = height;
     result->raster.scaleX = raster.scaleX; result->raster.scaleY = raster.scaleY;
-    if constexpr (Channels == 4) initializeWork(result->raster.pixels, static_cast<std::size_t>(pixels), Color{}, *ex.workBudget);
-    else initializeWork(result->coverage, static_cast<std::size_t>(pixels), u8{0}, *ex.workBudget);
+    if constexpr (Channels == 4) initializeWork(result->raster.pixels, static_cast<std::size_t>(pixels), Color{}, *ex.workMeter);
+    else initializeWork(result->coverage, static_cast<std::size_t>(pixels), u8{0}, *ex.workMeter);
     std::vector<double> cache;
-    initializeWork(cache, static_cast<std::size_t>(cacheBytes / sizeof(double)), 0.0, *ex.workBudget);
+    initializeWork(cache, static_cast<std::size_t>(cacheBytes / sizeof(double)), 0.0, *ex.workMeter);
     std::array<double, 2 * kMaxBlurRadius + 1> weights{};
     const double denominator = 2.0 * static_cast<double>(sigma) * static_cast<double>(sigma);
     double total = 0.0;
@@ -77,7 +76,7 @@ std::shared_ptr<const SurfaceBuffer> filter(Execution& ex, const SurfaceBuffer& 
         for (; nextRow <= lastRow; ++nextRow) {
             ex.work();
             double* const row = cache.data() + static_cast<std::size_t>(nextRow % rows) * rowValues;
-            ex.workEach(columns * (1u + Channels)); // pixel visits and channel stores
+            ex.work(columns * (1u + Channels)); // pixel visits and channel stores
             const auto first = static_cast<std::size_t>(nextRow) * width;
             for (u32 x = 0; x < width; ++x) {
                 double* const value = line.get() + static_cast<std::size_t>(x) * Channels;
@@ -94,7 +93,7 @@ std::shared_ptr<const SurfaceBuffer> filter(Execution& ex, const SurfaceBuffer& 
             }
             std::fill(row, row + rowValues, 0.0);
             for (i32 j = -radius; j <= radius; ++j) {
-                ex.workEach(columns); // this tap of every pixel
+                ex.work(columns); // this tap of every pixel
                 const double weight = weights[static_cast<std::size_t>(j + radius)];
                 // Columns whose tap falls off either end read the edge pixel.
                 const i64 interiorBegin = std::clamp<i64>(-static_cast<i64>(j), 0, width);
@@ -121,11 +120,11 @@ std::shared_ptr<const SurfaceBuffer> filter(Execution& ex, const SurfaceBuffer& 
                     }
             }
         }
-        ex.workEach(columns); // pixel visits
+        ex.work(columns); // pixel visits
         double* const sums = line.get();
         std::fill(sums, sums + rowValues, 0.0);
         for (i32 j = -radius; j <= radius; ++j) {
-            ex.workEach(columns * (1u + Channels)); // this tap of every pixel and its channels
+            ex.work(columns * (1u + Channels)); // this tap of every pixel and its channels
             const auto sy = clamp(static_cast<i64>(y) + j, height);
             const double* const from = cache.data() + static_cast<std::size_t>(sy % rows) * rowValues;
             const double weight = weights[static_cast<std::size_t>(j + radius)];

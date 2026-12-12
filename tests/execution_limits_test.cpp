@@ -7,8 +7,7 @@
 #include "ips/Semantics.hpp"
 
 #include <array>
-#include <bit>
-#include <limits>
+#include <chrono>
 #include <thread>
 
 using namespace iprop;
@@ -19,8 +18,6 @@ LoadedFile program(const std::string& body, const std::string& extra = "", u32 s
     ips::checkAsset(source, {});
     auto file = loadFile(compileProgram(source, {}, false));
     validate(file);
-    // Work must protect even a host/program with a large fuel allowance.
-    file.meta.fuel = 1'000'000'000;
     return file;
 }
 struct Pipeline {
@@ -53,17 +50,14 @@ constexpr std::array pipelines{
     Pipeline{"part mask", "layer image(alpha=surface.source_over) { rect(4,4,56,56,#abc8) }; p=part.create(image); surface.paint(part.mask(p),#abc)", Opcode::PartMask},
     Pipeline{"part draw", "layer image(alpha=surface.source_over) { rect(4,4,56,56,#abc8) }; p=part.fill(part.create(mask.from(image)),#abc); part.draw(p)", Opcode::DynamicPartDraw},
 };
+// Cancels at the second poll made while the given instruction runs.
 struct Poll {
-    detail::WorkBudget* budget = nullptr;
+    detail::WorkMeter* meter = nullptr;
     u32 pc = 0;
     u32 inOperation = 0;
-    u64 first = 0, last = 0;
     static bool stop(void* pointer) {
         auto& p = *static_cast<Poll*>(pointer);
-        if (!p.budget || !(p.budget->location.flags & ErrorLocation::PC) || p.budget->location.pc != p.pc) return false;
-        const auto used = p.budget->used();
-        if (p.inOperation == 0) p.first = used;
-        p.last = used;
+        if (!p.meter || !(p.meter->location.flags & ErrorLocation::PC) || p.meter->location.pc != p.pc) return false;
         return ++p.inOperation == 2;
     }
 };
@@ -82,35 +76,6 @@ void failed(VM& vm, ErrorReason reason) {
 }
 } // namespace
 
-TEST_CASE("independent work counts are deterministic and preserve fuel pixels and RNG", "[execution-limits]") {
-    for (const auto& p : pipelines) {
-        CAPTURE(p.name);
-        const auto file = program(p.source);
-        GenerationInputs a; a.seed = 26;
-        VM reference(file, a); reference.run();
-        const auto used = reference.workBudget() - reference.work();
-        REQUIRE(used > 4096);
-        const auto expected = reference.takeResult();
-        auto b = a; b.limits.workLimit = used;
-        b.limits.deadline = ExecutionLimits::Clock::now() + std::chrono::minutes(1);
-        VM exact(file, b); exact.run();
-        CHECK(exact.work() == 0);
-        CHECK(exact.fuel() == reference.fuel());
-        CHECK(exact.canvas().pixels == expected.image.pixels);
-        CHECK(exact.debugStack().empty());
-        // Every pipeline shares one generation budget and traps at one unit
-        // below its observed deterministic count, rather than resetting per op.
-        b.limits.workLimit = used - 1;
-        VM shortRun(file, b); failed(shortRun, ErrorReason::WorkExhausted);
-        VM again(file, a); again.run();
-        CHECK(again.workBudget() - again.work() == used);
-        const auto actual = again.takeResult();
-        REQUIRE(actual.outputs.back().points.size() == expected.outputs.back().points.size());
-        CHECK(std::bit_cast<u32>(actual.outputs.back().points[0].x) == std::bit_cast<u32>(expected.outputs.back().points[0].x));
-        CHECK(std::bit_cast<u32>(actual.outputs.back().points[0].y) == std::bit_cast<u32>(expected.outputs.back().points[0].y));
-    }
-}
-
 TEST_CASE("every long native pipeline polls inside the active builtin", "[execution-limits]") {
     for (const auto& p : pipelines) {
         CAPTURE(p.name);
@@ -118,62 +83,52 @@ TEST_CASE("every long native pipeline polls inside the active builtin", "[execut
         Poll poll; poll.pc = operationPC(file, p.operation);
         GenerationInputs inputs; inputs.seed = 26;
         inputs.limits.cancelled = Poll::stop; inputs.limits.context = &poll;
-        VM vm(file, inputs); poll.budget = vm.executionBudget().get();
+        VM vm(file, inputs); poll.meter = vm.workMeter().get();
         failed(vm, ErrorReason::Cancelled);
+        // The callback runs inside that opcode, including its initialization
+        // and copies, rather than waiting for the next instruction.
         CHECK(poll.inOperation == 2);
-        CHECK(poll.last >= poll.first);
-        // Reservations can advance the counter before any elements are
-        // touched. The callback still runs inside that opcode, including its
-        // initialization/copy, rather than waiting for the next instruction.
     }
 }
 
-TEST_CASE("cheap scalar fuel cannot bypass work through helpers and many small calls", "[execution-limits]") {
-    auto file = program("for i in 0..1000 { state={heavy(float(i)),unit()} }",
-        "heavy(x:f32)->f32 { return noise.cell(x*0.01,0.5,7) }");
-    VM baseline(file, {}); baseline.run();
-    CHECK(baseline.fuelBudget() - baseline.fuel() < 50'000);
-    CHECK(baseline.workBudget() - baseline.work() > baseline.fuelBudget() - baseline.fuel());
-    GenerationInputs inputs; inputs.limits.workLimit = 20'000;
-    VM limited(file, inputs); failed(limited, ErrorReason::WorkExhausted);
-    CHECK(limited.fuel() > 0);
+TEST_CASE("a program that never ends runs until the host cancels it", "[execution-limits]") {
+    const auto file = program("i = 0; while (1) { i = i + 1 }");
+    auto token = std::make_shared<CancellationToken>();
+    GenerationInputs inputs; inputs.limits.cancellation = token;
+    VM vm(file, inputs);
+    std::thread host([&] { std::this_thread::sleep_for(std::chrono::milliseconds(50)); token->cancel(); });
+    failed(vm, ErrorReason::Cancelled);
+    host.join();
 }
 
-TEST_CASE("work overflow is rejected before subtraction and zero selects a finite default", "[execution-limits]") {
-    ExecutionLimits limits; limits.workLimit = 9;
-    detail::WorkBudget budget(limits); budget.spend(8);
-    CHECK(budget.remaining() == 1);
-    CHECK_THROWS_AS(budget.spend(std::numeric_limits<u64>::max()), Trap);
-    CHECK(budget.remaining() == 1);
-    limits.workLimit = 0;
-    CHECK(detail::WorkBudget(limits).budget() == kDefaultWorkLimit);
-    limits.workLimit = std::numeric_limits<u64>::max();
-    CHECK(detail::WorkBudget(limits).budget() == std::numeric_limits<u64>::max());
-}
-
-TEST_CASE("cancellation tokens can be shared with another thread and deadline uses monotonic time", "[execution-limits]") {
+TEST_CASE("cancellation tokens can be shared with another thread", "[execution-limits]") {
     auto token = std::make_shared<CancellationToken>();
     CHECK_FALSE(token->cancelled());
     std::thread worker([&] { token->cancel(); }); worker.join();
     CHECK(token->cancelled());
     ExecutionLimits limits; limits.cancellation = token;
-    detail::WorkBudget cancelled(limits);
+    detail::WorkMeter cancelled(limits);
     try { cancelled.poll(); FAIL("cancel was ignored"); }
     catch (const Trap& error) { CHECK(error.reason == ErrorReason::Cancelled); }
-    limits.cancellation.reset(); limits.deadline = ExecutionLimits::Clock::now() - std::chrono::seconds(1);
-    detail::WorkBudget expired(limits);
-    try { expired.poll(); FAIL("deadline was ignored"); }
-    catch (const Trap& error) { CHECK(error.reason == ErrorReason::DeadlineExceeded); }
-    CHECK(expired.used() == 0);
     auto file = program("pixel(0,0,#abc)");
     GenerationInputs inputs; inputs.limits = limits;
     CHECK_THROWS_AS(VM(file, inputs), Trap);
-    CHECK(file.meta.fuel == 1'000'000'000);
-    file.meta.fuel = 5'000'000;
-    VM defaultFuel(file, {}); CHECK(defaultFuel.fuelBudget() == 5'000'000);
 }
 
-TEST_CASE("prepaid large copies still poll between at most 1024 initialized elements", "[execution-limits]") {
+TEST_CASE("the saved stream stack and list outputs are bounded", "[execution-limits]") {
+    const auto streams = program("for i in 0..600 { stream.push(i) }");
+    VM pushed(streams, {}); failed(pushed, ErrorReason::StackLimit);
+    const auto balanced = program("for i in 0..600 { stream.push(i); stream.pop() }");
+    VM paired(balanced, {}); paired.run();
+    // Each list element counts 32 bytes against the 64 MiB of a generation.
+    const auto points = program("for i in 0..2100000 { dots = {0, 0} }", "output list point dots", 1);
+    VM appended(points, {}); failed(appended, ErrorReason::OutOfMemory);
+    const auto fewer = program("for i in 0..1000 { dots = {0, 0} }", "output list point dots", 1);
+    VM some(fewer, {}); some.run();
+    CHECK(some.takeResult().outputs[1].points.size() == 1000);
+}
+
+TEST_CASE("large copies poll between at most 1024 initialized elements", "[execution-limits]") {
     struct CopyPoll {
         std::vector<u32>* output;
         std::size_t previous = 0, maximum = 0;
@@ -189,7 +144,7 @@ TEST_CASE("prepaid large copies still poll between at most 1024 initialized elem
     std::vector<u32> data;
     CopyPoll poll{&data};
     ExecutionLimits limits; limits.cancelled = CopyPoll::stop; limits.context = &poll;
-    detail::WorkBudget work(limits);
+    detail::WorkMeter work(limits);
     try { detail::initializeWork(data, 100'000, 7u, work); FAIL("copy ignored cancellation"); }
     catch (const Trap& error) { CHECK(error.reason == ErrorReason::Cancelled); }
     CHECK(poll.maximum <= kWorkPollInterval);
@@ -198,17 +153,22 @@ TEST_CASE("prepaid large copies still poll between at most 1024 initialized elem
 }
 
 TEST_CASE("stopping geometry allocation and moves releases all unpublished memory", "[execution-limits]") {
+    struct Second {
+        u32 calls = 0;
+        static bool stop(void* pointer) { return ++static_cast<Second*>(pointer)->calls == 2; }
+    };
     LoadedFile file;
     detail::Execution ex(file);
     const auto original = ex.resources.bytes;
-    ExecutionLimits limits; limits.workLimit = 100;
-    ex.workBudget = std::make_shared<detail::WorkBudget>(limits);
-    ex.resources.workBudget = ex.workBudget;
+    Second second;
+    ExecutionLimits limits; limits.cancelled = Second::stop; limits.context = &second;
+    ex.workMeter = std::make_shared<detail::WorkMeter>(limits);
+    ex.resources.workMeter = ex.workMeter;
     // Resource headers and capacity accounting share their ordinary RAII path.
     {
         detail::ResourceVector<u32,4> values{detail::ResourceAllocator<u32,4>(ex.resources)};
-        try { for (u32 i = 0; i < 1000; ++i) values.push_back(i); FAIL("unlimited buffer growth"); }
-        catch (const Trap& error) { CHECK(error.reason == ErrorReason::WorkExhausted); }
+        try { for (u32 i = 0; i < 5000; ++i) values.push_back(i); FAIL("growth ignored cancellation"); }
+        catch (const Trap& error) { CHECK(error.reason == ErrorReason::Cancelled); }
     }
     CHECK(ex.resources.bytes == original);
 }
@@ -229,8 +189,8 @@ TEST_CASE("large records and growing control buffers keep bounded interruption c
     std::vector<Record> output;
     Copies copies{&output};
     ExecutionLimits limits; limits.cancelled=Copies::stop; limits.context=&copies;
-    detail::WorkBudget budget(limits);
-    CHECK_THROWS_AS(detail::initializeWork(output,1024,Record{},budget),Trap);
+    detail::WorkMeter meter(limits);
+    CHECK_THROWS_AS(detail::initializeWork(output,1024,Record{},meter),Trap);
     CHECK(output.size() == 128);
     CHECK(copies.maximumBytes <= kMaxWorkCopyBytes);
 
@@ -253,89 +213,16 @@ TEST_CASE("large records and growing control buffers keep bounded interruption c
     std::vector<Move> control; control.reserve(8192);
     for(std::size_t i=0;i<8192;++i) control.emplace_back(&moved);
     Moves moves{&moved}; limits.cancelled=Moves::stop; limits.context=&moves;
-    detail::WorkBudget relocation(limits);
+    detail::WorkMeter relocation(limits);
     CHECK_THROWS_AS(detail::appendWork(control,Move{&moved},relocation),Trap);
     CHECK(moves.maximum <= kWorkPollInterval);
     CHECK(moved == 2048);
     CHECK(control.size() == 8192);
 }
 
-TEST_CASE("scalar noise reserves work independently of its one-fuel legacy tariff", "[execution-limits]") {
-    const auto scalar = [](Opcode opcode, std::vector<Value> args, u64 expected, u64 extraFuel = 0) {
-        LoadedFile file; file.code.functions.emplace_back(); detail::Execution ex(file);
-        ex.frames.emplace_back(); ex.frame().stack = std::move(args); ex.fuel = 1000;
-        REQUIRE(detail::stepSeeded(ex, {opcode,0,0}));
-        CHECK(ex.workBudget->used() == expected);
-        CHECK(ex.fuel == 1000 - extraFuel); // VM's base instruction unit is separate.
-    };
-    // Four lattice corners, three triangle corners, and 25 Worley candidates
-    // plus five row steps. Every declared fBm iteration and gradient is counted.
-    scalar(Opcode::Noise, {0.2f,0.3f,i32{7}}, 4);
-    scalar(Opcode::Fault, {0.2f,0.3f,i32{7}}, 3);
-    scalar(Opcode::NoiseGrad, {0.2f,0.3f,i32{7}}, 4);
-    scalar(Opcode::NoiseCell, {0.2f,0.3f,i32{7}}, 30);
-    scalar(Opcode::NoiseCell2, {0.2f,0.3f,i32{7}}, 30, 24);
-    scalar(Opcode::NoiseCellId, {0.2f,0.3f,i32{7}}, 30, 24);
-    scalar(Opcode::NoiseFbm, {0.2f,0.3f,i32{8},i32{7}}, 40);
-    scalar(Opcode::NoiseRidge, {0.2f,0.3f,i32{8},i32{7}}, 40);
-    scalar(Opcode::Warp, {0.2f,0.3f,0.2f,i32{7}}, 60);
-    scalar(Opcode::NoiseWarpVec, {0.2f,0.3f,0.0f,i32{7}}, 0);
-    scalar(Opcode::NoiseFbmConfig, {0.2f,0.3f,i32{8},2.0f,0.0f,i32{7}}, 5, 7);
-}
-
-TEST_CASE("a run of unit steps is indistinguishable from spending them one at a time", "[execution-limits]") {
-    struct Polls {
-        u32 calls = 0, stopAt = 0;
-        static bool stop(void* context) {
-            auto& p = *static_cast<Polls*>(context);
-            return ++p.calls == p.stopAt;
-        }
-    };
-    u32 state = 0x6d2b79f5u;
-    const auto next = [&] { state ^= state << 13; state ^= state >> 17; state ^= state << 5; return state; };
-    u32 exhausted = 0, cancelled = 0, completed = 0;
-    for (u32 round = 0; round < 400; ++round) {
-        ExecutionLimits limits;
-        limits.workLimit = 1 + next() % (round % 2 == 0 ? 6000u : 60000u);
-        limits.cancelled = Polls::stop;
-        Polls single, batched;
-        single.stopAt = batched.stopAt = round % 3 == 0 ? 1 + next() % 12 : 0;
-        auto first = limits, second = limits;
-        first.context = &single; second.context = &batched;
-        detail::WorkBudget one(first), many(second);
-        auto oneReason = ErrorReason::None, manyReason = ErrorReason::None;
-        for (u32 step = 0; step < 60 && oneReason == ErrorReason::None; ++step) {
-            // Short runs stay between polls; long ones cross several.
-            const u64 count = next() % 4 == 0 ? next() % 3000 : next() % 40;
-            try { for (u64 i = 0; i < count; ++i) one.spend(); }
-            catch (const Trap& error) { oneReason = error.reason; }
-            try { many.spendEach(count); }
-            catch (const Trap& error) { manyReason = error.reason; }
-            REQUIRE(oneReason == manyReason);
-            REQUIRE(one.remaining() == many.remaining());
-            REQUIRE(single.calls == batched.calls);
-            if (oneReason != ErrorReason::None) break;
-            // An ordinary reservation next: when it polls depends on the
-            // steps left until the next poll, which must agree as well.
-            const u64 units = 1 + next() % 30;
-            try { one.spend(units); } catch (const Trap& error) { oneReason = error.reason; }
-            try { many.spend(units); } catch (const Trap& error) { manyReason = error.reason; }
-            REQUIRE(oneReason == manyReason);
-            REQUIRE(one.remaining() == many.remaining());
-            REQUIRE(single.calls == batched.calls);
-        }
-        if (oneReason == ErrorReason::WorkExhausted) ++exhausted;
-        else if (oneReason == ErrorReason::Cancelled) ++cancelled;
-        else ++completed;
-    }
-    CHECK(exhausted > 20);
-    CHECK(cancelled > 20);
-    CHECK(completed > 20);
-}
-
 TEST_CASE("a clip that covers everything leaves each raster kernel's pixels unchanged", "[execution-limits]") {
-    // Under a clip every pixel reserves its own steps; without one a row is
-    // reserved whole. Both must draw the same pixels.
+    // Under a clip every pixel counts its own steps; without one a row is
+    // counted whole. Both must draw the same pixels.
     for (const char* shape : {"poly(3,5,60,9,31,58,9,40, #c08040c0)", "rect(-4,7,40,70,#40c08090)",
                               "poly(2,2,61,60,61,2,2,60,31,-9, #c08040c0)", "oval(30,28,25,14,#2060c0a0)",
                               "oval(-6,58,25,14,#2060c0a0)", "curve({1,1},{32,70},{60,6},5,#c0c02080)",
@@ -349,6 +236,5 @@ TEST_CASE("a clip that covers everything leaves each raster kernel's pixels unch
         VM plain(open, {}); plain.run();
         VM covered(clipped, {}); covered.run();
         CHECK(plain.canvas().pixels == covered.canvas().pixels);
-        CHECK(covered.workBudget() - covered.work() > plain.workBudget() - plain.work());
     }
 }

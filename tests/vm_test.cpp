@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "support/test_support.hpp"
@@ -28,7 +29,7 @@ Canvas runFile(const std::vector<u8>& bytes, const GenerationInputs& inputs = {}
 // Expects run() to trap with a message mentioning `msg`; when `rel` is given,
 // the trap offset must be codeSectionOffset + rel. For traps thrown before
 // execution (offset 0), use expectTrapAt. VM construction happens inside the
-// try: setup-time checks (variant/archetype, uniforms) also trap.
+// try: setup-time checks of the uniforms also trap.
 void expectTrap(const std::vector<u8>& bytes, const GenerationInputs& inputs,
                 const char* msg, std::size_t rel = kNoOffset, bool validateFirst = true) {
     auto loaded = loadFile(bytes);
@@ -53,9 +54,11 @@ void expectTrap(const std::vector<u8>& bytes, const GenerationInputs& inputs,
 // Expects a trap with an exact absolute file offset (pre-execution traps
 // report offset 0).
 void expectTrapAt(const std::vector<u8>& bytes, const GenerationInputs& inputs,
-                  const char* msg, std::size_t absoluteOffset) {
+                  const char* msg, std::size_t absoluteOffset, bool validateFirst = true) {
     auto loaded = loadFile(bytes);
-    validate(loaded);
+    if (validateFirst) {
+        validate(loaded);
+    }
     bool threw = false;
     try {
         VM vm(loaded, inputs);
@@ -66,6 +69,30 @@ void expectTrapAt(const std::vector<u8>& bytes, const GenerationInputs& inputs,
         REQUIRE(error.offset == absoluteOffset);
     }
     REQUIRE(threw);
+}
+
+// Runs and returns the entry frame's final stack, where these programs leave
+// the values under test.
+std::vector<Value> stackAfter(const std::vector<u8>& bytes, const GenerationInputs& inputs = {}) {
+    auto loaded = loadFile(bytes);
+    VM vm(loaded, inputs);
+    vm.run();
+    return vm.debugStack();
+}
+
+// The i32 values of a stack, bottom first.
+std::vector<i32> ints(const std::vector<Value>& stack) {
+    std::vector<i32> values;
+    for (const auto& value : stack) {
+        REQUIRE(std::holds_alternative<i32>(value));
+        values.push_back(std::get<i32>(value));
+    }
+    return values;
+}
+
+// A const pool with the names and the ints 42, 7 and 9.
+std::vector<u8> intPool(const std::vector<std::string>& names = {"draw"}) {
+    return constSection(names, {42, 7, 9}, {0.f}, {{0, 0, 0, 255}});
 }
 
 } // namespace
@@ -92,99 +119,64 @@ TEST_CASE("a requested size scales the canvas") {
     REQUIRE(canvas.scaleY == 1.f);
 }
 
-TEST_CASE("locals behave per spec §8: params, extra locals, zero defaults") {
+TEST_CASE("extra locals keep what local.set stores and start at zero") {
     std::vector<u8> body;
-    for (const auto& b : ins(0x10, 0, 0)) body.push_back(b); // const.i32 42
-    for (const auto& b : ins(0x14, 0, 0)) body.push_back(b); // local.set 2
-    for (const auto& b : ins(0x13, 0, 0)) body.push_back(b); // local.get 2
-    for (const auto& b : ins(0x14, 0, 0)) body.push_back(b); // local.set 0 (variant param)
-    for (const auto& b : ins(0x13, 0, 0)) body.push_back(b); // local.get 0
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop
-    for (const auto& b : retIns()) body.push_back(b);
-
-    const auto funcs = std::vector<FuncSpec>{{0, {}, {}, {0}, body}}; // one i32 local
-    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(funcs, {}));
-    REQUIRE_NOTHROW(runFile(bytes));
-
-    // An unset extra local reads as its zero value.
-    std::vector<u8> zeroBody;
-    for (const auto& b : ins(0x13, 0, 0)) zeroBody.push_back(b); // local.get 2
-    for (const auto& b : ins(0x16, 0, 0)) zeroBody.push_back(b); // drop
-    for (const auto& b : retIns()) zeroBody.push_back(b);
-    const auto zeroBytes = fullFile(minimalMeta(), richPool({"draw"}),
-                                    codeSection({{0, {}, {}, {0}, zeroBody}}, {}));
-    REQUIRE_NOTHROW(runFile(zeroBytes));
+    append(body, {ins(0x10, 0, 0), ins(0x14, 0, 0), // const.i32 42; local.set 0
+                  ins(0x13, 0, 0), ins(0x13, 0, 1), // local.get 0; local.get 1 (never set)
+                  retIns()});
+    const auto bytes = fullFile(minimalMeta(), intPool(), codeSection({{0, {}, {}, {0, 0}, body}}, {}));
+    CHECK(ints(stackAfter(bytes)) == std::vector<i32>{42, 0});
 }
 
 TEST_CASE("call and return move results between frames") {
-    std::vector<u8> body;
-    for (const auto& b : ins(0x08, 0, 1)) body.push_back(b); // call 1
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop (the i32 result)
-    for (const auto& b : retIns()) body.push_back(b);
-
-    std::vector<u8> helper;
-    for (const auto& b : ins(0x10, 0, 0)) helper.push_back(b); // const.i32 7
-    for (const auto& b : retIns()) helper.push_back(b);
-
+    std::vector<u8> body, helper;
+    append(body, {ins(0x08, 0, 1), retIns()});   // call 1
+    append(helper, {ins(0x10, 0, 1), retIns()}); // const.i32 7
     const auto funcs = std::vector<FuncSpec>{
         {0, {}, {}, {}, body},
         {kAnonymousName, {}, {0}, {}, helper},
     };
-    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(funcs, {}));
-    REQUIRE_NOTHROW(runFile(bytes));
+    const auto bytes = fullFile(minimalMeta(), intPool(), codeSection(funcs, {}));
+    CHECK(ints(stackAfter(bytes)) == std::vector<i32>{7});
 }
 
 TEST_CASE("nested calls pass values through") {
-    std::vector<u8> body;
-    for (const auto& b : ins(0x08, 0, 1)) body.push_back(b); // call 1 (no results)
-    for (const auto& b : retIns()) body.push_back(b);
-
-    std::vector<u8> middle;
-    for (const auto& b : ins(0x08, 0, 2)) middle.push_back(b); // call 2
-    for (const auto& b : ins(0x16, 0, 0)) middle.push_back(b); // drop
-    for (const auto& b : retIns()) middle.push_back(b);
-
-    std::vector<u8> leaf;
-    for (const auto& b : ins(0x10, 0, 0)) leaf.push_back(b); // const.i32 9
-    for (const auto& b : retIns()) leaf.push_back(b);
-
+    std::vector<u8> body, middle, leaf;
+    append(body, {ins(0x08, 0, 1), retIns()});   // call 1
+    append(middle, {ins(0x08, 0, 2), retIns()}); // call 2, then return its result
+    append(leaf, {ins(0x10, 0, 2), retIns()});   // const.i32 9
     const auto funcs = std::vector<FuncSpec>{
         {0, {}, {}, {}, body},
-        {kAnonymousName, {}, {}, {}, middle},
+        {kAnonymousName, {}, {0}, {}, middle},
         {kAnonymousName, {}, {0}, {}, leaf},
     };
-    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(funcs, {}));
-    REQUIRE_NOTHROW(runFile(bytes));
+    const auto bytes = fullFile(minimalMeta(), intPool(), codeSection(funcs, {}));
+    CHECK(ints(stackAfter(bytes)) == std::vector<i32>{9});
 }
 
 TEST_CASE("a function may end without an explicit return") {
     std::vector<u8> body;
-    for (const auto& b : ins(0x08, 0, 1)) body.push_back(b); // call 1
-    for (const auto& b : retIns()) body.push_back(b);
-
+    append(body, {ins(0x08, 0, 1), ins(0x10, 0, 1), retIns()}); // call 1; const.i32 7
     const auto funcs = std::vector<FuncSpec>{
         {0, {}, {}, {}, body},
         {kAnonymousName, {}, {}, {}, ins(0x00, 0, 0)}, // just a nop, no return
     };
-    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(funcs, {}));
-    REQUIRE_NOTHROW(runFile(bytes));
+    const auto bytes = fullFile(minimalMeta(), intPool(), codeSection(funcs, {}));
+    // The caller resumes after the call.
+    CHECK(ints(stackAfter(bytes)) == std::vector<i32>{7});
 }
 
-TEST_CASE("fuel exhaustion traps at the overspending instruction") {
-    // 11 nops; the 11th spends beyond a budget of 10.
+TEST_CASE("the reserved meta bytes of a 1.x fuel budget do not limit a run") {
+    // 11 nops under the budget of 10 that a 1.x runtime would enforce.
     std::vector<u8> body;
     for (int i = 0; i < 11; ++i) {
         for (const auto& b : ins(0x00, 0, 0)) body.push_back(b);
     }
-    const auto meta = metaSection(8, 8, 0, 0, 10, false, {}, 0, 0, 0, {}, {});
-    const auto bytes = fullFile(meta, richPool({"draw"}), codeSection({drawSpec(body)}, {}));
-
-    // Draw stream starts at rel 24 (entry = 20); instruction 10 at +40.
-    expectTrap(bytes, {}, "fuel exhausted", 22 + 40);
-
-    // A budget of exactly 11 runs.
-    const auto okMeta = metaSection(8, 8, 0, 0, 11, false, {}, 0, 0, 0, {}, {});
-    REQUIRE_NOTHROW(runFile(fullFile(okMeta, richPool({"draw"}), codeSection({drawSpec(body)}, {}))));
+    for (const u8 reserved : {u8{0}, u8{10}}) {
+        auto meta = minimalMeta();
+        meta[16] = reserved; // the low byte of the reserved u64
+        REQUIRE_NOTHROW(runFile(fullFile(meta, richPool({"draw"}), codeSection({drawSpec(body)}, {}))));
+    }
 }
 
 TEST_CASE("oversized requested dimensions trap before execution") {
@@ -201,36 +193,24 @@ TEST_CASE("runtime stack underflow traps with a located message") {
 }
 
 TEST_CASE("call passes arguments into callee params") {
-    std::vector<u8> body;
-    for (const auto& b : ins(0x10, 0, 0)) body.push_back(b); // const.i32 42
-    for (const auto& b : ins(0x08, 0, 1)) body.push_back(b); // call 1 (param 42)
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop (the result)
-    for (const auto& b : retIns()) body.push_back(b);
-
-    std::vector<u8> helper;
-    for (const auto& b : ins(0x13, 0, 0)) helper.push_back(b); // local.get 0 (param)
-    for (const auto& b : retIns()) helper.push_back(b);
-
+    std::vector<u8> body, helper;
+    append(body, {ins(0x10, 0, 0), ins(0x10, 0, 1), ins(0x08, 0, 1), retIns()}); // 42, 7, call 1
+    append(helper, {ins(0x13, 0, 1), ins(0x13, 0, 0), retIns()});               // param 1, param 0
     const auto funcs = std::vector<FuncSpec>{
         {0, {}, {}, {}, body},
-        {kAnonymousName, {0}, {0}, {}, helper},
+        {kAnonymousName, {0, 0}, {0, 0}, {}, helper},
     };
-    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(funcs, {}));
-    REQUIRE_NOTHROW(runFile(bytes));
+    const auto bytes = fullFile(minimalMeta(), intPool(), codeSection(funcs, {}));
+    CHECK(ints(stackAfter(bytes)) == std::vector<i32>{7, 42});
 }
 
 TEST_CASE("dup and local.tee copy values on the stack") {
     std::vector<u8> body;
-    for (const auto& b : ins(0x10, 0, 0)) body.push_back(b); // const.i32 0
-    for (const auto& b : ins(0x17, 0, 0)) body.push_back(b); // dup
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop
-    for (const auto& b : ins(0x15, 0, 0)) body.push_back(b); // local.tee 2 (keeps value)
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop
-    for (const auto& b : retIns()) body.push_back(b);
-
-    const auto funcs = std::vector<FuncSpec>{{0, {}, {}, {0}, body}};
-    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(funcs, {}));
-    REQUIRE_NOTHROW(runFile(bytes));
+    append(body, {ins(0x10, 0, 1), ins(0x17, 0, 0), // const.i32 7; dup
+                  ins(0x10, 0, 0), ins(0x15, 0, 0), // const.i32 42; local.tee 0 (keeps 42)
+                  ins(0x13, 0, 0), retIns()});      // local.get 0
+    const auto bytes = fullFile(minimalMeta(), intPool(), codeSection({{0, {}, {}, {0}, body}}, {}));
+    CHECK(ints(stackAfter(bytes)) == std::vector<i32>{7, 7, 42, 42});
 }
 
 TEST_CASE("recursive calls trap at the call depth limit") {
@@ -263,47 +243,49 @@ TEST_CASE("runtime stack depth limit traps on unvalidated input") {
 }
 
 TEST_CASE("uniform defaults and overrides reach the entry params") {
-    const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0,
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0,
                                   {{0, 1, {10, 20, 30, 255}, 0, 0}}, {});
     std::vector<u8> body;
-    for (const auto& b : ins(0x13, 0, 0)) body.push_back(b); // local.get 2 (palette)
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop
-    for (const auto& b : retIns()) body.push_back(b);
+    append(body, {ins(0x13, 0, 0), retIns()}); // local.get 0 (palette)
     const auto bytes = fullFile(meta, richPool({"draw", "palette"}),
                                 codeSection({{0, {2}, {}, {}, body}}, {}));
+    const auto palette = [&](const GenerationInputs& inputs) {
+        const auto stack = stackAfter(bytes, inputs);
+        REQUIRE(stack.size() == 1);
+        REQUIRE(std::holds_alternative<Color>(stack[0]));
+        return std::get<Color>(stack[0]);
+    };
+    CHECK(palette({}) == Color{10, 20, 30, 255});
 
-    // Default value.
-    REQUIRE_NOTHROW(runFile(bytes));
-
-    // Override with a matching type.
     GenerationInputs inputs;
     inputs.uniforms["palette"] = {InputType::Color, {1, 2, 3, 255}, 0.f, 0};
-    REQUIRE_NOTHROW(runFile(bytes, inputs));
+    CHECK(palette(inputs) == Color{1, 2, 3, 255});
 
     // Override with the wrong type traps.
     GenerationInputs bad;
     bad.uniforms["palette"] = {InputType::F32, {}, 1.f, 0};
-    expectTrapAt(bytes, bad, "uniform override type mismatch", 0);
+    expectTrapAt(bytes, bad, "uniform override type mismatch", 0, /*validateFirst=*/false);
 }
 
 TEST_CASE("f32 and u32 uniform defaults and overrides reach the entry params") {
-    const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0,
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0,
                                   {{1, 1, {}, 2.5f, 0}, {2, 2, {}, 0, 7}}, {});
     std::vector<u8> body;
-    for (const auto& b : ins(0x13, 0, 0)) body.push_back(b); // local.get 2 (weight)
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop
-    for (const auto& b : ins(0x13, 0, 1)) body.push_back(b); // local.get 3 (count)
-    for (const auto& b : ins(0x16, 0, 0)) body.push_back(b); // drop
-    for (const auto& b : retIns()) body.push_back(b);
+    append(body, {ins(0x13, 0, 0), ins(0x13, 0, 1), retIns()}); // local.get 0 (weight); local.get 1 (count)
     const auto bytes = fullFile(meta, richPool({"draw", "weight", "count"}),
                                 codeSection({{0, {1, 0}, {}, {}, body}}, {}));
-
-    REQUIRE_NOTHROW(runFile(bytes));
+    const auto check = [&](const GenerationInputs& inputs, f32 weight, i32 count) {
+        const auto stack = stackAfter(bytes, inputs);
+        REQUIRE(stack.size() == 2);
+        CHECK(std::get<f32>(stack[0]) == weight);
+        CHECK(std::get<i32>(stack[1]) == count);
+    };
+    check({}, 2.5f, 7);
 
     GenerationInputs inputs;
     inputs.uniforms["weight"] = {InputType::F32, {}, 4.5f, 0};
     inputs.uniforms["count"] = {InputType::U32, {}, 0.f, 9};
-    REQUIRE_NOTHROW(runFile(bytes, inputs));
+    check(inputs, 4.5f, 9);
 }
 
 TEST_CASE("leaveFrame defends against mismatched results (unvalidated)") {

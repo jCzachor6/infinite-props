@@ -58,7 +58,6 @@ GeometryBuilder::GeometryBuilder(Execution& ex, GeometryOrigin origin, std::shar
         invalid(ex, "invalid geometry origin");
     if ((origin == GeometryOrigin::Offset) != static_cast<bool>(source))
         invalid(ex, "derived geometry requires exactly one source");
-    ex.spend(1);
     if (!ex.resources.canAllocate(512)) ex.trap("generation data exceeds 64 MiB", ErrorReason::OutOfMemory);
     ex.resources.resourceLifetime()->location = ex.activeInstruction;
     data_ = makeResource<GeometryData, 512>(ex.resources, ex.resources, origin);
@@ -70,14 +69,12 @@ GeometryBuilder::GeometryBuilder(Execution& ex, GeometryOrigin origin, std::shar
 u32 GeometryBuilder::point(Vec2 p) {
     if (!finite(p)) invalid(ex_, "geometry point must be finite");
     limit(ex_, data_->points.size() + 1, kMaxGeometryVertices, "geometry exceeds 65536 points");
-    ex_.spend(1);
     data_->points.push_back(p);
     return static_cast<u32>(data_->points.size() - 1);
 }
 u32 GeometryBuilder::site(Vec2 p) {
     if (!finite(p)) invalid(ex_, "geometry site must be finite");
     limit(ex_, data_->sites.size() + 1, kMaxGeometrySites, "geometry exceeds 256 sites");
-    ex_.spend(1);
     data_->sites.push_back(p);
     return static_cast<u32>(data_->sites.size() - 1);
 }
@@ -90,7 +87,6 @@ u32 GeometryBuilder::edge(u32 first, u32 second, EdgeProvenance provenance) {
          (!data_->source || provenance.edge >= data_->source->edges.size())))
         invalid(ex_, "invalid geometry edge provenance");
     limit(ex_, data_->edges.size() + 1, kMaxGeometryVertices, "geometry exceeds 65536 edges");
-    ex_.spend(1);
     data_->edges.push_back({first, second, provenance});
     return static_cast<u32>(data_->edges.size() - 1);
 }
@@ -99,7 +95,6 @@ u32 GeometryBuilder::ring(std::span<const GeometryEdgeUse> edges, u32 parent) {
         invalid(ex_, "geometry ring requires 3..2048 vertices");
     limit(ex_, data_->uses.size() + edges.size(), kMaxGeometryVertices, "geometry exceeds 65536 ring vertices");
     if (parent != kNoGeometryIndex && parent >= data_->rings.size()) invalid(ex_, "invalid geometry ring parent");
-    ex_.spend(static_cast<u64>(edges.size()) + 1);
     for (std::size_t i = 0; i < edges.size(); ++i) {
         ex_.work();
         if (edges[i].edge >= data_->edges.size() || edges[(i+1)%edges.size()].edge >= data_->edges.size())
@@ -122,7 +117,6 @@ u32 GeometryBuilder::region(u32 outer, i32 sourceId, std::span<const u32> holes,
     if (outer >= data_->rings.size() || data_->rings[outer].hole) invalid(ex_, "invalid outer ring");
     limit(ex_, data_->holes.size() + holes.size(), data_->rings.size(), "too many geometry holes");
     limit(ex_, neighbors.size(), kMaxGeometryRegions - 1, "too many geometry neighbors");
-    ex_.spend(1 + static_cast<u64>(holes.size()) + neighbors.size());
     for (const auto hole : holes)
         { ex_.work(); if (hole >= data_->rings.size() || !data_->rings[hole].hole || data_->rings[hole].parent != outer)
             invalid(ex_, "hole must be an immediate child of its outer ring"); }
@@ -139,11 +133,6 @@ u32 GeometryBuilder::region(u32 outer, i32 sourceId, std::span<const u32> holes,
 std::shared_ptr<const GeometryData> GeometryBuilder::finish() && {
     auto data = std::move(data_);
     if (!data) throw std::logic_error("geometry builder is consumed");
-    // Reserve bounded validation work before scratch allocation or traversal.
-    const auto edgeCount = static_cast<u64>(data->edges.size());
-    ex_.spend(4 * edgeCount * (1 + std::bit_width(edgeCount)) +
-        8 * static_cast<u64>(data->uses.size()) + 4 * data->rings.size() +
-        data->neighbors.size() + 2 * data->holes.size() + data->regions.size());
     const ResourceReservation workspace(ex_.resources, 256);
     ResourceVector<u32, 4> sorted{ResourceAllocator<u32, 4>(ex_.resources)};
     sorted.reserve(data->edges.size());

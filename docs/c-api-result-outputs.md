@@ -2,14 +2,13 @@
 
 `IPROP_CAP_RESULT_OUTPUTS` (bit 16) advertises result output count/get/find and
 the sized `iprop_result_output_view_ex` initializer. `IPROP_CAP_TYPED_OUTPUTS`
-(bit 17) independently advertises point/rect/circle copies. These additive
-API 0.4 operations use ABI line 0.5 and preserve the packed geometry fields
-returned by the current untyped accessors.
+(bit 17) independently advertises point/rect/circle copies. These operations
+preserve the packed geometry fields returned by the untyped accessors.
 
 ## Slots and names
 
 `output_count`, count/find and declaration ranges include all public structured
-slots, including API 0.5 list-part outputs. Internal mask/layer exports never
+slots, including list-part outputs. Internal mask/layer exports never
 appear in this table. Packed-float `output_get` and scalar accessors explicitly
 reject a part slot with `E_UNSUPPORTED`, including an empty list. Use the
 [kind-neutral slot and typed part queries](c-api-part-outputs.md) for those
@@ -40,7 +39,7 @@ helpers and part D4 transformations have already applied their effects. In a
 file with a parts section, part values are in root asset
 coordinates, with every enclosing placement and transform applied once.
 Without an instance section, values retain the D4-only local mapping specified
-in [part output coordinates](../spec/iprop-v0.8.md#107-output-coordinates). The accessors
+in [part output coordinates](../spec/format.md#103-output-coordinates). The accessors
 neither repeat transforms nor reinterpret owner-relative geometry.
 
 `iprop_result_output_find(result, owner, name, &output_index, error)` matches

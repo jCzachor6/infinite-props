@@ -1,6 +1,6 @@
 # Android / Kotlin
 
-The JNI/Kotlin wrapper requires C API 0.7 / ABI 0.5. `OutputKind.PART` exposes
+The JNI/Kotlin wrapper requires C API 0.8 / ABI 0.6. `OutputKind.PART` exposes
 ordered `parts` with the complete [C snapshot](../../docs/c-api-part-outputs.md).
 `image.resource(id)` resolves nonzero IDs in the shared `resources` table;
 zero is an absent optional texture and `UInt.MAX_VALUE` denotes no region for
@@ -62,22 +62,26 @@ retains the runtime's legacy alpha tag.
 published with the image, or `null`; `image.images` lists every auxiliary
 image and `program.images` what the program declares. Pass
 `deriveNormal = DerivedNormal()` to derive one for a prop that publishes none.
-`AuxiliaryImage.toBitmap()` keeps the exact bytes for a texture upload; they
-are data, so upload them without an sRGB conversion.
+`AuxiliaryImage.toBitmap()` keeps the exact bytes for a texture upload; a
+normal map is data, so upload it without an sRGB conversion.
+
+The [material maps](../../docs/language/material-maps.md#the-maps) of a prop come in the same list, after the normal map and
+in kind order: `image.image(ImageKind.ROUGHNESS)` finds one, or `null`. Every
+map is linear data, uploaded like a normal map, except emission, the colour of
+the glow, encoded like the main image (sRGB); a map that holds one value keeps
+it in R, G and B.
 
 ```kotlin
 val lit = program.generate(seed = 7u, deriveNormal = DerivedNormal())
 val normalBitmap = lit.normal?.toBitmap()
 ```
 
-`generate(..., limits = ExecutionLimits(...))` accepts unsigned `workLimit`,
-`timeoutNanoseconds` and an optional `CancellationToken`. Zero work selects the
-finite native default; zero timeout disables the monotonic clock. A separate
-thread can call `token.cancel()` during a synchronous generation. Use `use` or
-`close()` for tokens; closing defers native destruction until active generation
-leases finish. Statistics add `workBudget`, `workRemaining` and `workUsed`.
-`IpropException.reason` distinguishes work (3015), cancel (3016) and deadline
-(3017). The same tests run through host JNI and Android instrumentation.
+`generate(..., limits = ExecutionLimits(cancellation = token))` takes an
+optional `CancellationToken`; only cancellation stops a running generation. A
+separate thread can call `token.cancel()` during a synchronous generation. Use
+`use` or `close()` for tokens; closing defers native destruction until active
+generation leases finish. A cancelled generation throws `IpropException` with
+reason 3016. The same tests run through host JNI and Android instrumentation.
 
 ## Verify
 

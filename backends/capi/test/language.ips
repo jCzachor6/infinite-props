@@ -1,4 +1,4 @@
-// Compiler-to-host fixture for the features introduced in 0.2.
+// Compiler-to-host fixture for the language features the hosts read.
 asset language { input i32 a = 0 input i32 v = 0
   size 8x8
   input color base = #3355aa

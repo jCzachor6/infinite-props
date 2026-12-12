@@ -25,7 +25,6 @@ using Parameters = std::unique_ptr<iprop_parameters, decltype(&iprop_parameters_
 using Cancellation = std::shared_ptr<iprop_cancellation>;
 
 struct ExecutionLimits {
-    std::uint64_t workLimit = 0, timeoutNanoseconds = 0;
     Cancellation cancellation;
 };
 
@@ -39,7 +38,9 @@ struct DerivedNormal {
 
 // An owned image published beside the main one. A normal image stores one
 // direction per pixel: R is x rightward, G is y upward, B is z toward the
-// viewer, each byte b decoding as b / 127.5 - 1. Alpha is 255 everywhere.
+// viewer, each byte b decoding as b / 127.5 - 1. A roughness, metallic or AO
+// map holds one linear value in R, G and B; an emission map holds the colour
+// of the glow, encoded like the main image (sRGB). Alpha is 255 everywhere.
 using AuxiliaryImage = backend::AuxImage;
 
 struct DeclaredImage {
@@ -157,7 +158,8 @@ inline std::vector<AuxiliaryImage> copyImages(const iprop_result* result) {
     return images;
 }
 
-// The auxiliary images a program can publish: the normal output of its root.
+// The auxiliary images a program can publish: the image outputs of its root
+// (a normal map and material maps), in kind order.
 inline std::vector<DeclaredImage> declaredImages(const iprop_program* program) {
     std::uint32_t count = 0;
     if (iprop_program_aux_image_count(program, &count, nullptr) != IPROP_EX_OK) {
@@ -184,10 +186,13 @@ struct GeneratedResult {
     std::vector<OutputSlot> outputs;
     std::vector<backend::ResultResource> resources;
     iprop_result_stats_ex statistics;
-    iprop_work_stats_ex work;
     std::vector<AuxiliaryImage> images;
     // The normal image published with this result, authored or derived.
     const AuxiliaryImage* normal() const { return backend::normalImage(images); }
+    // The image of a kind published with this result, or null:
+    // IPROP_AUX_IMAGE_NORMAL or a material map (IPROP_AUX_IMAGE_ROUGHNESS,
+    // _METALLIC, _AO, _EMISSION). Images are listed in that order.
+    const AuxiliaryImage* image(iprop_aux_image_kind kind) const { return backend::findAuxImage(images, kind); }
 };
 
 // Optional complete owned handoff for engine integration. Image-only viewers
@@ -203,8 +208,6 @@ inline GeneratedResult copyResult(const iprop_result* result) {
     error.check(backend::copyResources(result, candidate.resources, error.get()), "copyResources");
     error.check(iprop_result_stats_ex_init(&candidate.statistics, sizeof(candidate.statistics)), "stats init");
     error.check(iprop_result_query_stats(result, &candidate.statistics, error.get()), "stats query");
-    error.check(iprop_work_stats_ex_init(&candidate.work, sizeof(candidate.work)), "work init");
-    error.check(iprop_result_query_work(result, &candidate.work, error.get()), "work query");
     candidate.images = copyImages(result);
     return candidate;
 }
@@ -325,8 +328,6 @@ inline iprop_result* generate(const iprop_program* program, std::uint32_t seed,
     options.size_x = width; options.size_y = height;
     iprop_execution_limits_ex execution;
     error.check(iprop_execution_limits_ex_init(&execution, sizeof(execution)), "execution init");
-    execution.work_limit = limits.workLimit;
-    execution.timeout_ns = limits.timeoutNanoseconds;
     execution.cancellation = limits.cancellation.get();
     iprop_derived_normal_ex request;
     error.check(iprop_derived_normal_ex_init(&request, sizeof(request)), "derived normal init");

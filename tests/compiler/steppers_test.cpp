@@ -49,7 +49,7 @@ struct Harness {
     explicit Harness(TypeDescriptor item) {
         file.collections.types = {ValueType::stepper(item)};
         file.code.functions.emplace_back(); ex.frames.emplace_back();
-        ex.fuel = 10000000; ex.frame().stream = 26;
+        ex.frame().stream = 26;
     }
     StepperValue capture(Value lo, std::optional<Value> hi = {}, std::optional<Distribution> d = {}) {
         ex.push(lo); if (hi) ex.push(*hi); if (d) ex.push(*d);
@@ -257,15 +257,15 @@ TEST_CASE("stepper descriptions and constant lists share retention and structura
       const stepper<i32> s=stepper(0 to 1 with d) const list<stepper<i32>> descriptions=[s,s]
       draw{a=s b=descriptions c=descriptions last=s}})", false);
     const auto file = loadFile(bytes); REQUIRE(file.collections.steppers.size() == 1);
-    detail::Execution ex(file); ex.frames.emplace_back(); ex.fuel = 1000;
+    detail::Execution ex(file); ex.frames.emplace_back();
     REQUIRE(detail::stepSteppers(ex, {Opcode::ConstStepper, 0, 0})); const auto description = std::get<StepperValue>(ex.pop());
     REQUIRE(detail::stepCollections(ex, {Opcode::ConstList, 0, 0})); const auto list = std::get<ListValue>(ex.pop());
     CHECK(description.data == std::get<StepperValue>(list.data->elements[0]).data);
     CHECK(ex.resources.bytes == ResourceArena::descriptionBytes() + ResourceArena::listBytes(2) + ResourceArena::distributionBytes(2));
-    const auto retained = ex.resources.bytes, fuel = ex.fuel;
+    const auto retained = ex.resources.bytes;
     REQUIRE(detail::stepSteppers(ex, {Opcode::ConstStepper, 0, 0}));
     REQUIRE(detail::stepCollections(ex, {Opcode::ConstList, 0, 0}));
-    CHECK(ex.resources.bytes == retained); CHECK(ex.fuel == fuel);
+    CHECK(ex.resources.bytes == retained);
     const auto result = selectList(checkListSelection(list, false)); CHECK(result.count == 1);
     CHECK_THROWS_AS(checkListSelection(list, true), std::invalid_argument);
     const auto distinct = compileChecked(asset(R"(
@@ -277,7 +277,7 @@ TEST_CASE("stepper descriptions and constant lists share retention and structura
     sameOutcome(distinct, compileChecked(asset("values={3,2} values={2,1}")), 26);
 }
 
-TEST_CASE("stepper checks counts handles mass memory and fuel without publishing partial lists", "[stepper]") {
+TEST_CASE("stepper checks counts handles mass and memory without publishing partial lists", "[stepper]") {
     Harness h(ValueType::I32); const auto handle = h.capture(i32{0}, i32{5});
     const auto trap = [&](StepperValue value, i32 n, ErrorReason reason) {
         h.ex.frame().stack.clear(); h.ex.push(value); h.ex.push(n);
@@ -290,11 +290,7 @@ TEST_CASE("stepper checks counts handles mass memory and fuel without publishing
     trap({handle.type, {}}, 0, ErrorReason::RuntimeViolation);
     trap({handle.type, {}}, -1, ErrorReason::NumericRange);
     h.ex.resources.bytes = kMaxGenerationData; trap(handle, 1, ErrorReason::OutOfMemory);
-    h.ex.resources.bytes = 256; h.ex.fuel = 2; trap(handle, 3, ErrorReason::FuelExhausted);
-    h.ex.fuel = 1000;
-    const auto costly = h.capture(i32{0}, i32{5}, analytic(DistributionFamily::Gaussian, {2.5f,1,0,0}));
-    h.ex.fuel = 4; trap(costly, 3, ErrorReason::FuelExhausted); // quantile work still costs fuel
-    h.ex.fuel = 1000;
+    h.ex.resources.bytes = 256;
     const auto absent = h.capture(i32{10}, i32{20}, points(DistributionFamily::Weighted, {{i32{0}, i32{1}}}));
     CHECK(h.pick(absent, 0).data->elements.empty()); trap(absent, 1, ErrorReason::NumericRange);
     const auto equal = h.capture(i32{0}, i32{0}, points(DistributionFamily::Weighted, {{i32{0}, i32{1}}}));
@@ -348,7 +344,7 @@ TEST_CASE("stepper capture rejects dynamic invalid bounds and uninitialized dist
     }
 }
 
-TEST_CASE("stepper empty picks defer all distribution mass checks and charge exact kernel fuel", "[stepper]") {
+TEST_CASE("stepper empty picks defer all distribution mass checks", "[stepper]") {
     const std::vector<Distribution> distributions{
         analytic(DistributionFamily::Gaussian, {0.5f,0.2f,0,0}),
         analytic(DistributionFamily::Triangular, {0,0.5f,1,0}),
@@ -357,17 +353,10 @@ TEST_CASE("stepper empty picks defer all distribution mass checks and charge exa
         points(DistributionFamily::Density, {{0.f,i32{0}},{0.25f,i32{1}},{0.75f,i32{1}},{1.f,i32{0}}})};
     for (const auto& d : distributions) {
         Harness h(ValueType::F32); const auto absent = h.capture(100.f, 101.f, d);
-        auto fuel = h.ex.fuel; CHECK(h.pick(absent, 0).data->elements.empty()); CHECK(h.ex.fuel == fuel);
+        CHECK(h.pick(absent, 0).data->elements.empty());
         CHECK_THROWS_AS(h.pick(absent, 1), Trap); h.ex.frame().stack.clear();
-        const auto handle = h.capture(0.f, 1.f, d); fuel = h.ex.fuel;
+        const auto handle = h.capture(0.f, 1.f, d);
         const auto generated = h.pick(handle, 10); CHECK(generated.data->elements.size() == 10);
-        u64 expected = 10; // one unit per stored scalar step, excluding dispatch
-        for (int i=0;i<10;++i) {
-            const auto quantile=math::truncatedDraw(d,0.0,1.0,static_cast<double>(i)/9.0);
-            REQUIRE(quantile.status==math::DrawStatus::Ok);
-            expected+=math::pointDrawWork(d,0.0,1.0)+quantile.steps;
-        }
-        CHECK(fuel-h.ex.fuel==expected);
     }
     const auto density=points(DistributionFamily::Density,{{0.f,i32{0}},{1.f,i32{0}},{2.f,i32{1}}});
     Harness h(ValueType::F32);
@@ -418,23 +407,19 @@ TEST_CASE("stepper binary descriptors constants instructions and references reje
         auto bad=bytes;bad.at(fn.fileOffset+i+1)=1;CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
         bad=bytes;patch16(bad,fn.fileOffset+i+2,65535);CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);
     }
-    for (u16 minor=1;minor<7;++minor) {auto bad=bytes;patch16(bad,6,minor);CHECK_THROWS_AS(loadFile(bad),FormatError);}
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: sampler<i32>\nfn draw ( ) -> ( ):\nreturn\nstepper.pick.list 0\nendfn\n"),std::exception);
     CHECK_THROWS_AS(assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\nconst.stepper 0\nendfn\n"),std::exception);
 }
 
-TEST_CASE("stepper quantile failures trap like sampler draws before charging kernel iterations", "[stepper]") {
+TEST_CASE("stepper quantile failures trap like sampler draws", "[stepper]") {
     // A far Gaussian tail iterates and then reports no mass. The quantile
-    // must report the sampler's range error even when that iteration count
-    // exceeds the remaining fuel.
+    // must report the sampler's range error.
     const auto tail = analytic(DistributionFamily::Gaussian, {0.f, 1.f, 0.f, 0.f});
     const auto draw = math::truncatedDraw(tail, 40.0, 41.0, 0.0);
     REQUIRE(draw.status == math::DrawStatus::NoMass);
     REQUIRE(draw.steps > 0);
     Harness harness(ValueType::F32);
     const auto handle = harness.capture(40.f, 41.f, tail);
-    // Base batch fuel for two elements plus one per nonconstant step.
-    harness.ex.fuel = 3;
     harness.ex.push(handle); harness.ex.push(i32{2});
     try {
         detail::stepSteppers(harness.ex, {Opcode::StepperPickList, 0, 0});
@@ -453,7 +438,7 @@ TEST_CASE("description captures reject mistyped endpoints as stack type errors",
         LoadedFile file;
         file.collections.types = {stepper ? ValueType::stepper(ValueType::I32) : ValueType::sampler(ValueType::I32)};
         file.code.functions.emplace_back();
-        detail::Execution ex(file); ex.frames.emplace_back(); ex.fuel = 100;
+        detail::Execution ex(file); ex.frames.emplace_back();
         if (upper) { ex.push(i32{1}); ex.push(2.5f); } else { ex.push(2.5f); ex.push(i32{1}); }
         const auto step = stepper ? detail::stepSteppers : detail::stepSamplers;
         try {

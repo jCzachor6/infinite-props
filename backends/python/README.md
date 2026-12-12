@@ -1,6 +1,6 @@
 # Python
 
-A Python 3.10+ package using stdlib `ctypes` and the native C API 0.7 / ABI 0.5.
+A Python 3.10+ package using stdlib `ctypes` and the native C API 0.8 / ABI 0.6.
 The runtime library is loaded separately; Pillow is an optional image-export
 dependency. See the [shared contract](../../docs/native-bindings.md).
 
@@ -16,7 +16,7 @@ Without Pillow use `pip install ./backends/python`. SDK installations contain
 the package source under `share/iprop/backends/python` as well.
 Pass `library=/absolute/path/to/library` to `Program`, set `IPROP_LIBRARY`,
 or install the library on the system's normal loader path. Native library
-names are `libipropc.dylib`, `libipropc.so.0.5` or `ipropc-0.5.dll`.
+names are `libipropc.dylib`, `libipropc.so.0.6` or `ipropc-0.6.dll`.
 
 ## Use
 
@@ -39,15 +39,13 @@ packed `values` as Python floats and `value_bits` as exact uint32 leaves,
 including NaN payloads and negative zero. Results are immutable copies and
 survive context-manager exit. Calls and close serialize per program.
 
-`generate(work_limit=0, timeout_ns=0, cancellation=None)` controls native
-execution independently of fuel. Zero work selects the finite default; zero
-timeout disables the monotonic clock. `program.cancellation_token()` returns
-a one-way token whose `cancel()` may be called from another thread while
-generation is running; it uses a separate native atomic flag and is freed
-automatically after its last reference. A token can also be constructed with
-`CancellationToken(library=...)` for the same runtime library. Errors keep
-their structured reasons (3015 work, 3016 cancellation, 3017 deadline).
-Completed statistics include `work_budget`, `work_remaining` and `work_used`.
+Only cancellation stops a running generation: a program that never ends runs
+until it is cancelled. `program.cancellation_token()` returns a one-way token;
+pass it as `generate(cancellation=token)` and call `token.cancel()` from
+another thread while generation is running. It uses a separate native atomic
+flag and is freed automatically after its last reference. A token can also be
+constructed with `CancellationToken(library=...)` for the same runtime
+library. A cancelled generation raises `IpropError` with reason 3016.
 
 `output list part` slots have `kind == OutputKind.PART`, an ordered `parts`
 tuple and no packed float values. Each `PartSnapshot` exposes the complete
@@ -75,6 +73,12 @@ if lit.normal:
     lit.normal.to_pillow().save("stone-normal.png")
 ```
 
+The [material maps](../../docs/language/material-maps.md#the-maps) of a prop come through the same list, after any normal
+map and in kind order. `image.image_of(ImageKind.ROUGHNESS)` returns the image
+of a kind, or `None`. Every map is linear data except emission, the colour of
+the glow in sRGB like the main image; a map that holds one value keeps it in
+R, G and B. Alpha is 255 in every map.
+
 `to_pillow()` copies top-left RGBA bytes and interprets stored channels as
 straight RGBA for presentation. Raw data retains the runtime's legacy
 destination alpha tag, as described in the shared guide.
@@ -92,7 +96,9 @@ iprop-python stone.iprop stone.png --normal-output stone-normal.png --derive-nor
 
 `--normal-output` also saves the normal map and fails before writing anything
 when the prop publishes none; `--derive-normal` asks the runtime to derive
-one. The JSON gains an `images` list only when an image was published.
+one. `--roughness-output` and the option of every other map
+(`--<kind>-output`) save the material maps the same way. The JSON gains an
+`images` list only when an image was published.
 
 ## Verify
 

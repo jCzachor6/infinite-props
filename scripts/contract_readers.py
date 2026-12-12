@@ -8,7 +8,7 @@ import re
 from release_common import read_version_matrix
 from pathlib import PurePosixPath
 
-LANGUAGE_SCHEMA_VERSION = 7
+LANGUAGE_SCHEMA_VERSION = 8
 DIAGNOSTICS_SCHEMA_VERSION = 1
 DOCUMENTATION_SCHEMA_VERSION = 3
 VALUE_TYPES = {'i32', 'f32', 'color', 'vec2', 'distribution', 'circle', 'rect', 'void', 'T', 'palette<f32>', 'palette<color>', 'layer', 'mask'}
@@ -181,6 +181,52 @@ def read_named_seeds(value, rules):
             conversions[0]['constant_evaluable'] is False, 'int(seed)')
     require('seed' in rules['types']['storable'] and 'seed' in rules['types']['helper_parameters'] and
             'seed' in rules['types']['helper_value_returns'], 'seed storage')
+
+
+MATERIAL_MAPS = {
+    'output_syntax': 'output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat|clearcoat_roughness|specular|anisotropy> <name>', 'output_keyword': 'contextual',
+    'output_storage': 'layer_resource_export_with_image_kind', 'outputs_per_asset': 'one_per_kind',
+    'output_value': 'layer_of_the_kind_checked_at_write', 'list_outputs': False,
+    'anisotropy_builtin': 'color.anisotropy', 'anisotropy_axes': 'x_right_y_down_strength_0_to_1',
+    'anisotropy_lowering': 'existing_f32_instructions', 'anisotropy_constants': 'fold_to_one_color',
+    'anisotropy_fallback_rgba': [128, 128, 0, 255],
+    'part_read': 'layer_in_caller_coordinates',
+    'publication': 'root_slot_painted_source_over_on_background_after_success',
+    'publication_order': ['normal', 'roughness', 'metallic', 'ao', 'emission', 'transmission', 'subsurface', 'thickness', 'clearcoat', 'clearcoat_roughness', 'specular', 'anisotropy'],
+    'published_alpha': 255,
+    'kinds': [
+        {'name': 'roughness', 'image_kind': 2, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'metallic', 'image_kind': 3, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'ao', 'image_kind': 4, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'emission', 'image_kind': 5, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
+         'published': 'composite_rgb', 'encoding': 'colour_like_main_image'},
+        {'name': 'transmission', 'image_kind': 6, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'subsurface', 'image_kind': 7, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'thickness', 'image_kind': 8, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'clearcoat', 'image_kind': 9, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'clearcoat_roughness', 'image_kind': 10, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'specular', 'image_kind': 11, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'anisotropy', 'image_kind': 12, 'background_rgba': [128, 128, 0, 255], 'layer': 'direction',
+         'published': 'composite_direction', 'encoding': 'linear'}]}
+
+
+def read_material_maps(rules):
+    """Material maps (spec/maps.md): the published policy, exactly."""
+    maps = obj(rules['material_maps'], list(MATERIAL_MAPS), 'material map policy')
+    for key, wanted in MATERIAL_MAPS.items():
+        require(json.dumps(maps[key], sort_keys=True) == json.dumps(wanted, sort_keys=True) and
+                type(maps[key]) is type(wanted), 'material map policy ' + key)
+    require(not {kind['name'] for kind in MATERIAL_MAPS['kinds']} & set(rules.get('reserved_keywords', [])),
+            'material map keywords are contextual')
 
 
 def read_language(value):
@@ -362,7 +408,7 @@ def read_language(value):
             'mapping', 'alpha_modes', 'default_mode', 'mode_arguments', 'paint_evaluation', 'paint_opcode',
             'mode_inheritance', 'paint_default_mode', 'source_over_kernel', 'rounding_boundary',
             'capture_opcode', 'scope_cleanup', 'maximum_active_scopes', 'generation_data_limit_bytes',
-            'capture_bytes', 'capture_fuel', 'paint_fuel', 'unset_handle', 'host_inputs', 'asset_constants',
+            'capture_bytes', 'unset_handle', 'host_inputs', 'asset_constants',
             'surface_collections'], 'surfaces')
         strings(surface['types'], 'surface types', {'layer', 'mask'}, True)
         require(surface['types'] == ['layer', 'mask'] and
@@ -378,8 +424,7 @@ def read_language(value):
             'source_over_kernel': {'straight_rgba8_u64_nearest_half_up'},
             'rounding_boundary': {'every_primitive_blit_and_paint'},
             'paint_opcode': {'surface.paint'}, 'capture_opcode': {'layer.begin'},
-            'capture_bytes': {'128_plus_4_per_pixel'}, 'capture_fuel': {'two_plus_ceil_70_percent_target_pixels'},
-            'paint_fuel': {'ceil_60_percent_one_plus_source_pixels'}, 'unset_handle': {'trap'}},
+            'capture_bytes': {'128_plus_4_per_pixel'}, 'unset_handle': {'trap'}},
             ['automatic_paint', 'host_inputs', 'asset_constants', 'surface_collections'], 'surface policy')
         require(not any(surface[k] for k in ['automatic_paint', 'host_inputs', 'asset_constants', 'surface_collections']), 'surface restrictions')
         require(surface['alpha_modes'] == ['surface.legacy', 'surface.source_over'], 'surface alpha modes')
@@ -413,22 +458,24 @@ def read_language(value):
                 'color': 'premultiplied_stored_channels_unpremultiply_after_both_passes',
                 'rounding': 'nearest_half_up_zero_alpha_zero_rgb', 'mask_result': 'A8_alpha_equivalent',
                 'geometry': 'preserve_dimensions_scale_placement_D4', 'zero_sigma': 'validate_then_share_no_allocation',
-                'clip': 'paint_only', 'positive_sigma_fuel': 'ceil_60_percent_one_plus_K_plus_W_H_times_1_plus_2_K',
+                'clip': 'paint_only',
                 'scratch_bytes': '8_times_W_min_H_K_channels', 'scratch_channels': {'layer': 4, 'mask': 1},
-                'scratch_release': 'success_and_error', 'preflight': 'fuel_and_shared_arena_before_filter'}
+                'scratch_release': 'success_and_error', 'preflight': 'shared_arena_before_filter'}
             blur = obj(surface['blur'], list(expected), 'surface blur policy')
             require(all(blur[key] == expected[key] for key in expected), 'surface blur policy')
         paint = next((b for b in value['builtins'] if b['name'] == 'surface.paint'), None)
         require(paint is not None and all(o['effects']['rng'] == 'none' and o['effects']['writes_canvas'] and
             'unassigned_handle' in o['effects']['may_trap'] and not o['constant_evaluable'] for o in paint['overloads']), 'surface paint effects')
+    if 'material_maps' in rules:  # reduced fixtures omit it
+        read_material_maps(rules)
     if 'normal_maps' in rules:
         normal = rules['normal_maps']
         expected = {'output_syntax': 'output normal <name>', 'output_keyword': 'contextual',
-            'output_storage': 'flagged_layer_resource_export', 'outputs_per_asset': 1,
+            'output_storage': 'layer_resource_export_with_image_kind', 'image_kind': 1, 'outputs_per_asset': 1,
             'output_value': 'direction_layer_checked_at_write', 'list_outputs': False,
             'part_read': 'layer_in_caller_coordinates',
             'publication': 'root_slot_painted_source_over_on_flat_after_success',
-            'published_alpha': 255, 'flat_rgba': [128, 128, 255, 255], 'publication_fuel': 0,
+            'published_alpha': 255, 'flat_rgba': [128, 128, 255, 255],
             'axes': 'x_right_y_up_z_toward_viewer', 'byte': 'nearest_ties_away_from_zero_complement_negates',
             'capture_syntax': 'layer <name>(encoding=surface.normal) { <statements> }',
             'capture_mode': 'surface.source_over', 'capture_mode_code': 3, 'capture_alpha_option': False,
@@ -444,9 +491,8 @@ def read_language(value):
             'border': 'nearest_edge', 'smoothing_kernel': 'blur_gaussian_binary64_no_rounding',
             'slope': 'central_differences', 'maximum_radius': 192, 'opcode': 'surface.normal',
             'receiver_codes': {'layer': 0, 'mask': 1},
-            'fuel': 'ceil_60_percent_one_plus_K_plus_W_H_times_5_plus_2_K',
             'result_bytes': '128_plus_4_per_pixel', 'scratch_bytes': '8_times_W_H_plus_8_times_W_radius',
-            'scratch_release': 'success_and_error', 'preflight': 'fuel_and_shared_arena_before_filter',
+            'scratch_release': 'success_and_error', 'preflight': 'shared_arena_before_filter',
             'color_builtin': 'color.normal', 'color_axes': 'x_right_y_down_z_toward_viewer',
             'color_lowering': 'existing_f32_instructions', 'color_constants': 'fold_to_one_color',
             'color_fallback': 'flat_when_squared_length_zero_or_not_finite',
@@ -503,7 +549,7 @@ def read_language(value):
             ['automatic_paint', 'host_handles', 'list_exports'], 'resource exports')
         require(exports.get('types') == ['mask', 'layer'], 'resource export types')
         require(not any(exports[k] for k in ['automatic_paint', 'host_handles', 'list_exports']), 'resource export restrictions')
-        for key, expected in [('maximum_slots',65536),('slot_bytes',64),('write_read_fuel',1),('section_id',10)]:
+        for key, expected in [('maximum_slots',65536),('slot_bytes',64),('section_id',10)]:
             integer(exports.get(key), 'resource_exports.' + key)
             require(exports[key] == expected, 'resource_exports.' + key)
     if 'masks' in rules:
@@ -522,10 +568,7 @@ def read_language(value):
             'weather_clip': {'mix_old_and_proposed_rgba_by_coverage'},
             'clip_evaluation': {'mask_once_no_rng'}, 'from_opcode': {'mask.from'},
             'clip_opcode': {'clip.begin'}, 'paint_opcode': {'surface.paint.mask'},
-            'result_bytes': {'128_plus_1_per_pixel'}, 'view_fuel': {'one_no_scan'},
-            'algebra_fuel': {'ceil_40_percent_one_plus_zeroed_pixels_plus_result_pixels'},
-            'morphology_fuel': {'ceil_40_percent_one_plus_zeroed_pixels_plus_all_logical_disk_samples'},
-            'clip_write_fuel': {'one_per_active_level'}},
+            'result_bytes': {'128_plus_1_per_pixel'}},
             ['zero_coverage_write', 'geometry_outputs_clipped'], 'mask policy')
         require(not masks['zero_coverage_write'] and not masks['geometry_outputs_clipped'], 'mask write policy')
         for key, expected in [('outside_coverage', 0), ('minimum_radius', 0), ('maximum_radius', 64),
@@ -764,10 +807,10 @@ def read_language(value):
             effects(item['effects'], 'random range ends effects')
         # Distributions came after the first 0.6 exports; validate when present.
         if 'with' in ranges:
-            shaped = obj(ranges['with'], ['keyword', 'type', 'evaluation_order', 'overloads', 'truncation', 'integer_rounding', 'fuel', 'traps', 'effects'], 'random range with')
+            shaped = obj(ranges['with'], ['keyword', 'type', 'evaluation_order', 'overloads', 'truncation', 'integer_rounding', 'traps', 'effects'], 'random range with')
             require(shaped['keyword'] == 'with' and shaped['type'] == 'distribution' and shaped['evaluation_order'] == ['lower', 'upper', 'distribution'], 'random range with')
             require(type(shaped['overloads']) is list and bool(shaped['overloads']) and all(type(item) is dict and type(item.get('opcode')) is str for item in shaped['overloads']), 'random range with overloads')
-            require(shaped['truncation'] == 'conditioned_on_range' and shaped['integer_rounding'] == 'nearest_half_away_from_zero' and shaped['fuel'] == 'one_plus_kernel_iterations', 'random range with rules')
+            require(shaped['truncation'] == 'conditioned_on_range' and shaped['integer_rounding'] == 'nearest_half_away_from_zero', 'random range with rules')
             strings(shaped['traps'], 'random range with traps')
             effects(shaped['effects'], 'random range with effects')
     call = obj(value['call_rules'], ['helper_evaluation_order', 'part'], 'call_rules')
@@ -775,7 +818,7 @@ def read_language(value):
     ordered_signature(call['part'], 'part', typed=False)
     effect = obj(value['effect_rules'], ['intrinsic_scope', 'argument_effects', 'resource_traps', 'validation_limits', 'allocation_failure', 'helper', 'part', 'seed_read', 'output_write', 'output_write_policy', 'part_output_read', 'integer_division', 'integer_remainder'], 'effect_rules')
     require(effect['intrinsic_scope'] == 'operation_excluding_arguments_and_resources' and effect['argument_effects'] == 'evaluated_before_operation_in_caller_stream', 'effect scope')
-    strings(effect['resource_traps'], 'resource traps', {'fuel_exhausted', 'call_depth_limit', 'generation_data_limit', 'work_limit', 'cancelled', 'deadline_exceeded'})
+    strings(effect['resource_traps'], 'resource traps', {'call_depth_limit', 'stream_stack_limit', 'generation_data_limit', 'cancelled'})
     strings(effect['validation_limits'], 'validation limits', {'operand_stack_limit'})
     boolean(effect['allocation_failure'], 'allocation failure')
     for key in ['helper', 'part', 'seed_read', 'output_write', 'part_output_read', 'integer_division', 'integer_remainder']:

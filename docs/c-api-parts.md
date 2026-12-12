@@ -1,12 +1,11 @@
 # Part geometry and signatures
 
 Static part output ranges and counts refer to the public structured-output
-table, including API 0.5 [dynamic part lists](c-api-part-outputs.md). Internal
-mask/layer exports remain separate. Existing point/rect/circle tags keep their
-values, and every declared public slot keeps its stored owner/order.
+table, including [dynamic part lists](c-api-part-outputs.md). Internal
+mask/layer exports are separate. Every declared public slot keeps its stored
+owner and order.
 
-API 0.4 provides the loaded executable's stored part table through checked
-queries. `IPROP_CAP_PART_REFLECTION` advertises these implemented operations.
+Checked queries provide the loaded executable's stored part table. `IPROP_CAP_PART_REFLECTION` advertises these implemented operations.
 They do not execute the VM, reconstruct source import paths or grant host
 overrides of part inputs. Root parameters and
 [checked generation](c-api-checked.md#checked-generation-generate_ex) are
@@ -103,4 +102,3 @@ if (iprop_program_part_count(program, &count, NULL) == IPROP_EX_OK) {
 
 These queries work with either legacy-loaded or checked-loaded program handles,
 with debug present or stripped and compressed or plain containers.
-Checked and untyped entry points use the current API 0.4 layouts.

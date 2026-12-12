@@ -130,7 +130,7 @@ TEST_CASE("point literals reject invalid static data and trap on invalid runtime
     }
 }
 
-TEST_CASE("point builders support 256 pairs and constants share quota and fuel", "[point-distribution]") {
+TEST_CASE("point builders support 256 pairs and constants share quota", "[point-distribution]") {
     std::string literal = "weighted{";
     for (int i=0;i<256;++i) { if(i)literal+=","; literal+=std::to_string(16777217+i)+":1"; } literal += "}";
     for (const bool optimize : {false,true}) {
@@ -140,37 +140,28 @@ TEST_CASE("point builders support 256 pairs and constants share quota and fuel",
     }
     const auto file = loadFile(compileChecked(assetPoints("const distribution d=weighted{1:1,2:1} const sampler<i32> s=sampler(1 to 2 with d) "
         "const list<distribution> ds=[d,d]", "copy=d desc=s items=ds"),false));
-    detail::Execution ex(file); ex.frames.push_back({}); ex.fuel=100; ex.frame().stream=26;
+    detail::Execution ex(file); ex.frames.push_back({}); ex.frame().stream=26;
     REQUIRE(detail::stepPointDistributions(ex,{Opcode::ConstDistribution,0,0}));
-    CHECK(ex.resources.bytes == ResourceArena::distributionBytes(2)); CHECK(ex.fuel == 98);
-    REQUIRE(detail::stepPointDistributions(ex,{Opcode::ConstDistribution,0,0})); CHECK(ex.fuel == 98);
+    CHECK(ex.resources.bytes == ResourceArena::distributionBytes(2));
+    REQUIRE(detail::stepPointDistributions(ex,{Opcode::ConstDistribution,0,0}));
     REQUIRE(detail::stepSamplers(ex,{Opcode::ConstSampler,0,0}));
     CHECK(ex.resources.bytes == ResourceArena::distributionBytes(2)+ResourceArena::descriptionBytes());
     REQUIRE(detail::stepCollections(ex,{Opcode::ConstList,0,0}));
     CHECK(ex.resources.bytes == ResourceArena::distributionBytes(2)+ResourceArena::descriptionBytes()+ResourceArena::listBytes(2));
     CHECK(ex.frame().stream == 26);
-    detail::Execution full(file); full.frames.push_back({}); full.fuel=1000; full.resources.charge(kMaxGenerationData-1);
+    detail::Execution full(file); full.frames.push_back({}); full.resources.charge(kMaxGenerationData-1);
     CHECK_THROWS_AS(detail::stepCollections(full,{Opcode::ConstList,0,0}),Trap);
     CHECK(full.resources.distributionConstants.empty()); CHECK(full.resources.constants.empty());
     full.push(i32{256}); CHECK_THROWS_AS(detail::stepPointDistributions(full,{Opcode::DistributionBegin,0,4}),Trap);
 }
 
-TEST_CASE("point distribution pools and unreachable opcodes reject corrupt and old files", "[point-distribution]") {
+TEST_CASE("point distribution pools reject corrupt files", "[point-distribution]") {
     const auto bytes = compileChecked(assetPoints("const distribution d=weighted{1:1,2:2}","p={1 to 2 with d,0}"),false);
     const auto file = loadFile(bytes); const auto offset = file.layout.find(SectionId::Distributions)->offset;
     for (const auto& [at,value] : std::initializer_list<std::pair<std::size_t,u32>>{
         {offset,65537},{offset+4,0},{offset+4,0x01000204},{offset+8,2},{offset+8,0x10000},
         {offset+12,2},{offset+16,0xffffffff},{offset+24,1}}) {
         auto bad=bytes; patch32(bad,at,value); CHECK_THROWS_AS(loadFile(bad),FormatError);
-    }
-    for (u16 minor=1;minor<6;++minor) {auto bad=bytes;bad[6]=static_cast<u8>(minor);CHECK_THROWS_AS(loadFile(bad),FormatError);}
-    for (const auto& instruction : {"const.distribution 0","distribution.begin 4","distribution.append 0","distribution.end"}) {
-        const auto dead=assemble("meta: size=1x1\nfn draw ( ) -> ( ):\nreturn\nnop\nendfn\n");
-        auto bad=dead; const auto at=loadFile(bad).code.entry().fileOffset+4;
-        const auto opcode = instruction[0]=='c' ? Opcode::ConstDistribution : instruction==std::string("distribution.begin 4") ? Opcode::DistributionBegin :
-            instruction==std::string("distribution.append 0") ? Opcode::DistributionAppend : Opcode::DistributionEnd;
-        bad[at]=static_cast<u8>(opcode);
-        for (u16 minor=1;minor<6;++minor) {bad[6]=static_cast<u8>(minor);CHECK_THROWS_AS(validate(loadFile(bad)),FormatError);}
     }
 }
 
@@ -182,7 +173,7 @@ TEST_CASE("weighted formats point comments without changing effects", "[point-di
     for (const bool optimize : {false,true}) CHECK(stripDebug(compileChecked(source,optimize)) == stripDebug(compileChecked(formatted,optimize)));
 }
 
-TEST_CASE("point draws preserve caller and part streams and preflight processing fuel", "[point-distribution]") {
+TEST_CASE("point draws preserve caller and part streams", "[point-distribution]") {
     const auto child = ips::parse("asset child{size 1x1 const distribution d=weighted{1:75,2:20,3:5} output point p draw{p={1 to 3 with d,1 to 3 with d}}}");
     const auto root = ips::parse("import child from \"child.ips\" "+assetPoints("const distribution shape=weighted{10:1,20:1}",
         "before=seed child.draw(seed,at={0,0}) p={seed==before,10 to 20 with shape}"));
@@ -199,23 +190,22 @@ TEST_CASE("point draws preserve caller and part streams and preflight processing
         }
     }
     const auto file=loadFile(reference);
-    for (const u64 fuel : {u64{3},u64{4}}) {
-        detail::Execution ex(file);ex.frames.push_back({});ex.fuel=fuel;ex.frame().stream=26;
+    {
+        detail::Execution ex(file);ex.frames.push_back({});ex.frame().stream=26;
         ex.push(i32{10});ex.push(i32{20});ex.push(weighted({{i32{10},i32{1}},{i32{20},i32{1}}}));
-        if(fuel==3) CHECK_THROWS_AS(detail::stepSeeded(ex,{Opcode::RngIntWith,0,0}),Trap);
-        else {CHECK(detail::stepSeeded(ex,{Opcode::RngIntWith,0,0}));CHECK(ex.fuel==0);CHECK(std::get<i32>(ex.pop())==20);}
+        CHECK(detail::stepSeeded(ex,{Opcode::RngIntWith,0,0}));CHECK(std::get<i32>(ex.pop())==20);
         CHECK(ex.frame().stream==26u+0x9e3779b9u);
     }
-    detail::Execution reversed(file);reversed.frames.push_back({});reversed.fuel=100;reversed.frame().stream=26;
+    detail::Execution reversed(file);reversed.frames.push_back({});reversed.frame().stream=26;
     reversed.push(i32{20});reversed.push(i32{10});reversed.push(weighted({{i32{10},i32{1}}}));
     CHECK_THROWS_AS(detail::stepSeeded(reversed,{Opcode::RngIntWith,0,0}),Trap);CHECK(reversed.frame().stream==26);
-    detail::Execution empty(file);empty.frames.push_back({});empty.fuel=100;empty.frame().stream=26;
+    detail::Execution empty(file);empty.frames.push_back({});empty.frame().stream=26;
     empty.push(i32{99});empty.push(i32{99});empty.push(weighted({{i32{10},i32{1}}}));
     CHECK_THROWS_AS(detail::stepSeeded(empty,{Opcode::RngIntWith,0,0}),Trap);
-    CHECK(empty.frame().stream==26u+0x9e3779b9u);CHECK(empty.fuel==98);
+    CHECK(empty.frame().stream==26u+0x9e3779b9u);
 }
 
-TEST_CASE("mixed legacy and point distribution records retain transport and exact pool identities", "[point-distribution]") {
+TEST_CASE("mixed parametric and weighted distribution records retain transport and exact pool identities", "[point-distribution]") {
     const std::string declarations="const distribution points=weighted{lo:50,2:20,3:20,4:10} const i32 lo=1 "
         "const distribution same=weighted{1:50,2:20,3:20,4:10} const distribution typed=weighted{1.0:50,2:20,3:20,4:10} "
         "const list<distribution> descriptions=[gaussian(0,2),points,beta(2,3,0,5),same,typed]";

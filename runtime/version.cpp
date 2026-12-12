@@ -3,7 +3,7 @@
 namespace iprop {
 
 const char* versionString() noexcept {
-    return "1.1.0";
+    return "2.0.0";
 }
 
 } // namespace iprop

@@ -10,7 +10,7 @@ int main(){
         bool success=false;
         for(std::size_t at=0;at<2048;++at){const auto baseline=live;
             {
-                detail::Execution ex(file);ex.fuel=1000000000;ex.target=RenderTarget::create(1,1,{2,3});
+                detail::Execution ex(file);ex.target=RenderTarget::create(1,1,{2,3});
                 const auto source=path==5?geometry_fixture::fractional(ex):geometry_fixture::holes(ex);
                 const auto bytes=ex.resources.bytes;std::shared_ptr<const GeometryData> result;LayerValue layer;
                 arm(at,mode);

@@ -51,11 +51,13 @@ namespace InfiniteProps
         /// <summary>The name under which Unity's 2D lit sprite shaders sample a normal map.</summary>
         public const string NormalMapProperty = "_NormalMap";
 
-        /// <summary>Creates a caller-owned linear texture with the exact bytes,
-        /// rows flipped for Unity like the main image. A normal map keeps its
-        /// meaning: green still points up on the displayed sprite, the
-        /// convention Unity expects, and alpha 255 lets UnpackNormal read it.</summary>
-        public Texture2D ToTexture2D() => GeneratedImage.Upload(Rgba, Width, Height, RowStride, true);
+        /// <summary>Creates a caller-owned texture with the exact bytes, rows
+        /// flipped for Unity like the main image. A normal map uploads as linear
+        /// data and keeps its meaning: green still points up on the displayed
+        /// sprite, the convention Unity expects, and alpha 255 lets UnpackNormal
+        /// read it. Roughness, metallic and AO maps upload as linear data too; an
+        /// emission map uploads as a colour (sRGB), like the main image.</summary>
+        public Texture2D ToTexture2D() => GeneratedImage.Upload(Rgba, Width, Height, RowStride, Kind != ImageKind.Emission);
 
         /// <summary>Binds a normal texture made by <see cref="ToTexture2D"/> to a
         /// sprite renderer through its property block, so a lit 2D material

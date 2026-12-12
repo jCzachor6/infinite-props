@@ -128,17 +128,16 @@ void IpropAsset::_bind_methods() {
                          &IpropAsset::generate, DEFVAL(0), DEFVAL(0), DEFVAL(Dictionary()));
     ClassDB::bind_method(D_METHOD("get_size"), &IpropAsset::get_size);
     ClassDB::bind_method(D_METHOD("get_origin"), &IpropAsset::get_origin);
-    ClassDB::bind_method(D_METHOD("get_fuel"), &IpropAsset::get_fuel);
     ClassDB::bind_method(D_METHOD("get_outputs"), &IpropAsset::get_outputs);
     ClassDB::bind_method(D_METHOD("get_part_outputs"), &IpropAsset::get_part_outputs);
     ClassDB::bind_method(D_METHOD("get_output_slots"), &IpropAsset::get_output_slots);
     ClassDB::bind_method(D_METHOD("get_resources"), &IpropAsset::get_resources);
-    ClassDB::bind_method(D_METHOD("get_work"), &IpropAsset::get_work);
     ClassDB::bind_method(D_METHOD("get_last_error"), &IpropAsset::get_last_error);
     ClassDB::bind_method(D_METHOD("get_resource", "id"), &IpropAsset::get_resource);
     ClassDB::bind_method(D_METHOD("get_declared_images"), &IpropAsset::get_declared_images);
     ClassDB::bind_method(D_METHOD("get_images"), &IpropAsset::get_images);
     ClassDB::bind_method(D_METHOD("get_normal_image"), &IpropAsset::get_normal_image);
+    ClassDB::bind_method(D_METHOD("get_image", "kind"), &IpropAsset::get_image);
     ClassDB::bind_method(D_METHOD("set_derive_normal", "enabled"), &IpropAsset::set_derive_normal);
     ClassDB::bind_method(D_METHOD("get_derive_normal"), &IpropAsset::get_derive_normal);
     ClassDB::bind_method(D_METHOD("set_normal_depth", "value"), &IpropAsset::set_normal_depth);
@@ -148,12 +147,22 @@ void IpropAsset::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_normal_detail", "value"), &IpropAsset::set_normal_detail);
     ClassDB::bind_method(D_METHOD("get_normal_detail"), &IpropAsset::get_normal_detail);
     BIND_CONSTANT(IMAGE_NORMAL);
+    BIND_CONSTANT(IMAGE_ROUGHNESS);
+    BIND_CONSTANT(IMAGE_METALLIC);
+    BIND_CONSTANT(IMAGE_AO);
+    BIND_CONSTANT(IMAGE_EMISSION);
+    BIND_CONSTANT(IMAGE_TRANSMISSION);
+    BIND_CONSTANT(IMAGE_SUBSURFACE);
+    BIND_CONSTANT(IMAGE_THICKNESS);
+    BIND_CONSTANT(IMAGE_CLEARCOAT);
+    BIND_CONSTANT(IMAGE_CLEARCOAT_ROUGHNESS);
+    BIND_CONSTANT(IMAGE_SPECULAR);
+    BIND_CONSTANT(IMAGE_ANISOTROPY);
     BIND_CONSTANT(SOURCE_AUTHORED);
     BIND_CONSTANT(SOURCE_DERIVED);
 
     ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "size"), "", "get_size");
     ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "origin"), "", "get_origin");
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "fuel"), "", "get_fuel");
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "inputs"), "", "get_inputs");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "outputs"), "",
                  "get_outputs");
@@ -162,7 +171,6 @@ void IpropAsset::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "output_slots"), "",
                  "get_output_slots");
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "resources"), "", "get_resources");
-    ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "work"), "", "get_work");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "last_error"), "", "get_last_error");
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "declared_images"), "", "get_declared_images");
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "images"), "", "get_images");
@@ -218,13 +226,12 @@ Error IpropAsset::load_file(const String& path) {
     part_outputs_ = Dictionary();
     output_slots_ = Array();
     resources_ = Array();
-    work_ = Dictionary(); last_error_ = Dictionary();
+    last_error_ = Dictionary();
     images_ = Array();
     normal_ = Ref<Image>();
     size_ = Vector2i(static_cast<int>(meta.size_x),
                      static_cast<int>(meta.size_y));
     origin_ = Vector2(meta.origin_x, meta.origin_y);
-    fuel_ = static_cast<int64_t>(meta.fuel);
     emit_changed();
     return OK;
 }
@@ -305,6 +312,14 @@ Error IpropAsset::set_input(const String& name, const Variant& value) {
     }
     emit_changed();
     return OK;
+}
+
+Ref<Image> IpropAsset::get_image(int64_t kind) const {
+    for (int64_t i = 0; i < images_.size(); ++i) {
+        const Dictionary entry = images_[i];
+        if (static_cast<int64_t>(entry["kind"]) == kind) return entry["image"];
+    }
+    return Ref<Image>();
 }
 
 Array IpropAsset::get_declared_images() const {
@@ -394,13 +409,7 @@ Ref<Image> IpropAsset::generate(int64_t seed, int64_t width, int64_t height, con
             return invalid("execution limit keys must be strings");
         const String name = key;
         const Variant value = limits[key];
-        if (name == "work_limit" || name == "timeout_ns") {
-            if (value.get_type() != Variant::INT || static_cast<int64_t>(value) < 0)
-                return invalid("execution counters must be nonnegative int values");
-            const auto count = static_cast<uint64_t>(static_cast<int64_t>(value));
-            if (name == "work_limit") execution.work_limit = count;
-            else execution.timeout_ns = count;
-        } else if (name == "cancellation") {
+        if (name == "cancellation") {
             if (value.get_type() != Variant::OBJECT)
                 return invalid("cancellation requires IpropCancellation");
             cancellation = Ref<IpropCancellation>(Object::cast_to<IpropCancellation>(static_cast<Object*>(value)));
@@ -525,13 +534,6 @@ Ref<Image> IpropAsset::generate(int64_t seed, int64_t width, int64_t height, con
     Array candidate_resources;
     if (iprop::backend::copyResources(result, stores, failure.get()) != IPROP_EX_OK ||
         !resourceValues(stores, candidate_resources)) return readFailure();
-    iprop_work_stats_ex stats;
-    if (iprop_work_stats_ex_init(&stats, sizeof(stats)) != IPROP_EX_OK ||
-        iprop_result_query_work(result, &stats, failure.get()) != IPROP_EX_OK) return readFailure();
-    Dictionary candidate_work;
-    candidate_work["budget"] = static_cast<int64_t>(stats.work_budget);
-    candidate_work["remaining"] = static_cast<int64_t>(stats.work_remaining);
-    candidate_work["used"] = static_cast<int64_t>(stats.work_used);
     // Images published beside the main one, each an owned Godot Image.
     std::vector<iprop::backend::AuxImage> auxiliary;
     if (iprop::backend::copyAuxImages(result, auxiliary, failure.get()) != IPROP_EX_OK) return readFailure();
@@ -564,7 +566,6 @@ Ref<Image> IpropAsset::generate(int64_t seed, int64_t width, int64_t height, con
     part_outputs_ = candidate_parts;
     output_slots_ = candidate_slots;
     resources_ = candidate_resources;
-    work_ = candidate_work;
     return candidate_image;
     } catch (const std::exception&) { return readFailure(); }
 }

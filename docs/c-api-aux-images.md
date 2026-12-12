@@ -1,12 +1,13 @@
-# Auxiliary images and normal maps (C API 0.7, ABI 0.5)
+# Auxiliary images, normal and material maps
 
-A generation can publish images beside the main one. The first kind is the
-**normal map** of a prop whose root asset declares `output normal`; see
-[relief and normal maps](language/relief.md) for authoring and the
-[normal map contract](../spec/normal-maps-v1.1.md) for the exact bytes.
-`IPROP_CAP_AUX_IMAGES` (bit 21) advertises the queries and
-`IPROP_CAP_DERIVED_NORMAL` (bit 22) the derived fallback. Both use API 0.7 on
-ABI line 0.5: existing structures, enums and layouts are unchanged.
+A generation can publish images beside the main one: the **normal map** of a
+prop whose root asset declares `output normal`, then its **material maps**
+([the kinds](#reading-a-material-map)). See
+[relief and normal maps](language/relief.md) and
+[material maps](language/material-maps.md) for authoring, and the
+[map contract](../spec/maps.md) for the exact bytes. `IPROP_CAP_AUX_IMAGES` (bit 21) advertises the
+queries, `IPROP_CAP_DERIVED_NORMAL` (bit 22) the derived fallback and
+`IPROP_CAP_MATERIAL_MAPS` (bit 23) the material map kinds.
 
 ```c
 uint32_t index;
@@ -26,11 +27,11 @@ authored image.
 ## What a program declares
 
 `iprop_program_aux_image_count` and `iprop_program_aux_image_get` describe the
-images a loaded program can publish: none, or the one normal output of its root
-asset, with its kind and exact name. Normal outputs of linked parts are internal
-and are not listed. A declaration is a promise of at most one image: a
-generation that never assigns the output publishes none, so use the result
-queries to index a result.
+images a loaded program can publish: the image outputs of its root asset, at
+most one of each kind, in kind order, with their kinds and exact names. Image
+outputs of linked parts are internal and are not listed. A declaration is a
+promise of at most one image: a generation that never assigns the output
+publishes none, so use the result queries to index a result.
 
 ## What a result carries
 
@@ -42,7 +43,7 @@ queries to index a result.
 | Field | Meaning |
 | --- | --- |
 | `image_index` | Position in the result's list |
-| `kind` | `IPROP_AUX_IMAGE_NORMAL` (1) |
+| `kind` | `IPROP_AUX_IMAGE_NORMAL` (1) or a [material map](#reading-a-material-map) (2 and up); a result lists them in kind order |
 | `source` | `IPROP_AUX_IMAGE_AUTHORED` (1): painted by the program. `IPROP_AUX_IMAGE_DERIVED` (2): made by the runtime on request |
 | `name` | The output's name, or `normal` for a derived image; byte-counted UTF-8 without a terminator |
 | `width`, `height` | Those of the main image, including size overrides |
@@ -72,6 +73,30 @@ use the main image's alpha for coverage.
 - The map is in the image's own axes. A sprite drawn mirrored or rotated needs
   the same transform applied to the decoded vector.
 
+## Reading a material map
+
+| Kind | Value | Holds | Where the prop painted nothing | glTF and Bevy read |
+| --- | --- | --- | --- | --- |
+| `IPROP_AUX_IMAGE_ROUGHNESS` | 2 | one value in R, G and B: 0 a mirror, 255 matt | 255 | green of the metallic-roughness texture |
+| `IPROP_AUX_IMAGE_METALLIC` | 3 | one value in R, G and B: 0 not metal, 255 metal | 0 | blue of the metallic-roughness texture |
+| `IPROP_AUX_IMAGE_AO` | 4 | one value in R, G and B: 0 no ambient light, 255 all of it | 255 | red of the occlusion texture |
+| `IPROP_AUX_IMAGE_EMISSION` | 5 | the colour of the glow | black | the emissive texture (sRGB) |
+| `IPROP_AUX_IMAGE_TRANSMISSION` | 6 | one value in R, G and B: 0 opaque, 255 all light passes through | 0 | red (`KHR_materials_transmission`; Bevy `specular_transmission_texture`) |
+| `IPROP_AUX_IMAGE_SUBSURFACE` | 7 | one value in R, G and B: 0 none, 255 all light scatters through | 0 | alpha (`KHR_materials_diffuse_transmission`; Bevy `diffuse_transmission_texture`): copy red there |
+| `IPROP_AUX_IMAGE_THICKNESS` | 8 | one value in R, G and B: 0 a thin film, 255 the full thickness | 255 | green (`KHR_materials_volume`; Bevy `thickness_texture`) |
+| `IPROP_AUX_IMAGE_CLEARCOAT` | 9 | one value in R, G and B: 0 no coat, 255 a full coat | 0 | red (`KHR_materials_clearcoat`; Bevy `clearcoat_texture`) |
+| `IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS` | 10 | one value in R, G and B: 0 a mirror coat, 255 a matt coat | 255 | green (`KHR_materials_clearcoat`; Bevy `clearcoat_roughness_texture`) |
+| `IPROP_AUX_IMAGE_SPECULAR` | 11 | one value in R, G and B: 0 no reflection, 255 the usual reflection | 255 | alpha (`KHR_materials_specular`; Bevy `specular_texture`): copy red there |
+| `IPROP_AUX_IMAGE_ANISOTROPY` | 12 | a direction in R and G, as a normal map's, and the strength in B | strength 0 | R, G and B as published (`KHR_materials_anisotropy`; Bevy `anisotropy_texture`) |
+
+Every map but emission is linear data: upload it like a normal map, without
+an sRGB transfer. A map that holds one value keeps it in R, G and B, so any
+channel reads it. Emission is a colour encoded like the main image's, so
+upload it as sRGB. Alpha is 255 in every pixel. A renderer that reads a value
+from another channel, or packs maps, such as glTF's occlusion (R), roughness
+(G) and metallic (B), copies the red channel of each into its slot. A host
+that does not know a kind skips it.
+
 ## Derived normal image
 
 A program that declares no normal output publishes none. A host that still
@@ -100,10 +125,8 @@ apart.
 
 An initialized request is the recommended one. `flags` must be zero and a
 shorter prefix leaves the absent fields at their defaults. The derived image is
-as deterministic as the main image. It spends no fuel and leaves the main
-image, outputs and fuel statistics as they would be without the request; its
-work is charged to the generation's work budget, and the deadline and
-cancellation of the call apply. It is an approximation from colours: lighting
+as deterministic as the main image. It leaves the main image and outputs as
+they would be without the request, and the cancellation of the call applies. It is an approximation from colours: lighting
 painted into the image turns into relief. Prefer authored relief where the
 asset provides it.
 
@@ -121,6 +144,6 @@ flags, an index outside the list and a kind with no image return
 unreadable or short descriptor, nonzero flags or a value outside its range is
 `IPROP_EX_E_ARGUMENT` at the `ARGUMENTS` stage, and `*out_result` is untouched.
 An image whose derivation would need more than 64 MiB of scratch fails the
-generation with `IPROP_EX_E_OOM`; exhausting the work budget, the deadline or a
-cancellation during derivation fails it like the same event during execution.
+generation with `IPROP_EX_E_OOM`; a cancellation during derivation fails it
+like a cancellation during execution.
 No partial result is published.

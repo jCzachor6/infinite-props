@@ -29,8 +29,10 @@ fun GeneratedImage.toPremultipliedBitmap(): Bitmap {
 }
 
 /** The exact bytes of an auxiliary image, such as a normal map, for texture
- * upload or lossless export. They are data, not colour: upload them without
- * an sRGB conversion. Alpha is 255 everywhere, so nothing is premultiplied. */
+ * upload or lossless export. A normal, roughness, metallic or AO map is data,
+ * not colour: upload it without an sRGB conversion. An emission map is a
+ * colour encoded like the main image. Alpha is 255 everywhere, so nothing is
+ * premultiplied. */
 fun AuxiliaryImage.toBitmap(): Bitmap {
     val bitmap = Bitmap.createBitmap(width.toInt(), height.toInt(), Bitmap.Config.ARGB_8888)
     try {

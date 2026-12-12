@@ -160,8 +160,8 @@ int main(int argc, char** argv) {
         } else if (!write_pam(argv[2], &image)) {
             fprintf(stderr, "cannot write %s\n", argv[2]);
         } else {
-            printf("image=%" PRIu32 "x%" PRIu32 " fuel_used=%" PRIu64 "\n", image.width, image.height,
-                   stats.fuel_used);
+            printf("image=%" PRIu32 "x%" PRIu32 " output_elements=%" PRIu64 "\n", image.width, image.height,
+                   stats.output_element_count);
             success = 1;
         }
     }

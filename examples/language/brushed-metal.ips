@@ -1,0 +1,25 @@
+// A brushed metal disc: it was polished round in circles, so highlights
+// stretch along the circles. Each pixel stores the direction of the brush,
+// tangent to its circle, and how strongly the highlight stretches.
+asset disc {
+  size 32x32
+  output anisotropy brushed
+
+  draw {
+    oval(16, 16, 15, 15, #9aa4ac)
+
+    // Directions belong in a direction capture, as a normal map's do.
+    layer strokes(encoding = surface.normal) {
+      for y in 1..31 {
+        for x in 1..31 {
+          dx = x - 16
+          dy = y - 16
+          if (dx * dx + dy * dy <= 225 && (dx != 0 || dy != 0)) {
+            pixel(x, y, color.anisotropy(-dy, dx, 0.8))
+          }
+        }
+      }
+    }
+    brushed = strokes
+  }
+}

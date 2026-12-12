@@ -246,8 +246,7 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
 
     std::ostringstream out;
     out << "meta: size=" << meta.sizeX << "x" << meta.sizeY
-        << " origin=" << floatText(meta.origin.x) << "," << floatText(meta.origin.y)
-        << " fuel=" << meta.fuel << "\n";
+        << " origin=" << floatText(meta.origin.x) << "," << floatText(meta.origin.y) << "\n";
     for (const auto& input : meta.inputs) {
         out << inputEntryText(input, pool) << "\n";
     }
@@ -256,7 +255,8 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
     }
     const auto ownerText = [](u32 owner) { return owner == kRootParent ? std::string("root") : std::to_string(owner); };
     for (const auto& output : loaded.resourceExports)
-        out << "export: " << (output.normal ? "normal" : valueTypeName(output.type)) << ' ' << pool.strings.at(output.nameIndex)
+        out << "export: " << (output.image ? auxImageKindName(output.image) : valueTypeName(output.type)) << ' '
+            << pool.strings.at(output.nameIndex)
             << ' ' << ownerText(output.owner) << '\n';
     for (u32 f = 0; f < loaded.functionOwners.size(); ++f)
         out << "owner: " << names.functions[f] << ' ' << ownerText(loaded.functionOwners[f]) << '\n';

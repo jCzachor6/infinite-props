@@ -20,9 +20,6 @@ inline CallOutcome readExecutionRequest(const iprop_execution_limits_ex* descrip
     if (!descriptorSize(descriptor, size)) return CallOutcome::argument("execution limits are smaller than four bytes");
     if (readField<uint32_t>(descriptor, size, offsetof(iprop_execution_limits_ex, flags)))
         return CallOutcome::argument("execution limit flags are unsupported");
-    out.limits.workLimit = readField<uint64_t>(descriptor, size, offsetof(iprop_execution_limits_ex, work_limit));
-    out.limits.deadline = ExecutionLimits::deadlineAfter(
-        readField<uint64_t>(descriptor, size, offsetof(iprop_execution_limits_ex, timeout_ns)));
     const auto cancellation = readField<const iprop_cancellation*>(descriptor, size, offsetof(iprop_execution_limits_ex, cancellation));
     if (cancellation) out.limits.cancellation = cancellation->token;
     out.poll = readField<iprop_cancel_poll>(descriptor, size, offsetof(iprop_execution_limits_ex, poll));

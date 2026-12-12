@@ -8,7 +8,7 @@
 
 using namespace iprop;
 
-TEST_CASE("new keywords are reserved in every name position", "[keywords]") {
+TEST_CASE("keywords are reserved in every name position", "[keywords]") {
     for (const std::string word : {"const", "to", "with", "distribution", "sampler", "stepper", "weighted", "density", "layer", "mask", "clip"}) {
         INFO(word);
         const auto tokens = ips::lex(word + " " + word + "Count");
@@ -44,7 +44,7 @@ TEST_CASE("new keywords are reserved in every name position", "[keywords]") {
     }
 }
 
-TEST_CASE("reserved keyword syntax still formats and compiles without contextual lookahead", "[keywords]") {
+TEST_CASE("reserved keyword syntax formats and compiles without contextual lookahead", "[keywords]") {
     const std::string source = R"(asset t{size 2x2
       const distribution mass=weighted{1:1,2:1}
       const sampler<i32> drawCount=sampler(1 to 2 with mass)

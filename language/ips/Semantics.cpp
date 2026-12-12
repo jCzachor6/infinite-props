@@ -16,17 +16,20 @@
 namespace iprop::ips {
 namespace {
 
+const char* imageKindName(OutputKind kind) {
+    return kImageOutputWords[imageKindOf(kind) - 1];
+}
+
 ValueType outputValueType(OutputKind kind) {
     switch (kind) {
     case OutputKind::Point: return ValueType::Vec2;
     case OutputKind::Rect: return ValueType::Rect;
     case OutputKind::Circle: return ValueType::Circle;
     case OutputKind::Mask: return ValueType::Mask;
-    case OutputKind::Layer: return ValueType::Layer;
-    case OutputKind::Normal: return ValueType::Layer;
     case OutputKind::Part: return ValueType::Part2d;
+    case OutputKind::Layer:
+    default: return ValueType::Layer; // an image output is a layer slot
     }
-    return ValueType::Vec2;
 }
 
 // ---- the checker -----------------------------------------------------------
@@ -194,14 +197,15 @@ private:
             recover([&] { checkInputDefault(input); });
         }
 
-        bool normalDeclared = false;
+        std::set<unsigned> imagesDeclared;
         for (const auto& output : program_.asset.outputs) {
             if (atLimit()) return false;
             const bool valid = recover([&] {
                 declare("output", output.name, output.location, "an output");
-                // The host receives one normal image per generation.
-                if (output.kind == OutputKind::Normal && std::exchange(normalDeclared, true))
-                    error(output.location, "an asset declares at most one normal output");
+                // The host receives one image of each kind per generation.
+                if (isImageOutput(output.kind) && !imagesDeclared.insert(imageKindOf(output.kind)).second)
+                    error(output.location, output.kind == OutputKind::Normal ? std::string("an asset declares at most one normal output")
+                        : "an asset declares at most one " + std::string(imageKindName(output.kind)) + " map");
             });
             namespaceValid = valid && namespaceValid;
         }

@@ -24,7 +24,7 @@ to the documentation itself, implementations or other hosts, such as a note
 about an example the reference does not show; the paragraph stays in the book
 and the reference leaves it out.
 
-The schema 4 language export also supplies `source_rules.samplers.methods`
+The language export also supplies `source_rules.samplers.methods`
 from the same receiver-first registry used for typing and lowering. Sampler
 method signatures are separate from global `pick`; their receiver/count order
 and intrinsic effects must be propagated to docs, LLM reference and consumers.
@@ -49,7 +49,10 @@ visibility and restrictions. Every signature also has intrinsic `effects`;
 failures. Read these from the compiler export instead of maintaining a second
 signature/effect list. A callee or argument may have effects beyond an outer
 operation's intrinsic summary. The language-description contract explains
-the fields and links executable acceptance checks.
+the fields. CTest `compiler_language_effects` checks every exported signature
+for complete, consistent effects, and `compiler_language_contract` compiles
+valid and invalid sources through the real `--check --diagnostics=json`
+pipeline against the exported rules.
 
 Keep current cases consistent with the implemented language contract.
 Historical snapshots remain unchanged; give new expected failures separate
@@ -82,8 +85,8 @@ commit. Historical versions remain in their Git tags, rather than copies
 updated accidentally alongside the current chapters.
 
 Parameterized list types and collection rules are emitted from the shared type
-descriptors. Keep schema-4 readers, editor highlighting, fixed list overloads
-and the polygon variadic template aligned when extending collections.
+descriptors. Keep schema-4 readers, fixed list overloads and the polygon
+variadic template aligned when extending collections.
 
 Point distribution capabilities are emitted as `source_rules.point_distributions`,
 separate from global callable signatures. Update their schema, strict readers,
@@ -95,9 +98,9 @@ examples together when a family is added.
 integer rounding, immutable helper transfer,
 mode constants, cleanup, resource accounting and paint effects. Its limits and
 opcodes come from runtime constants and the opcode registry. The LLM reference
-default and maximum are fixed at 100 KiB through the 0.7 release.
+budget, its default and its maximum, is 128 KiB.
 
 `source_rules.masks` adds coverage views, A8 results, bounds, radius and disk
 rules, clip inheritance and normative logical sample costs. Keep the schema,
-strict reader, editor, overload argument names and real compiler probes aligned.
+strict reader, overload argument names and real compiler probes aligned.
 The mask/clip opcodes and limits come from the same runtime registries.

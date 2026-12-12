@@ -83,7 +83,7 @@ set_target_properties(iprop_godot PROPERTIES
 # library), ready for the Godot editor or the headless runs.
 set(IPROP_GODOT_PROJECT ${CMAKE_BINARY_DIR}/godot-project)
 file(MAKE_DIRECTORY ${IPROP_GODOT_PROJECT}/assets)
-foreach(file project.godot demo.tscn demo.gd conformance.gd pixel-corpus.gd part-outputs.gd normal-maps.gd)
+foreach(file project.godot demo.tscn demo.gd conformance.gd pixel-corpus.gd part-outputs.gd normal-maps.gd material-maps.gd)
     configure_file(${CMAKE_CURRENT_SOURCE_DIR}/project/${file}
                    ${IPROP_GODOT_PROJECT}/${file} COPYONLY)
 endforeach()
@@ -132,19 +132,28 @@ if(IPROP_BUILD_TESTS)
                     --script res://conformance.gd
                     -- ${CMAKE_BINARY_DIR}/capi-golden
                        ${CMAKE_SOURCE_DIR}/tests/golden)
-        set_tests_properties(godot_conformance PROPERTIES
-            DEPENDS capi_golden
-            TIMEOUT 120)
+        set_tests_properties(godot_conformance PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "godot conformance: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
         add_test(NAME godot_part_outputs COMMAND ${IPROP_GODOT_BINARY}
             --headless --log-file ${CMAKE_BINARY_DIR}/godot-part-outputs.log
             --path ${IPROP_GODOT_PROJECT} --script res://part-outputs.gd
             -- ${CMAKE_BINARY_DIR}/binding-fixtures)
-        set_tests_properties(godot_part_outputs PROPERTIES TIMEOUT 120)
+        # CTest passes on any one PASS expression, so one expression needs both lines.
+        set_tests_properties(godot_part_outputs PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Godot typed parts: PASS[^\n]*\nGodot execution controls: PASS"
+            FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
         add_test(NAME godot_normal_maps COMMAND ${IPROP_GODOT_BINARY}
             --headless --log-file ${CMAKE_BINARY_DIR}/godot-normal-maps.log
             --path ${IPROP_GODOT_PROJECT} --script res://normal-maps.gd
             -- ${CMAKE_BINARY_DIR}/binding-fixtures)
-        set_tests_properties(godot_normal_maps PROPERTIES TIMEOUT 120)
+        set_tests_properties(godot_normal_maps PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Godot normal maps: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
+        add_test(NAME godot_material_maps COMMAND ${IPROP_GODOT_BINARY}
+            --headless --log-file ${CMAKE_BINARY_DIR}/godot-material-maps.log
+            --path ${IPROP_GODOT_PROJECT} --script res://material-maps.gd
+            -- ${CMAKE_BINARY_DIR}/binding-fixtures)
+        set_tests_properties(godot_material_maps PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Godot material maps: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
     else()
         if(IPROP_GODOT STREQUAL "ON")
             message(FATAL_ERROR "Required Godot engine for conformance was not found")

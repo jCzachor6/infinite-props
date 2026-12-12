@@ -285,7 +285,7 @@ void Emitter::emitOutputWrite(const ips::Program* owner,
         ins(Opcode::OutMask, 0, resource());
         return;
     case ips::OutputKind::Layer:
-    case ips::OutputKind::Normal: // a flagged layer slot; the VM checks the encoding
+    default: // an image output is a layer slot; the VM checks the encoding
         emitExpr(value);
         ins(Opcode::OutLayer, 0, resource());
         return;

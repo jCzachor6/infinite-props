@@ -1,7 +1,6 @@
 # Output declarations before generation
 
-API 0.4 exposes the loaded program's output schema through checked count/get/find
-calls. `IPROP_CAP_OUTPUT_DECLARATIONS` advertises these implemented operations.
+Checked count/get/find calls expose the loaded program's output schema. `IPROP_CAP_OUTPUT_DECLARATIONS` advertises these implemented operations.
 They need no generation result and do not execute the VM. This capability does
 not provide parameters or new generated-value accessors. The separately
 advertised [part table](c-api-parts.md) identifies each part's contiguous output
@@ -17,7 +16,7 @@ range and owner for use with these same declaration accessors.
 ## Slots and owners
 
 All C API output counts, indices and static part output ranges count public
-structured slots: point/rect/circle and API 0.5 list-part outputs (kind 3).
+structured slots: point/rect/circle and list-part outputs (kind 3).
 Mask/layer exports use a separate internal table and add no host slot.
 A static part containing only those internal exports has output count zero.
 The old tags keep their values; [typed part results](c-api-part-outputs.md)
@@ -91,6 +90,6 @@ if (iprop_program_output_count(program, &count, NULL) == IPROP_EX_OK) {
 }
 ```
 
-Declarations are stored executable metadata. They remain available in format
-0.7 with debug stripped or present and in compressed or plain containers. Reflection works on both legacy-loaded and checked-loaded
+Declarations are stored executable metadata. They remain available with debug
+stripped or present and in compressed or plain containers. Reflection works on both legacy-loaded and checked-loaded
 program handles. No metadata is reconstructed from debug/source information.

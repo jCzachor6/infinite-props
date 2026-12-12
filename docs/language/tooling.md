@@ -12,7 +12,11 @@ pixels/outputs. `ipgen --normal-output normal.png` also writes the
 [normal map](relief.md) of a prop that publishes one, and `--derive-normal`
 asks the runtime to derive one from the finished image when it does not;
 `ipsheet --image normal` and `--image lit` show a seed grid of the maps or of
-the props lit through them. The `.ipa` assembly language is the VM-level tool format.
+the props lit through them. `--roughness-output` and the option of every
+other [material map](material-maps.md) (`--<kind>-output`, with hyphens for
+underscores) write the maps, and `ipsheet --image roughness` (or another map's
+kind) shows one.
+The `.ipa` assembly language is the VM-level tool format.
 For exact binary32 transport, assembly accepts `bits:0xXXXXXXXX` with eight
 hexadecimal digits wherever it accepts f32 constants/defaults/origins. `ipdis`
 uses this spelling for subnormals and nonfinite values, preserving NaN payloads
@@ -20,9 +24,9 @@ and signs. This assembly spelling is not an `.ips` literal; ordinary source
 arithmetic and constant evaluation can produce those values.
 
 `ipc --describe-language` exports the implemented source rules, restrictions,
-shared call signatures and independent product/language/format/C API/ABI
+shared call signatures and independent product, language, C API and ABI
 versions. See the [language-description contract](../language-description.md)
-for field meanings and executable acceptance cases.
+for field meanings.
 
 The documentation build also generates `LLM_REFERENCE.md`, the complete
 language for coding agents: the idioms chapter first, then the handbook's
@@ -112,17 +116,16 @@ None of this trivia affects execution or the byte/codepoint locations of
 syntax tokens.
 
 The C++ compilation API retains debug information so callers can select an
-artifact policy. The editor requests it for inspection; binary exports use
-production defaults. Optimization folds eligible constants, removes unused
-pure computations and compacts pools/locals while preserving image/output bits,
-RNG order, drawing effects and runtime traps. `--no-opt` exposes the reference
-lowering; emitted instruction counts and total fuel may differ.
+artifact policy; binary exports use production defaults. Optimization folds
+eligible constants, removes unused pure computations and compacts pools/locals
+while preserving image/output bits, RNG order, drawing effects and runtime
+traps. `--no-opt` exposes the reference
+lowering; emitted instruction counts may differ.
 
 ## Diagnostics
 
 Errors identify the file and one-based line/Unicode codepoint column; tabs
-count as one column. The VS Code extension maps these locations to UTF-16
-positions. Close misspellings suggest canonical names, including transpositions.
+count as one column. Close misspellings suggest canonical names, including transpositions.
 Parsing/type errors fail compilation without producing a valid executable.
 Runtime traps are distinct: the program can compile but a given invocation
 can exceed a resource limit or encounter invalid data.
@@ -131,22 +134,24 @@ can exceed a resource limit or encounter invalid data.
 
 <!-- example: ../../examples/language/errors/compound-local.ips -->
 
-## Execution limits
+A builtin's former spelling does not compile; its diagnostic names the current
+one.
 
-The compiler emits a default fuel budget of 25,000,000 in program metadata.
-The runtime applies the [current tariff](../../spec/fuel-v0.9.md) to old programs
-too; historical fuel totals are not guaranteed. Hosts independently control
-work (default 100,000,000), cancellation and monotonic deadlines through
-[execution limits](../execution-limits.md). Optimizations may reduce total fuel without
-changing image/output bits. A loop need not be statically bounded, but
-execution traps when fuel runs out.
+<!-- example: ../../examples/language/errors/renamed-builtin.ips -->
+
+## Cancellation
+
+A loop need not be statically bounded, and nothing limits how long a program
+runs: a program that never ends runs until the host cancels the generation
+through [cancellation](../execution-limits.md). Memory is bounded by the 64 MiB
+generation arena.
 
 Canvas dimensions are limited to 16384 per side in the reference runtime.
 Hosts may impose smaller limits on dimensions or total pixel counts.
 Binary pools/indices, function nesting, stream stacks
 and structured outputs also have bounds; see
-[validation and resource limits](../../spec/iprop-v0.8.md#14-validation-and-limits).
-Compressed v0.7 files bound both encoded and decoded size to 64 MiB.
+[validation and resource limits](../../spec/format.md#14-validation-and-limits).
+Compressed files bound both their encoded and decoded size to 64 MiB.
 Host-specific limits and invalid input values can reject an
 invocation before draw starts.
 
@@ -157,8 +162,9 @@ by the host; a partial image is not a successful generation result.
 
 <!-- llm: skip -->
 `--describe-language` separates each signature's intrinsic checks from its
-argument expressions and from `effect_rules.resource_traps`. Fuel exhaustion
-and the runtime call-depth limit can affect otherwise valid programs.
+argument expressions and from `effect_rules.resource_traps`. Cancellation,
+the generation arena, the stream stack and the runtime call-depth limit can
+affect otherwise valid programs.
 Operand-stack bounds are checked by executable validation; allocation failure
 is a host/resource failure rather than a signature's numeric precondition.
 

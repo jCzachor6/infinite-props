@@ -36,12 +36,9 @@ bin/
 !examples/portrait-sheet.png
 !examples/showcase/readme-collection.png
 !website/public/social-preview.png
-!website/public/catemon/social-preview.png
 
-# Editor / website
-editor/node_modules/
+# Website
 website/node_modules/
-editor/dist/
 website/dist/
 
 # HTML5 backend build outputs (rebuild with emcmake; see backends/html5/README.md)

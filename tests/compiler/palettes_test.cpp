@@ -246,10 +246,10 @@ asset t {
     // t = 0.75 → p = 1.5, i = 1, f = 0.5 → lerp(1, 4, 0.5) = 2.5.
     REQUIRE(fromIps.outputs[0].points[0].x == 2.5f);
 
-    // The historical hand-assembled linear .ipa reference for the f32 ramp.
-    // New compiler strategies must preserve its result, not its fuel.
+    // The hand-assembled linear .ipa reference for the f32 ramp.
+    // New compiler strategies must preserve its result.
     const std::string ipa = R"(
-meta: size=8x8 origin=0,0 fuel=1000000
+meta: size=8x8 origin=0,0
 output: point p
 fn draw (  ) -> ( ):
   locals: i32 f32 f32

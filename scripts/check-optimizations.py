@@ -87,9 +87,7 @@ def main():
                             reason = re.sub(r"byte offset [0-9]+", "byte offset <relocated>", generated.stderr)
                             outcomes.append({"status": generated.returncode, "reason": reason})
                         else:
-                            meta = json.loads(generated.stdout)
-                            meta.pop("fuel", None)  # source optimizations reduce instruction cost
-                            outcomes.append({"status": 0, "meta": meta,
+                            outcomes.append({"status": 0, "meta": json.loads(generated.stdout),
                                              "image": hashlib.sha256(png.read_bytes()).hexdigest()})
                     if outcomes[0] != outcomes[1]:
                         raise AssertionError(f"{source} {mode} seed {seed}: {outcomes}")

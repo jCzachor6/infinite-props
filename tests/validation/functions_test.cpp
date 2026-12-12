@@ -36,7 +36,7 @@ TEST_CASE("entry naming and signature violations") {
 
     // Uniform param typed wrongly (i32 instead of colour; stream at rel 25).
     {
-        const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0,
+        const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0,
                                       {{0, 2, {1, 2, 3, 255}, 0, 0}}, {});
         expectValidateError(fullFile(meta, pool, codeSection({drawSpec(retIns(), 0, {0})}, {})),
                             23, "signature");

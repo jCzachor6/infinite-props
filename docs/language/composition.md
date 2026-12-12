@@ -40,8 +40,8 @@ the slot's previous value and placement.
 
 Uniform overrides evaluate once in input declaration order, then seed and
 placement, regardless of named order. Transforms are compile-time constants.
-See [parts and D4 transforms](../../spec/iprop-v0.8.md#105-part-transforms)
-for geometry/bounds and [part instances](../../spec/iprop-v0.8.md#106-part-instances-section)
+See [parts and D4 transforms](../../spec/format.md#101-part-transforms)
+for geometry/bounds and [part instances](../../spec/format.md#102-part-instances-section)
 for output coordinates.
 
 The example reorders named arguments without changing evaluation. Omitted

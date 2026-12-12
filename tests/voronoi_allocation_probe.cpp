@@ -12,7 +12,7 @@ int main() {
         for(std::size_t at=0;at<512;++at) {
             const auto baseline=live;
             {
-                detail::Execution ex(file);ex.fuel=100000000;
+                detail::Execution ex(file);
                 std::shared_ptr<const GeometryData> data;
                 arm(at,mode);
                 try {
@@ -31,7 +31,7 @@ int main() {
         if(!success)return 5;
     }
     {
-        detail::Execution ex(file);ex.fuel=1000000;ex.frames.emplace_back();ex.frame().stack.reserve(4);
+        detail::Execution ex(file);ex.frames.emplace_back();ex.frame().stack.reserve(4);
         const auto data=detail::generatedVoronoi(ex,{0,0},{8,8},{});const auto bytes=ex.resources.bytes;
         allocations=0;failAt=0;persistent=true;armed=true;
         try {

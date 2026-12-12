@@ -1,0 +1,89 @@
+# Migrating from 1.1 to 2.0
+
+2.0 removes fuel, the work limit and the deadline. Nothing limits how long a
+program runs: a generation finishes, traps or is cancelled by its host. Sources
+compile unchanged, and a program compiled by 1.1 keeps its image, outputs and
+random streams on a 2.0 runtime. The [specification](../../spec/README.md)
+describes the current contract. The C API becomes **0.8** on ABI/SONAME
+**0.6**; the binary format has no version field.
+
+## Sources
+
+Every 1.1 source compiles under 2.0 to the same instructions. Only eight
+reserved bytes of the program's metadata differ: 1.1 stored the default fuel
+budget of 25,000,000 there, 2.0 stores zero.
+
+A program that never ends no longer stops by running out of fuel; it runs
+until its host cancels it. See [cancellation](tooling.md#cancellation).
+
+Two operations that only fuel bounded now have memory limits:
+
+| Operation | Limit |
+| --- | --- |
+| A list output | Each element charges 32 bytes to the 64 MiB generation data quota |
+| `stream.push` | A call already holding 512 saved streams traps with a stack-limit error (3004) |
+
+An `.ipa` assembly file cannot name a fuel budget: `ipa` reports
+`unknown meta key 'fuel'`. Delete `fuel=` from its `meta:` line.
+
+## Compiled programs
+
+A 2.0 runtime loads every program that 1.1 compiled and ignores its fuel
+budget. Its image, outputs and random streams stay the same; only a program
+that relied on running out of fuel behaves differently.
+
+A program compiled by 2.0 needs a 2.0 runtime: a 1.1 runtime rejects it while
+loading, with `fuel budget must be at least 1`. Ship the runtime before the
+assets.
+
+Runtime errors 3001 (out of fuel), 3015 (work limit) and 3017 (deadline) no
+longer occur. 3016 still reports a cancelled generation.
+
+## Hosts
+
+Rebuild against C API 0.8. The library is `libipropc.so.0.6`,
+`libipropc.0.6.dylib` or `ipropc-0.6.dll`, and CMake finds it with
+`find_package(iprop 2.0 CONFIG REQUIRED)`. A 2.0 wrapper refuses a 0.7 library
+when it loads.
+
+| C API 0.7 | C API 0.8 |
+| --- | --- |
+| `iprop_meta.fuel`, `iprop_program_info_ex` fuel fields | Removed |
+| `iprop_result_stats_ex` fuel fields | Removed; image bytes and output elements remain |
+| `iprop_execution_limits_ex.work_limit`, `.timeout_ns` | Removed; the cancellation handle and the poll remain |
+| `iprop_work_stats_ex`, `iprop_result_query_work` | Removed |
+
+The bindings follow the C API:
+
+| Binding | Change |
+| --- | --- |
+| Python | `generate()` loses `work_limit` and `timeout_ns`; metadata and statistics lose their fuel and work fields |
+| Swift | `ExecutionLimits(cancellation:)` only; `Metadata.fuel` and the fuel and work statistics are gone |
+| Kotlin | `ExecutionLimits(cancellation = token)` only; the fuel and work fields are gone |
+| Unity/C# | `new ExecutionLimits(token)` only; `Fuel`, `FuelBudget`, `FuelRemaining` and `FuelUsed` are gone |
+| Godot | The `limits` dictionary accepts only `cancellation`; `IpropAsset` loses `fuel` and `work` |
+| SFML | `ExecutionLimits` holds only the shared cancellation |
+| HTML5/WASM | `generate()` rejects `workLimit` and `timeoutMs`; results carry no `fuel` or `work` |
+
+[Cancellation](../execution-limits.md) lists each host's entry point.
+
+A result's auxiliary images can now include [material maps](material-maps.md),
+image kinds 2 and up, after the normal map. Select images by kind and skip
+kinds you do not know.
+
+## Tools
+
+- `ipgen` loses `--work-limit`, `--timeout-ms` and `--work-stats`. Its result
+  JSON reports no `fuel` and no `work`.
+- `ipdis` prints no `fuel=` in the metadata line.
+- `ipc --describe-language` writes schema 8; a reader of schema 7 must be
+  updated. The fuel fields are gone: `random_range.with.fuel`,
+  `surfaces.capture_fuel`, `surfaces.paint_fuel`,
+  `surfaces.blur.positive_sigma_fuel`, `normal_maps.fuel`,
+  `normal_maps.publication_fuel`, `masks.view_fuel`, `masks.algebra_fuel`,
+  `masks.morphology_fuel`, `masks.clip_write_fuel` and
+  `resource_exports.write_read_fuel`. The blur and normal-map `preflight` is
+  `shared_arena_before_filter`, and `effect_rules.resource_traps` lists
+  `call_depth_limit`, `stream_stack_limit`, `generation_data_limit` and
+  `cancelled`. `source_rules.material_maps` and `normal_maps.image_kind` are
+  new.

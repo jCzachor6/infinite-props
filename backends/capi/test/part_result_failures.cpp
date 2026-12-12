@@ -48,7 +48,7 @@ int main() {
             {
                 if(path<2) {
                     LoadedFile internal;internal.code.functions.emplace_back();detail::Execution ex(internal);
-                    ex.target=RenderTarget::create(16,16,{1,1});ex.frames.emplace_back();ex.fuel=1000000;
+                    ex.target=RenderTarget::create(16,16,{1,1});ex.frames.emplace_back();
                     ex.outputSlots.emplace_back();ex.outputSlots[0].kind=OutputKind::Part;ex.outputSlots[0].isList=true;
                     ex.slotOwner.push_back(detail::kNoPartIndex);
                     const auto part=detail::createPart(ex,Regions2dValue{geometry_fixture::holes(ex)},0);
@@ -93,7 +93,7 @@ int main() {
     }
     for(unsigned growing:{0u,1u})for(unsigned shortBy:{0u,1u}) {
         LoadedFile internal;internal.code.functions.emplace_back();detail::Execution ex(internal);
-        ex.target=RenderTarget::create(16,16,{1,1});ex.frames.emplace_back();ex.fuel=1000000;
+        ex.target=RenderTarget::create(16,16,{1,1});ex.frames.emplace_back();
         ex.outputSlots.emplace_back();ex.outputSlots[0].kind=OutputKind::Part;ex.outputSlots[0].isList=true;
         ex.slotOwner.push_back(detail::kNoPartIndex);
         const auto p=detail::createPart(ex,Regions2dValue{geometry_fixture::holes(ex)},0);

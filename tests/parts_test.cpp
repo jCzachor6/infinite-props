@@ -15,8 +15,8 @@ using namespace test_support;
 
 namespace {
 
-// Appends a full part.draw call to a body: seed, variant, archetype, atX,
-// atY (spec §9.10 stack order), using const-pool indices from the program.
+// Appends a full part.draw call to a body: seed, atX, atY, using const-pool
+// indices from the program.
 void pushPartCall(std::vector<u8>& body, u16 partIndex, u16 seedIdx = 0, u16 atXIdx = 0, u16 atYIdx = 0, u8 transform = 0) {
     append(body, {ins(0x10, 0, seedIdx), ins(0x11, 0, atXIdx), ins(0x11, 0, atYIdx), ins(0xA0, transform, partIndex)});
 }
@@ -33,7 +33,7 @@ GenerationResult runParts(const std::vector<u8>& drawBody,
     std::vector<FuncSpec> funcs;
     funcs.push_back({0, {}, {}, {}, drawBody});
     funcs.insert(funcs.end(), partFunctions.begin(), partFunctions.end());
-    const auto meta = metaSection(sizeX, sizeY, 0, 0, 1000000, false, {}, 0, 0, 0, {},
+    const auto meta = metaSection(sizeX, sizeY, 0, 0, false, {}, 0, 0, 0, {},
                                   rootOutputs);
     const auto pool = constSection(names, ints, floats, colors);
     const auto bytes = fullFile(meta, pool, codeSection(funcs, parts));
@@ -246,22 +246,21 @@ TEST_CASE("parts get their own stream; the caller's stream is untouched") {
 }
 
 TEST_CASE("parts receive only declared uniforms as params") {
-    // Part with a colour uniform "tint": it echoes variant/archetype and the
-    // tint's red channel through its outputs.
+    // Part with u32 uniforms "v" and "a" and a colour uniform "tint": it echoes
+    // v, a and the tint's red channel through its outputs.
     std::vector<u8> partBody;
-    append(partBody, {ins(0x13, 0, 0), ins(0x4D, 0, 0), ins(0x13, 0, 1), ins(0x4D, 0, 0), ins(0x90, 0, 0), retIns()}); // local.get 0 (variant); i32.to.f32; local.get 1 (archetype); i32.to.f32; out.point 0 (part slot)
+    append(partBody, {ins(0x13, 0, 0), ins(0x4D, 0, 0), ins(0x13, 0, 1), ins(0x4D, 0, 0), ins(0x90, 0, 0), retIns()}); // local.get 0 (v); i32.to.f32; local.get 1 (a); i32.to.f32; out.point 0 (part slot)
 
-    // Draw: part.draw with variant 3, archetype 4, tint uniform {200,...}.
-    // Stack order (spec §9.10): uniforms first (deepest), then seed,
-    // variant, archetype, atX, atY.
+    // Draw: part.draw with v 3, a 4, tint {200,...}. Stack order: uniforms
+    // first (deepest), then seed, atX, atY.
     std::vector<u8> drawBody;
-    append(drawBody, {ins(0x10, 0, 1), ins(0x10, 0, 2), ins(0x12, 0, 0), ins(0x10, 0, 0), ins(0x11, 0, 0), ins(0x11, 0, 0), ins(0xA0, 0, 0), retIns()}); // variant 3 (idx 1); archetype 4 (idx 2); tint (uniform); seed 0; atX 0; atY 0; part.draw 0
+    append(drawBody, {ins(0x10, 0, 1), ins(0x10, 0, 2), ins(0x12, 0, 0), ins(0x10, 0, 0), ins(0x11, 0, 0), ins(0x11, 0, 0), ins(0xA0, 0, 0), retIns()}); // v 3 (idx 1); a 4 (idx 2); tint (uniform); seed 0; atX 0; atY 0; part.draw 0
 
     const auto result = runParts(
         drawBody, {{kAnonymousName, {0, 0, 2}, {}, {}, partBody}},
         {{1, 8, 8, 0, 0, {{2, 4, {}, 0, 0}, {2, 5, {}, 0, 0}, {0, 2, {200, 5, 5, 255}, 0, 0}}, {{0, 0, 3}}}},
         {}, {"draw", "pupil", "tint", "echo", "v", "a"}, {0, 3, 4}, {0.f}, {{0, 0, 0, 255}});
-    // The part's echo output carries (variant, archetype) = (3, 4).
+    // The part's echo output carries (v, a) = (3, 4).
     REQUIRE(result.outputs.size() == 1);
     REQUIRE(result.outputs[0].name == "echo");
     REQUIRE(result.outputs[0].points[0].x == 3.f);
@@ -315,7 +314,7 @@ TEST_CASE("part.get without a part call traps") {
     std::vector<u8> drawBody;
     append(drawBody, {ins(0x96, 0, 0), retIns()});
 
-    const auto meta = metaSection(8, 8, 0, 0, 1000000, false, {}, 0, 0, 0, {}, {});
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {}, {});
     const auto pool = constSection({"draw", "pupil"}, {0}, {0.f}, {{0, 0, 0, 255}});
     const auto bytes = fullFile(meta, pool,
                                 codeSection({{0, {}, {}, {}, drawBody},

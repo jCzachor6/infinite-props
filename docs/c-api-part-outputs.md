@@ -1,15 +1,13 @@
-# Typed dynamic parts (C API 0.5, ABI 0.5)
+# Typed dynamic parts
 
 Negotiate `IPROP_CAP_PART_OUTPUTS` and `IPROP_CAP_RESULT_RESOURCES`. Load with
 `iprop_program_load_ex` and generate with `iprop_generate_ex`, setting
 `options.flags = IPROP_GENERATE_PART_OUTPUTS`. Any part declaration, including
 empty and uncalled slots, requires this explicit flag. Without it the checked
-generation returns `E_UNSUPPORTED` before execution or result allocation.
-This protects API 0.4 callers that use checked generation followed by an old
-image accessor. The flag is accepted for older programs too; unknown bits are
-`E_ARGUMENT`. Existing public
-structures, enums and ABI layouts are unchanged; the API feature version is
-0.5, while the ABI/install line remains 0.5. The current bundled API is 0.7; product/source are 1.1.0.
+generation returns `E_UNSUPPORTED` before execution or result allocation, so
+a caller that reads only the image never receives part outputs it does not
+expect. The flag is accepted for programs without part slots too; unknown bits
+are `E_ARGUMENT`.
 
 `iprop_result_output_count` and `iprop_result_output_find` cover every declared
 slot, including empty part lists and uncalled static instances. Query
@@ -77,8 +75,7 @@ The sized `iprop_result_query_image` works for all successful typed results.
 The legacy CLI JSON result similarly rejects a new part declaration before
 generation/image output. The explicit `ipgen --omit-part-outputs` preview option
 executes the whole generation and emits the PNG/ordinary outputs with
-`part_outputs_omitted: true`; it does not serialize part resources. There is no new generated-result serialization.
+`part_outputs_omitted: true`; it does not serialize part resources. There is no generated-result serialization.
 
 The normative program/ownership/quota rules are in the
-[part export contract](../spec/part-exports-v0.9.md). All seven maintained bindings expose typed results; an older binding must
-propagate unsupported errors. See [execution controls](execution-limits.md).
+[part export contract](../spec/parts.md#2-part-exports). All seven maintained bindings expose typed results. See [cancellation](execution-limits.md).

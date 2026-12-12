@@ -15,10 +15,13 @@ getting-started guide with the documentation, and the source page.
   also publishes a normal map (`output normal relief`): the rings are drawn a
   second time from the same point of the random stream, and `clump.ips`, asked
   with `facing=1`, paints the direction each leaf faces instead of its colour,
-  so the map is as crisp as the leaves. The pointer carries a lamp over the
-  forest and the page shades every tree from its map (`src/home.ts`): ambient
-  light plus the lamp's by how squarely each pixel faces it, in ten steps of
-  brightness; without a pointer over the forest every tree stays as generated;
+  so the map is as crisp as the leaves; a subsurface map (`output subsurface
+  glow`) lets light through the leaves, most at the rim, none in the gaps. The
+  pointer carries a lamp over the forest and the page shades every tree from
+  its maps (`src/home.ts`): ambient light plus the lamp's by how squarely each
+  pixel faces it, and the light the leaves let through, by the subsurface map
+  and tinted by the leaf, which lights a crown's shaded side near the lamp, in
+  ten steps of brightness; without a pointer over the forest every tree stays as generated;
   shown and
   downloadable beside a forest of 36 seeds (18 on a phone) with a re-roll
   button; recompile `public/intro/tree.iprop` with `ipc tree.ips -o tree.iprop`
@@ -51,15 +54,14 @@ getting-started guide with the documentation, and the source page.
   independently on the page. A dedicated worker keeps WASM generation off
   the animation thread. The button releases the preview, then generates and
   releases 50 fresh seeds in sequence, showing the completed count, mean
-  generation time and mean VM fuel for each part. When a run ends or auto
+  generation time and the mean time of each part. When a run ends or auto
   roll is stopped, a fresh preview settles on the stage once the last
   flight is over, ready for the next run. Preview generation,
   downloads and flight time are excluded from the averages. Reduced motion
   replaces flight and flapping with a short fade.
   The files and their byte sizes/hashes are in
   `examples/showcase/butterfly-benchmark.json`; `prepare.sh` copies them with
-  the existing showcase assets. The WASM build exports its actual VM fuel
-  counters and supports web workers.
+  the existing showcase assets. The WASM build supports web workers.
   **One strike, never the same twice**, between the forest and the live
   examples, plays `public/effects/lightning-strike.iprop`, the lightning strike
   from the iprop-asset-effects skill's examples (its source
@@ -78,19 +80,6 @@ getting-started guide with the documentation, and the source page.
   backends and the FAQ. A client-side section search sits in the docs
   sidebar (press `/`).
 - **Source** (`source.html`): the repository, the build and the layout.
-- **Catemon** (`catemon/index.html`, served as `/catemon/`): "What's your
-  Catemon?". A visitor types a name and meets its catemon, one of 27 kinds
-  drawn in the browser by `public/showcase/catemon-1.iprop` (`src/catemon.ts`,
-  `src/styles/catemon.css`). The seed is the 32-bit FNV-1a hash of the
-  season's prefix and the tidied name in lower case, so `/catemon/?name=Jakub`
-  is the same catemon everywhere and nothing is sent to a server; `?seed=123`
-  opens a plain seed, which is what "Surprise me" picks. The kinds, their
-  odds and their blurbs come from `showcase/catemon.json`. The page reveals
-  the catemon (at once with reduced motion), shares a 1080×1350 card drawn
-  on a canvas through the Web Share API or as a download with the link
-  copied, and keeps the first catemon of each kind in `localStorage`.
-  **Season 1 is frozen**: links name catemons by seed, so `catemon-1.iprop`
-  is never replaced (`examples/showcase/README.md`).
 - **Asset store**: available at [iprop.store](https://iprop.store/), linked from
   the navigation, footer and home-page buttons.
 
@@ -131,13 +120,9 @@ X/Twitter cards, crawl directives and JSON-LD to the static HTML. The home page
 identifies the website and software; documentation pages describe their content
 as technical articles. No client-side JavaScript is needed to read these tags.
 
-A page may have a card of its own (`SOCIAL` in `vite.config.ts`): the Catemon
-page uses `public/catemon/social-preview.png`. Every `?name=` link shares its
-one canonical URL, `/catemon/`, so search engines see a single page.
-
 The production build also emits `robots.txt` and `sitemap.xml`. Sitemap entries
 come from the same `PAGES` inventory as the Vite build; the home page uses `/`
-as its canonical URL, and a directory's `index.html` its directory. No synthetic modification dates are published.
+as its canonical URL. No synthetic modification dates are published.
 
 The shared 1200×630 card is `public/social-preview.png`. Its vector template is
 `templates/social-preview.svg`; regenerate it together with the README
@@ -192,7 +177,7 @@ this complete pipeline in its WASM job.
 | `src/butterfly.ts` | benchmark controls, live averages and canvas-part flight animation |
 | `src/lightning.ts` | the animated lightning strike: its inputs, seed, views, playback and the next seed |
 | `public/lightning-worker.js` | WASM rendering of the strike's frames, three passes each |
-| `public/butterfly-worker.js` | three-part WASM generation and measured fuel/time |
+| `public/butterfly-worker.js` | three-part WASM generation and measured time |
 | `src/site.ts` | the header and the mobile menu |
 | `src/styles/site.css` | every style of the site |
 | `scripts/build-docs.mjs` | Markdown rendering and generated search anchors |

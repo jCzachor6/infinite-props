@@ -76,13 +76,9 @@ MaskBounds boundsFromEdges(Execution& ex, i64 left, i64 top, i64 right, i64 bott
         static_cast<u32>(right - left), static_cast<u32>(bottom - top)};
 }
 
-std::shared_ptr<SurfaceBuffer> createMask(Execution& ex, const MaskBounds& bounds, u64 samples, u8 initial = 0) {
+std::shared_ptr<SurfaceBuffer> createMask(Execution& ex, const MaskBounds& bounds, u8 initial = 0) {
     const u64 count = static_cast<u64>(bounds.width) * bounds.height;
-    if (samples && count > std::numeric_limits<u64>::max() / samples)
-        ex.trap("fuel exhausted", ErrorReason::FuelExhausted);
     // Both zeroing and the normative logical work are reserved before allocation.
-    ex.spend(count);
-    ex.spend(count * samples);
     ex.allocateResource(maskBytes(bounds.width, bounds.height));
     auto buffer = ex.resources.makeSurface(maskBytes(bounds.width, bounds.height));
     buffer->format = SurfaceBuffer::Format::A8;
@@ -90,7 +86,7 @@ std::shared_ptr<SurfaceBuffer> createMask(Execution& ex, const MaskBounds& bound
     buffer->raster.height = bounds.height;
     buffer->raster.scaleX = ex.canvas().scaleX;
     buffer->raster.scaleY = ex.canvas().scaleY;
-    initializeWork(buffer->coverage, static_cast<std::size_t>(count), initial, *ex.workBudget);
+    initializeWork(buffer->coverage, static_cast<std::size_t>(count), initial, *ex.workMeter);
     return buffer;
 }
 
@@ -133,11 +129,7 @@ MaskValue noiseMask(Execution& ex, Vec2 origin, Vec2 size, i32 kind, Vec2 freque
     const auto bounds = boundsFromEdges(ex, left, top,
         std::max(left + 1, edge(end.x, scale.x, true)), std::max(top + 1, edge(end.y, scale.y, true)));
     const auto mode = static_cast<NoiseMode>(kind);
-    // Kernel units before the single whole-operation tariff: four lattice
-    // corners per octave, 25 Worley candidates, eight inner warp octaves.
-    const u64 samples = mode == NoiseMode::Cell || mode == NoiseMode::CellEdge ? 25u :
-        (mode == NoiseMode::Fbm || mode == NoiseMode::Ridge ? 4u * static_cast<u64>(octaves) : 4u);
-    auto buffer = createMask(ex, bounds, 1u + samples + (warpAmount == 0.f ? 0u : 32u));
+    auto buffer = createMask(ex, bounds);
     for (u32 y = 0; y < bounds.height; ++y) { ex.work(); for (u32 x = 0; x < bounds.width; ++x) {
         ex.work();
         const f32 localX = (static_cast<f32>(left + x) + 0.5f) / scale.x;
@@ -167,7 +159,7 @@ MaskValue algebra(Execution& ex, Opcode op, const MaskValue& a, const MaskValue*
             std::max(static_cast<i64>(ab.x) + ab.width, static_cast<i64>(bb.x) + bb.width),
             std::max(static_cast<i64>(ab.y) + ab.height, static_cast<i64>(bb.y) + bb.height));
     }
-    auto buffer = createMask(ex, bounds, 1);
+    auto buffer = createMask(ex, bounds);
     for (u32 y = 0; y < bounds.height; ++y) { ex.work(); for (u32 x = 0; x < bounds.width; ++x) {
         ex.work();
         const i64 px = static_cast<i64>(bounds.x) + x, py = static_cast<i64>(bounds.y) + y;
@@ -189,20 +181,18 @@ MaskValue morph(Execution& ex, const MaskValue& mask, i32 radius, bool expand) {
         static_cast<i64>(bounds.y) - radius, static_cast<i64>(bounds.x) + bounds.width + radius,
         static_cast<i64>(bounds.y) + bounds.height + radius);
     // The disk needs no temporary heap allocation outside the arena. A
-    // monotone integer boundary computes row extents and the logical count.
+    // monotone integer boundary computes the row extents.
     std::array<i32, 2 * kMaxMaskRadius + 1> halfWidths{};
-    u64 samples = 0;
     i32 horizontal = radius;
     for (i32 dy = 0; dy <= radius; ++dy) {
         ex.work();
         while (horizontal * horizontal + dy * dy > radius * radius) { ex.work(); --horizontal; }
         halfWidths[static_cast<std::size_t>(radius + dy)] = horizontal;
         halfWidths[static_cast<std::size_t>(radius - dy)] = horizontal;
-        samples += static_cast<u64>(2 * horizontal + 1) * (dy ? 2u : 1u);
     }
     const bool vanishes = !expand && (bounds.width <= static_cast<u32>(2 * radius) ||
         bounds.height <= static_cast<u32>(2 * radius));
-    auto buffer = createMask(ex, bounds, samples, expand || vanishes || radius > 1 ? 0 : 255);
+    auto buffer = createMask(ex, bounds, expand || vanishes || radius > 1 ? 0 : 255);
     if (vanishes) return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
     if (radius > 1) {
         // A disk is the union of horizontal intervals. A monotone deque finds
@@ -277,7 +267,6 @@ void Execution::beginClip() {
 }
 
 u8 clipCoverage(Execution& ex, i32 x, i32 y) {
-    ex.spendRaw(ex.target.clips.size());
     u8 coverage = 255;
     for (const auto& mask : ex.target.clips)
         { ex.work(); coverage = multiplyCoverage(coverage, maskCoverage(mask, x, y)); }
@@ -355,7 +344,6 @@ bool stepMasks(Execution& ex, Instruction ins) {
         const auto color = ex.popColor();
         const auto mask = ex.popMask();
         const auto bounds = maskBounds(mask);
-        ex.spend(static_cast<u64>(bounds.width) * bounds.height);
         const auto mode = resolveComposition(static_cast<CompositionMode>(ins.operand), ex.target.mode);
         const u64 rowSteps = 1u + static_cast<u64>(bounds.width);
         for (u32 y = 0; y < bounds.height; ++y) {
@@ -366,7 +354,7 @@ bool stepMasks(Execution& ex, Instruction ins) {
                 if (py < 0 || py >= target.height) continue;
                 const i64 first = std::max<i64>(0, -static_cast<i64>(bounds.x));
                 const i64 last = std::min<i64>(bounds.width, static_cast<i64>(target.width) - bounds.x);
-                PrepaidSteps polls{*ex.workBudget};
+                PrepaidSteps polls{*ex.workMeter};
                 for (i64 x = first; x < last; ++x) {
                     polls.step();
                     const i64 px = static_cast<i64>(bounds.x) + x;

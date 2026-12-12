@@ -5,6 +5,8 @@
 
 #include "iprop/VM.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <charconv>
 #include <cstdio>
@@ -26,15 +28,29 @@ struct Options {
     u32 seed = 0;
     u32 sizeX = 0; // 0 = use the meta size
     u32 sizeY = 0;
-    u64 workLimit = kDefaultWorkLimit;
-    u64 timeoutMs = 0;
-    bool workStats = false;
     std::string output; // PNG path; empty = <stem>-<seed>.png
-    std::string normalOutput; // PNG path of the normal image; empty = not written
+    // PNG path of each auxiliary image by kind (1 = normal, then the material
+    // maps); empty = not written.
+    std::array<std::string, kAuxImageKinds + 1> imageOutputs;
     bool deriveNormal = false;
     DerivedNormalRequest derived{};
     std::vector<std::pair<std::string, std::string>> uniforms;
 };
+
+// The option that writes the image of a kind: `--roughness-output`. An
+// underscore of a kind's name is a hyphen in its option.
+std::string imageOutputOption(u32 kind) {
+    std::string option = std::string("--") + auxImageKindName(kind) + "-output";
+    std::replace(option.begin(), option.end(), '_', '-');
+    return option;
+}
+
+// The kind of an `--<kind>-output` option (normal or a material map), or 0.
+u32 imageOutputKind(const std::string& arg) {
+    for (u32 kind = 1; kind <= kAuxImageKinds; ++kind)
+        if (arg == imageOutputOption(kind)) return kind;
+    return 0;
+}
 
 void printUsage(std::FILE* out) {
     std::fprintf(out,
@@ -49,18 +65,25 @@ void printUsage(std::FILE* out) {
                  "                      #RRGGBB or #RRGGBBAA, numbers are decimal\n"
                  "  -o, --output PATH   PNG output path (default: <stem>-<seed>.png)\n"
                  "  --normal-output PATH  also write the normal image as a PNG\n"
+                 "  --MAP-output PATH   also write a material map as a PNG; MAP is one of\n");
+    std::string line = "                    ";
+    for (u32 kind = 2; kind <= kAuxImageKinds; ++kind) {
+        const std::string option = imageOutputOption(kind);
+        const std::string word = " " + option.substr(2, option.size() - 9) + (kind < kAuxImageKinds ? "," : "");
+        if (line.size() + word.size() > 78) { std::fprintf(out, "%s\n", line.c_str()); line = "                    "; }
+        line += word;
+    }
+    std::fprintf(out, "%s\n", line.c_str());
+    std::fprintf(out,
                  "  --derive-normal     derive a normal image when the program publishes none\n"
                  "  --normal-depth F    derived depth in pixels (0 = size-relative default)\n"
                  "  --normal-rounding F derived Gaussian sigma in pixels, 0-64 (0 = default)\n"
                  "  --normal-detail F   derived share of brightness in the height, 0-1\n"
                  "  --float-bits        encode output coordinates as raw binary32 bits\n"
                  "  --omit-part-outputs preview PNG/legacy outputs without typed part records\n"
-                 "  --work-limit N      independent native work budget (0 = finite default)\n"
-                 "  --timeout-ms N      monotonic generation timeout (0 = none)\n"
-                 "  --work-stats        include work counters in result JSON\n"
                  "  -h, --help          show this help\n"
                  "\n"
-                 "The result JSON (outputs and fuel) is printed to stdout.\n");
+                 "The result JSON (inputs and outputs) is printed to stdout.\n");
 }
 
 int fail(const std::string& message) {
@@ -93,11 +116,6 @@ bool parseSize(const std::string& text, u32& w, u32& h) {
         return false;
     }
     return parseU32(text.substr(0, x), w) && parseU32(text.substr(x + 1), h) && w > 0 && h > 0;
-}
-
-bool parseU64(std::string_view text, u64& out) {
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), out);
-    return !text.empty() && parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
 }
 
 bool hexDigit(char c, u8& out) {
@@ -163,13 +181,6 @@ int ipgenMain(int argc, char* argv[]) {
             options.floatBits = true;
         } else if (arg == "--omit-part-outputs") {
             options.omitPartOutputs = true;
-        } else if (arg == "--work-stats") {
-            options.workStats = true;
-        } else if (arg == "--work-limit") {
-            if (!parseU64(next("--work-limit"), options.workLimit)) invalid = "bad --work-limit value";
-        } else if (arg == "--timeout-ms") {
-            if (!parseU64(next("--timeout-ms"), options.timeoutMs) || options.timeoutMs > UINT64_MAX / 1'000'000)
-                invalid = "bad --timeout-ms value";
         } else if (arg == "--seed") {
             if (!parseU32(next("--seed"), options.seed)) invalid = "bad --seed value";
         } else if (arg == "--size") {
@@ -184,9 +195,9 @@ int ipgenMain(int argc, char* argv[]) {
             }
         } else if (arg == "-o" || arg == "--output") {
             options.output = next("--output");
-        } else if (arg == "--normal-output") {
-            options.normalOutput = next("--normal-output");
-            if (invalid.empty() && options.normalOutput.empty()) invalid = "empty --normal-output path";
+        } else if (const u32 kind = imageOutputKind(arg); kind != 0) {
+            options.imageOutputs[kind] = next(arg.c_str());
+            if (invalid.empty() && options.imageOutputs[kind].empty()) invalid = "empty " + arg + " path";
         } else if (arg == "--derive-normal") {
             options.deriveNormal = true;
         } else if (arg == "--normal-depth" || arg == "--normal-rounding" || arg == "--normal-detail") {
@@ -282,20 +293,11 @@ int ipgenMain(int argc, char* argv[]) {
     }
 
     GenerationResult result;
-    u64 budget = 0;
-    u64 spent = 0;
-    u64 workBudget = 0, workUsed = 0;
     try {
-        inputs.limits.workLimit = options.workLimit;
-        inputs.limits.deadline = ExecutionLimits::deadlineAfter(options.timeoutMs * 1'000'000);
-        VM vm(loaded, inputs); // setup traps (canvas
-                               // size) throw here too
+        VM vm(loaded, inputs); // setup traps (canvas size) throw here too
         if (options.deriveNormal) vm.deriveNormal(options.derived);
         vm.run();
         result = vm.result();
-        budget = vm.fuelBudget();
-        spent = budget - vm.fuel();
-        workBudget = vm.workBudget(); workUsed = workBudget - vm.work();
     } catch (const Trap& error) {
         return fail("generation failed at byte offset " + std::to_string(error.offset) + ": " +
                     error.what());
@@ -306,26 +308,30 @@ int ipgenMain(int argc, char* argv[]) {
                                     : options.file.substr(0, options.file.rfind('.')) + "-" +
                                           std::to_string(options.seed) + ".png";
     const Canvas& canvas = result.image;
-    const AuxImage* normal = nullptr;
-    for (const auto& image : result.images) if (image.kind == AuxImageKind::Normal && !normal) normal = &image;
+    std::array<const AuxImage*, kAuxImageKinds + 1> published{};
+    for (const auto& image : result.images) {
+        const u32 kind = static_cast<u32>(image.kind);
+        if (kind <= kAuxImageKinds && !published[kind]) published[kind] = &image;
+    }
     // Checked before anything is written: a missing image leaves no file.
-    if (!options.normalOutput.empty() && !normal)
-        return fail("no normal image: the program publishes none; --derive-normal derives one");
+    for (u32 kind = 1; kind <= kAuxImageKinds; ++kind)
+        if (!options.imageOutputs[kind].empty() && !published[kind])
+            return fail(kind == static_cast<u32>(AuxImageKind::Normal)
+                            ? std::string("no normal image: the program publishes none; --derive-normal derives one")
+                            : std::string("no ") + auxImageKindName(kind) + " image: the program publishes none");
     if (!tools::writePng(pngPath, tools::canvasImage(canvas))) {
         return fail("cannot write PNG '" + pngPath + "'");
     }
-    if (!options.normalOutput.empty() && !tools::writePng(options.normalOutput, tools::canvasImage(normal->image)))
-        return fail("cannot write PNG '" + options.normalOutput + "'");
+    for (u32 kind = 1; kind <= kAuxImageKinds; ++kind)
+        if (!options.imageOutputs[kind].empty() &&
+            !tools::writePng(options.imageOutputs[kind], tools::canvasImage(published[kind]->image)))
+            return fail("cannot write PNG '" + options.imageOutputs[kind] + "'");
 
-    // Result JSON to stdout: the declared inputs (for uniform editors), the
-    // fuel readout and the structured outputs.
+    // Result JSON to stdout: the declared inputs (for uniform editors) and
+    // the structured outputs.
     std::ostringstream json;
     json << "{\n  \"seed\": " << options.seed << ",\n  \"size\": {\"x\": "
-         << canvas.width << ", \"y\": " << canvas.height
-         << "},\n  \"fuel\": {\"budget\": " << budget
-         << ", \"spent\": " << spent
-         << "}";
-    if (options.workStats) json << ",\n  \"work\": {\"budget\": " << workBudget << ", \"spent\": " << workUsed << "}";
+         << canvas.width << ", \"y\": " << canvas.height << "}";
     json << ",\n  \"inputs\": [";
     for (std::size_t i = 0; i < loaded.meta.inputs.size(); ++i) {
         if (i != 0) {
@@ -368,12 +374,13 @@ int ipgenMain(int argc, char* argv[]) {
         json << ",\n  \"images\": [";
         for (std::size_t i = 0; i < result.images.size(); ++i) {
             const auto& image = result.images[i];
-            json << (i ? "," : "") << "\n    {\"kind\": \"normal\", \"source\": \""
+            const u32 kind = static_cast<u32>(image.kind);
+            json << (i ? "," : "") << "\n    {\"kind\": \"" << auxImageKindName(kind) << "\", \"source\": \""
                  << (image.source == AuxImageSource::Authored ? "authored" : "derived") << "\", \"name\": ";
             json << '"' << tools::jsonEscape(image.name) << '"';
-            if (&image == normal && !options.normalOutput.empty()) {
+            if (&image == published[kind] && !options.imageOutputs[kind].empty()) {
                 json << ", \"path\": ";
-                json << '"' << tools::jsonEscape(options.normalOutput) << '"';
+                json << '"' << tools::jsonEscape(options.imageOutputs[kind]) << '"';
             }
             json << "}";
         }

@@ -27,7 +27,7 @@ bool constantBuiltin(const BuiltinSpec& spec, const BuiltinOverload& overload) {
     if (overload.opcode) return detail::isConstantOperation(*findOpcode(*overload.opcode));
     return spec.lowering == BuiltinLowering::Opcode || spec.lowering == BuiltinLowering::Round ||
         spec.lowering == BuiltinLowering::ColorConstructor || spec.lowering == BuiltinLowering::Beta ||
-        spec.lowering == BuiltinLowering::NormalColor;
+        spec.lowering == BuiltinLowering::NormalColor || spec.lowering == BuiltinLowering::AnisotropyColor;
 }
 
 namespace {
@@ -475,6 +475,14 @@ private:
                 // A constant direction that cannot be stored is an error, not the flat fallback.
                 if (stored.flat || !(std::get<f32>(args[2]) > 0.f))
                     fail(at, "color.normal needs a finite nonzero direction with z > 0", DiagnosticCode::AssetConstantValue);
+                return stored.color;
+            }
+            if (spec.lowering == BuiltinLowering::AnisotropyColor) {
+                const f32 strength = std::get<f32>(args[2]);
+                const auto stored = anisotropyColorValue(std::get<f32>(args[0]), std::get<f32>(args[1]), strength);
+                // A constant direction or strength that cannot be stored is an error, not the fallback.
+                if (stored.none || !(strength >= 0.f && strength <= 1.f))
+                    fail(at, "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1", DiagnosticCode::AssetConstantValue);
                 return stored.color;
             }
         }

@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {trapped}=require("./harness.js");
 const {execFileSync, spawnSync} = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -34,13 +35,7 @@ function run(iprop, tool, directory) {
         execFileSync(tool("ipa"),[base+".ipa","-o",base+".iprop"]);
         return base+".iprop";
     }
-    function trap(binary, message) {
-        const output=base+"-trap.png";
-        const native=spawnSync(tool("ipgen"),[binary,"-o",output],{encoding:"utf8"});
-        assert.equal(native.status,1);assert.equal(native.signal,null);assert.match(native.stderr,message);
-        assert.equal(fs.existsSync(output),false);
-        assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-trap.png");++traps;}
     const cases=[
         {type:"i32",items:"[3,1,3,2]",unique:[[3,0],[1,0],[2,0]],sorted:[[1,0],[2,0],[3,0],[3,0]],count:4},
         {type:"f32",items:"[2.0,-0.0,2.0,0.0,-1.0]",unique:[[2,0],[-0,0],[-1,0]],sorted:[[-1,0],[-0,0],[0,0],[2,0],[2,0]],count:5},
@@ -121,10 +116,8 @@ function run(iprop, tool, directory) {
     for(const body of ["if(false){xs=[1]}xs.distinct()","if(false){xs=[1]}xs.sort()",
         "if(false){s=sampler(1)}xs=[s];xs.distinct()","if(false){d=gaussian(0,1)}xs=[d];xs.distinct()"])
         for(const optimized of [false,true])trap(compile(`asset t{size 1x1 draw{${body}}}`,optimized?[]:["--no-opt"]),/handle is unassigned/);
-    const construct="const.i32 4\nlist.begin 0\n"+[3,1,3,2].map(n=>`const.i32 ${n}\nlist.append 0\n`).join("")+"list.end 0\n";
-    trap(assemble("meta: size=1x1 fuel=29\ntypes: list<i32>\nfn draw (  ) -> ( ):\n"+construct+"list.distinct 0\ndrop\nendfn\n"),/fuel exhausted/);
     const reversed=Array.from({length:256},(_,i)=>`const.i32 ${255-i}\nlist.append 0\n`).join("");
-    trap(assemble("meta: size=1x1 fuel=100000000\ntypes: list<i32>\nfn draw (  ) -> ( ):\nlocals: list<i32>\n"+
+    trap(assemble("meta: size=1x1\ntypes: list<i32>\nfn draw (  ) -> ( ):\nlocals: list<i32>\n"+
         "const.i32 256\nlist.begin 0\n"+reversed+"list.end 0\nlocal.set 0\nloop\nlocal.get 0\nlist.sort 0\ndrop\nbr 0\nend\nendfn\n"),/generation data exceeds 64 MiB/);
 
     function reject(bytes, message) {
@@ -143,10 +136,6 @@ function run(iprop, tool, directory) {
     for(const at of [dead,dead+4]) for(const operand of [2,65535]){const bad=Buffer.from(gate);bad.writeUInt16LE(operand,at+2);reject(bad);}
     const unsupported=Buffer.from(gate);unsupported.writeUInt16LE(1,dead+6);reject(unsupported,/list.sort does not support/);
     for(const at of [dead,dead+4]){const bad=Buffer.from(gate);bad[at+1]=1;reject(bad,/aux/);}
-    assemble("meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\nnop\nendfn\n");
-    const old=fs.readFileSync(base+".iprop"),unreachable=sections(old).get(3)+26;
-    assert.equal(old[unreachable],0);
-    for(const opcode of [0xd6,0xd7]) for(let minor=1;minor<=7;++minor){const bad=Buffer.from(old);bad[unreachable]=opcode;bad.writeUInt16LE(minor,6);reject(bad,/reserved header field must be zero/);}
     // Failed generations do not poison later list operations.
     generate(compile("asset t{size 1x1 output point p draw{xs=[3,1,3].distinct().sort();p={xs[0],xs[1]}}}"),26,points([[1,3]]));
     return {comparisons,pins,traps,rejections,signatures:13};

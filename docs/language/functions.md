@@ -51,8 +51,8 @@ write outputs or trap; it is not a promise that every helper has those effects.
 
 <!-- llm: skip -->
 The following checks named helper order and eager seeded choices against a
-replayed stream. Its guards exhaust fuel only if the observed order/state
-differs. Helpers also demonstrate scalar replacement and list appends:
+replayed stream. Its guards trap, by popping the stream stack below its
+start, only if the observed order/state differs. Helpers also demonstrate scalar replacement and list appends:
 
 <!-- example: ../../examples/language/call-effects.ips -->
 

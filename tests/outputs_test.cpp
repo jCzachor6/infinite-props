@@ -7,7 +7,7 @@
 
 #include "iprop/VM.hpp"
 
-// Structured outputs (spec §5.4/§9.9): singular write-last, list append
+// Structured outputs: singular write-last, list append
 // order, name resolution, global slot numbering.
 
 using namespace iprop;
@@ -19,7 +19,7 @@ namespace {
 // the generation result.
 GenerationResult runOutputs(const Prog& prog, const std::vector<OutputSpec>& outputs,
                             const std::vector<std::string>& names) {
-    const auto meta = metaSection(8, 8, 0, 0, 100000, false, {}, 0, 0, 0, {}, outputs);
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {}, outputs);
     const auto pool = constSection(names, prog.ints, prog.floats, prog.colors);
     const auto bytes = fullFile(meta, pool, codeSection({{0, {}, {}, {}, prog.body}}, {}));
     auto loaded = loadFile(bytes);
@@ -109,7 +109,7 @@ TEST_CASE("unvalidated wrong-slot writes trap") {
     // Slot 0 is declared as a rect; out.point targets it without validation.
     Prog prog;
     prog.F(0.f).F(0.f).emit(0x90, 0); // out.point 0
-    const auto meta = metaSection(8, 8, 0, 0, 100000, false, {}, 0, 0, 0, {},
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                   {{1, 0, 1}}); // rect "collider"
     const auto pool = constSection({"draw", "collider"}, prog.ints, prog.floats, prog.colors);
     const auto bytes = fullFile(meta, pool, codeSection({{0, {}, {}, {}, prog.body}}, {}));

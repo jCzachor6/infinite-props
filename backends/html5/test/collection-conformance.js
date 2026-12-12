@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const {decodePng} = require("./png.js");
-const {canonical,outputBits}=require("./harness.js");
+const {canonical,outputBits,trapped}=require("./harness.js");
 
 const repo = path.resolve(__dirname,"../../..");
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -29,7 +29,7 @@ function run(iprop, tool, directory) {
         ++comparisons;
         return {rgba_sha256:sha(image.data),outputs_sha256:sha(JSON.stringify(canonical(native.outputs)))};
     }
-    const fixture = JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/legacy-oracles-v0.6.json"),"utf8"))
+    const fixture = JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/frozen-generations.json"),"utf8"))
         .cases.find(entry=>entry.source==="inline:collections-runtime-reference");
     for(const optimized of [false,true]) for(const debug of [false,true]) for(const compressed of [false,true]) {
         const flags = [...(optimized?[]:["--no-opt"]),debug?"--debug":"--strip",compressed?"--compress":"--no-compress"];
@@ -74,22 +74,15 @@ function run(iprop, tool, directory) {
         // A constant sigma of zero is a compile error; this one is only known when it runs.
         ["sigma=0.0 items=[gaussian(0.5,0.18),gaussian(0,sigma)]",/finite sigma > 0/],
     ];
-    function trap(binary, message) {
-        const png=base+"-rejected.png";
-        const native=spawnSync(tool("ipgen"),[binary,"-o",png],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);
-        assert.match(native.stderr,message);assert.equal(fs.existsSync(png),false);
-        assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);
-        ++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-rejected.png");++traps;}
     for(const [body,message] of trapCases) for(const optimized of [false,true]) {
         fs.writeFileSync(base+".ips","asset t{size 1x1 draw{"+body+"}}");
         execFileSync(tool("ipc"),[base+".ips",...(optimized?[]:["--no-opt"]),"-o",base+".iprop"]);
         trap(base+".iprop",message);
     }
-    // Exercise actual builders beyond the memory budget with ample fuel.
+    // Exercise actual builders beyond the memory budget.
     const append=Array.from({length:256},()=>"const.i32 1\nlist.append 0\n").join("");
-    const assembly="meta: size=1x1 fuel=100000000\ntypes: list<i32>\nfn draw (  ) -> ( ):\n"+
+    const assembly="meta: size=1x1\ntypes: list<i32>\nfn draw (  ) -> ( ):\n"+
         "locals: i32\nconst.i32 0\nlocal.set 0\nblock\nloop\nconst.i32 256\nlist.begin 0\n"+append+
         "list.end 0\ndrop\nlocal.get 0\nconst.i32 1\ni32.add\nlocal.tee 0\nconst.i32 5000\ni32.lt_s\nbr_if 0\nend\nend\nreturn\nendfn\n";
     fs.writeFileSync(base+".ipa",assembly);
@@ -107,22 +100,6 @@ function run(iprop, tool, directory) {
         const native=spawnSync(tool("ipgen"),[base+"-bad.iprop","-o",base+"-bad.png"],{encoding:"utf8"});
         assert.equal(native.status,1);assert.equal(native.signal,null);
         assert.throws(()=>iprop.generate(new Uint8Array(bad),{}));++rejections;
-    }
-    // Files carrying a former version are rejected, whatever their code.
-    fs.writeFileSync(base+"-gate.ipa","meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\nnop\nendfn\n");
-    execFileSync(tool("ipa"),[base+"-gate.ipa","-o",base+"-gate.iprop"]);
-    const gate=fs.readFileSync(base+"-gate.iprop");
-    let codeOffset;
-    for(let i=0;i<gate.readUInt32LE(12);++i) if(gate.readUInt32LE(20+i*12)===3) codeOffset=gate.readUInt32LE(24+i*12);
-    // One function: count, name/offset/length, two params and no results/locals.
-    const dead=codeOffset+22+4;
-    assert.equal(gate[dead],0);
-    for(const opcode of [0xb5,0xb6,0xb7,0xb8,0xb9,0xba,0xbb]) for(let minor=1;minor<=5;++minor) {
-        const bad=Buffer.from(gate);bad[dead]=opcode;bad.writeUInt16LE(minor,6);
-        fs.writeFileSync(base+"-gate-bad.iprop",bad);
-        const native=spawnSync(tool("ipgen"),[base+"-gate-bad.iprop","-o",base+"-bad.png"],{encoding:"utf8"});
-        assert.equal(native.status,1);assert.equal(native.signal,null);assert.match(native.stderr,/reserved header field must be zero/);
-        assert.throws(()=>iprop.generate(new Uint8Array(bad),{}),/reserved header field must be zero/);++rejections;
     }
     // The module stays usable after resource and handle traps.
     generate(base+".iprop",26);

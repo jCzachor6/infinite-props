@@ -32,7 +32,7 @@ def fixture(root):
         **VERSION_FILES,
         "docs/language/book.json": '{"title":"Book","chapters":["index.md"]}',
         "docs/language/index.md": "# Book\n\n## unit\n<!-- builtin: unit -->\n\nOne deterministic stream draw.\n\n<!-- example: ../../examples/language/one.ips -->\n",
-        "docs/language-description.schema.json": schema(7),
+        "docs/language-description.schema.json": schema(8),
         "docs/compiler-diagnostics.schema.json": schema(1),
         "docs/documentation-manifest.schema.json": schema(3),
         "docs/llm-reference.json": "{}\n",

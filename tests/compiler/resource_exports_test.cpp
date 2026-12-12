@@ -8,6 +8,7 @@
 #include "ips/Printer.hpp"
 #include "ipa.hpp"
 #include "ipdis.hpp"
+#include "support/compiler_support.hpp"
 #include "support/test_support.hpp"
 
 #include <array>
@@ -17,16 +18,9 @@
 using namespace iprop;
 using test_support::patch16;
 using test_support::patch32;
+using compiler_test::compileFiles;
+using compiler_test::Sources;
 namespace {
-using Sources = std::map<std::string, std::string>;
-std::vector<u8> compileExports(const Sources& sources, bool optimize = false) {
-    SourceCompilationOptions options; options.optimize = optimize; options.compress = false;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    std::string diagnostics;
-    for (const auto& diagnostic : result.diagnostics) diagnostics += diagnostic.message + "\n";
-    INFO(diagnostics);
-    REQUIRE(result.succeeded()); return result.bytes;
-}
 GenerationResult generateExports(const std::vector<u8>& bytes, u32 width = 0, u32 height = 0) {
     const auto file = loadFile(bytes); validate(file); VM vm(file, {26,width,height,{}}); vm.run(); return vm.result();
 }
@@ -48,8 +42,8 @@ RasterPoint oracle(u8 kind, RasterPoint p, RasterPoint extent) {
 }
 
 TEST_CASE("resource exports map shared views once for every D4 pair including outside bounds", "[resource-exports]") {
-    auto file = loadFile(compileExports({{"root.ips","asset t{size 30x20 output layer image draw{}}"}}));
-    detail::Execution ex(file); ex.target=RenderTarget::create(30,20,{1,1}); ex.frames.emplace_back();ex.fuel=10000;
+    auto file = loadFile(compileFiles({{"root.ips","asset t{size 30x20 output layer image draw{}}"}}));
+    detail::Execution ex(file); ex.target=RenderTarget::create(30,20,{1,1}); ex.frames.emplace_back();
     auto buffer=RenderTarget::create(3,2,{1,1}).buffer;
     for (u32 y=0;y<2;++y) for(u32 x=0;x<3;++x)buffer->raster.at(x,y)={static_cast<u8>(1+y*3+x),0,0,255};
     // This internal test uses a part-owned slot to exercise exactly one export
@@ -69,7 +63,7 @@ TEST_CASE("resource exports map shared views once for every D4 pair including ou
             actual.x+=exported.mapping.origin.x;actual.y+=exported.mapping.origin.y;
             CHECK(actual==expected);
         }
-        CHECK(ex.resources.bytes==0);CHECK(ex.fuel==10000);
+        CHECK(ex.resources.bytes==0);
     }
     ex.partCalls.back().render.transform={};ex.partCalls.back().render.targetOrigin={2147483647,0};
     ex.push(LayerValue{buffer,{}});CHECK_THROWS_AS(detail::stepResourceExports(ex,{Opcode::OutLayer,0,0}),Trap);
@@ -89,11 +83,11 @@ TEST_CASE("three asset levels propagate layer and mask exports through all D4 co
         reference["root.ips"]="import middle from \"middle.ips\" asset t{size 24x20 draw{middle.draw(seed,at={9,7}"+transform(middle)+")}}";
         reference["middle.ips"]="import leaf from \"leaf.ips\" asset t{size 9x7 origin 2,1 draw{leaf.draw(seed,at={3,2}"+transform(leaf)+")}}";
         reference["leaf.ips"]="asset t{size 3x2 origin 1,0 draw{pixel(0,0,#11223380)pixel(2,1,#556677ff)}}";
-        const auto actual=compileExports(exported,optimize), expected=compileExports(reference,optimize);
+        const auto actual=compileFiles(exported,optimize), expected=compileFiles(reference,optimize);
         Sources mask=exported;
         mask["root.ips"]="import middle from \"middle.ips\" asset t{size 24x20 draw{middle.draw(seed,at={9,7}"+transform(middle)+")"
             "clip(middle.outputs.region){rect(-1,-1,26,22,#ffffffff)}}}";
-        const auto masked=compileExports(mask,optimize);
+        const auto masked=compileFiles(mask,optimize);
         for (const auto size: {RasterPoint{24,20},RasterPoint{48,40},RasterPoint{36,50}}) {
             const auto image=generateExports(actual,static_cast<u32>(size.x),static_cast<u32>(size.y));
             const auto base=generateExports(expected,static_cast<u32>(size.x),static_cast<u32>(size.y));
@@ -119,7 +113,7 @@ TEST_CASE("export snapshots survive later calls no-write calls and slot replacem
           if(seed!=3){layer captured{pixel(0,0,rgb(seed*50,0,0))}image=captured region=mask.from(captured)} p={1,0}
         }})"}};
     for(const bool optimize:{false,true}){
-        const auto bytes=compileExports(sources,optimize);const auto file=loadFile(bytes);validate(file);
+        const auto bytes=compileFiles(sources,optimize);const auto file=loadFile(bytes);validate(file);
         CHECK(file.meta.outputs.size()==1);CHECK(file.code.parts[0].outputs.size()==1);CHECK(file.resourceExports.size()==3);
         const auto result=generateExports(bytes);CHECK(result.outputs.size()==2);
         CHECK(result.image.at(1,0)==Color{0,255,0,255});CHECK(result.image.at(4,0)==Color{100,0,0,255});
@@ -150,12 +144,12 @@ TEST_CASE("resource exports trap on unset slots wrong last part and absent local
         const Sources sources{
             {"root.ips","import child from \"child.ips\" import other from \"child.ips\" asset t{size 2x1 draw{"+body+"}}"},
             {"child.ips","asset t{size 1x1 output layer image draw{if(seed==1){layer captured{pixel(0,0,#fff)}image=captured}}}"}};
-        const auto file=loadFile(compileExports(sources));validate(file);VM vm(file,{});
+        const auto file=loadFile(compileFiles(sources));validate(file);VM vm(file,{});
         CHECK_THROWS_AS(vm.run(),Trap);CHECK_THROWS_AS(vm.result(),std::logic_error);CHECK_THROWS_AS(vm.run(),std::logic_error);
     }
     for(const auto& source:{"asset t{size 1x1 output mask region draw{if(false){layer captured{}local=mask.from(captured)}region=local}}",
         "asset t{size 1x1 output layer image draw{if(false){layer captured{}}image=captured}}"}) {
-        const auto file=loadFile(compileExports({{"root.ips",source}}));VM vm(file,{});CHECK_THROWS_AS(vm.run(),Trap);
+        const auto file=loadFile(compileFiles({{"root.ips",source}}));VM vm(file,{});CHECK_THROWS_AS(vm.run(),Trap);
     }
 }
 
@@ -163,11 +157,11 @@ TEST_CASE("resource export validation rejects invalid table fields and dead-code
     const Sources sources{
         {"root.ips","import child from \"child.ips\" asset t{size 2x1 output layer image unused(){return;layer captured{}image=captured}draw{child.draw(seed,at={0,0})surface.paint(child.outputs.image)}}"},
         {"child.ips","asset t{size 1x1 output layer image draw{layer captured{}image=captured}}"}};
-    const auto bytes=compileExports(sources);const auto file=loadFile(bytes);const auto section=*file.layout.find(SectionId::ResourceExports);
+    const auto bytes=compileFiles(sources);const auto file=loadFile(bytes);const auto section=*file.layout.find(SectionId::ResourceExports);
     for(const auto& [offset,value]:{std::pair{0u,65537u},{4u,1000u},{8u,100000u},{28u,100000u}}){
         auto broken=bytes;patch32(broken,section.offset+offset,value);CHECK_THROWS_AS(loadFile(broken),FormatError);
     }
-    for(const auto& [offset,value]:{std::pair{12u,u16{65535}},{14u,u16{2}}}){
+    for(const auto& [offset,value]:{std::pair{12u,u16{65535}},{14u,u16{0x100}}}){
         auto broken=bytes;patch16(broken,section.offset+offset,value);CHECK_THROWS_AS(loadFile(broken),FormatError);
     }
     for(const auto opcode:{Opcode::OutLayer,Opcode::PartGetLayer}){
@@ -177,14 +171,13 @@ TEST_CASE("resource export validation rejects invalid table fields and dead-code
             if(ins.opcode==Opcode::OutLayer){broken[fn.fileOffset+pc*4]=static_cast<u8>(opcode);patch16(broken,fn.fileOffset+pc*4+2,opcode==Opcode::OutLayer?1:0);changed=true;}}
         REQUIRE(changed);CHECK_THROWS_AS(validate(loadFile(broken)),FormatError);
     }
-    auto broken=bytes;patch16(broken,6,5);CHECK_THROWS_AS(loadFile(broken),FormatError);
-    broken=bytes;patch32(broken,section.offset+32,0);CHECK_THROWS_AS(validate(loadFile(broken)),FormatError);
+    auto broken=bytes;patch32(broken,section.offset+32,0);CHECK_THROWS_AS(validate(loadFile(broken)),FormatError);
 }
 
 TEST_CASE("resource output formatting typing and namespace diagnostics match compilation", "[resource-exports]") {
     const std::string source="asset t{size 2x1 output /* export */mask region output layer image draw{layer captured{pixel(1,0,#fff)}region=mask.from(captured)image=captured}}";
     const auto formatted=ips::formatProgram(ips::parse(source));CHECK(ips::formatProgram(ips::parse(formatted))==formatted);
-    CHECK(stripDebug(compileExports({{"root.ips",source}}))==stripDebug(compileExports({{"root.ips",formatted}})));
+    CHECK(stripDebug(compileFiles({{"root.ips",source}}))==stripDebug(compileFiles({{"root.ips",formatted}})));
     for(const auto& bad:{"output list mask region draw{}","output layer image draw{image=1}",
         "output mask region draw{layer image{}region=image}","output layer image output mask image draw{}"}){
         const auto result=compileSource("bad.ips",[&](std::string_view){return "asset t{size 1x1 "+std::string(bad)+"}";});

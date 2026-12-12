@@ -1,11 +1,11 @@
 # Retained root parameters
 
-API 0.4 advertises `IPROP_CAP_PARAMETERS` for the generic operations below.
+`IPROP_CAP_PARAMETERS` advertises the generic operations below.
 Typed setters have the separate `IPROP_CAP_PARAMETERS_TYPED` capability and
 strict override lists `IPROP_CAP_PARAMETER_OVERRIDES`. `IPROP_CAP_GENERATE_EX`
 advertises checked generation from a parameter set.
-Legacy `iprop_generate` still accepts its frozen named-uniform array and keeps
-its existing type, duplicate and unknown-name policies.
+Legacy `iprop_generate` accepts a named-uniform array with its own type,
+duplicate and unknown-name policies.
 
 | Symbol | Behavior |
 | --- | --- |

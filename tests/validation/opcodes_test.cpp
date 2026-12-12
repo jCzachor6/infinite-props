@@ -14,12 +14,7 @@ using namespace iprop;
 using namespace test_support;
 using namespace validation_test;
 
-TEST_CASE("format 0.1 remains supported and rejects every new math opcode") {
-    const auto legacyBody = retIns();
-    auto legacy = fullFile(minimalMeta(), richPool({"draw"}),
-                           codeSection({drawSpec(legacyBody)}, {}));
-    legacy[6] = 1;
-    CHECK_THROWS_AS(loadFile(legacy),FormatError);
+TEST_CASE("the f32 math opcodes validate") {
     for (const u8 opcode : {u8{0x4F}, u8{0x53}, u8{0x54}, u8{0x55}, u8{0x56},
                             u8{0x57}, u8{0x58}, u8{0x59}, u8{0x5A}}) {
         const unsigned args = opcode == 0x56 || opcode == 0x57 ||
@@ -33,14 +28,12 @@ TEST_CASE("format 0.1 remains supported and rejects every new math opcode") {
             body.insert(body.end(), instruction.begin(), instruction.end());
         }
         const std::vector<FuncSpec> functions = {drawSpec(body)};
-        auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(functions, {}));
+        const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(functions, {}));
         REQUIRE_NOTHROW(validate(loadFile(bytes)));
-        bytes[6] = 1;
-        CHECK_THROWS_AS(loadFile(bytes),FormatError);
     }
 }
 
-TEST_CASE("vec2 parameter, result and local types require format 0.3") {
+TEST_CASE("vec2 parameter, result and local types validate") {
     std::vector<u8> resultBody;
     for (const auto& instruction : {ins(0x11, 0, 0), ins(0x11, 0, 0),
                                     ins(0x5B, 0, 0), retIns()}) {
@@ -57,22 +50,15 @@ TEST_CASE("vec2 parameter, result and local types require format 0.3") {
     for (std::size_t i = 0; i < helpers.size(); ++i) {
         INFO("vec2 type list " << i);
         const std::vector<FuncSpec> functions = {drawSpec(retIns()), helpers[i]};
-        auto bytes = fullFile(minimalMeta(), richPool({"draw"}),
-                              codeSection(functions, {}));
+        const auto bytes = fullFile(minimalMeta(), richPool({"draw"}),
+                                    codeSection(functions, {}));
         REQUIRE_NOTHROW(validate(loadFile(bytes)));
-        for (const u8 minor : {u8{1}, u8{2}}) {
-            INFO("minor " << static_cast<unsigned>(minor));
-            bytes[6] = minor;
-            CHECK_THROWS_AS(loadFile(bytes),FormatError);
-        }
     }
-    // Even an empty instruction stream must not bypass the type-version gate.
+    // A vec2 local with an empty instruction stream validates too.
     const std::vector<FuncSpec> functions = {
         {0, {}, {}, {3}, {}}};
-    auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(functions, {}));
+    const auto bytes = fullFile(minimalMeta(), richPool({"draw"}), codeSection(functions, {}));
     REQUIRE_NOTHROW(validate(loadFile(bytes)));
-    bytes[6] = 2;
-    CHECK_THROWS_AS(loadFile(bytes),FormatError);
 }
 
 TEST_CASE("valid battery passes validation") {
@@ -84,7 +70,7 @@ TEST_CASE("valid battery passes validation") {
     }
     // 2. Draw with a colour uniform: params (i32, i32, color).
     {
-        const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0,
+        const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0,
                                       {{0, 1, {1, 2, 3, 255}, 0, 0}}, {});
         const auto body = [] {
             std::vector<u8> b;
@@ -183,7 +169,7 @@ TEST_CASE("valid battery passes validation") {
         for (const auto& b : ins(0x94, 0, 1)) body.push_back(b); // out.list.rect 1
         for (const auto& b : retIns()) body.push_back(b);
 
-        const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {},
+        const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {},
                                       {{0, 0, 1}, {1, 1, 2}});
         const auto bytes = fullFile(meta, richPool({"draw", "anchor", "colliders"}),
                                     codeSection({drawSpec(body)}, {}));
@@ -191,7 +177,7 @@ TEST_CASE("valid battery passes validation") {
     }
 }
 
-TEST_CASE("Bezier additions validate stack types and require format 0.3") {
+TEST_CASE("the Bezier opcodes validate their stack types") {
     for (const u8 opcode : {u8{0x86}, u8{0x87}, u8{0x88}}) {
         INFO("opcode " << static_cast<unsigned>(opcode));
         const int vectors = opcode == 0x86 ? 3 : opcode == 0x87 ? 4 : 5;
@@ -209,13 +195,5 @@ TEST_CASE("Bezier additions validate stack types and require format 0.3") {
         wrong.emit(opcode);
         const std::vector<FuncSpec> functions = {drawSpec(wrong.body)};
         expectValidateError(buildProgFile(wrong), streamRel(functions, 0) + at, "type mismatch");
-        // A bare opcode reaches its own version gate without a vec2.make
-        // instruction or type-list gate failing first.
-        const std::vector<FuncSpec> bare = {drawSpec(ins(opcode, 0, 0))};
-        auto legacy = fullFile(minimalMeta(), richPool({"draw"}), codeSection(bare, {}));
-        for (const u8 minor : {u8{1}, u8{2}}) {
-            legacy[6] = minor;
-            CHECK_THROWS_AS(loadFile(legacy),FormatError);
-        }
     }
 }

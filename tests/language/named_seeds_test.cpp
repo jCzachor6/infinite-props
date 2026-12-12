@@ -14,7 +14,7 @@
 #include "support/compiler_support.hpp"
 #include "support/semantic_support.hpp"
 
-// Named seeds (spec named seeds v1.1): seed.initial(), .fork and the seed type.
+// Named seeds (spec/named-seeds.md): seed.initial(), .fork and the seed type.
 
 using namespace iprop;
 using namespace compiler_test;
@@ -415,22 +415,20 @@ TEST_CASE("named seeds compile to existing instructions except seed.initial") {
     sameOutcome(compileChecked(printed), compileChecked(source), 5);
 }
 
-TEST_CASE("seed.initial assembles, validates and costs one unit of fuel") {
-    const auto run = [](const std::string& body, u32 seed) {
-        const auto bytes = assemble("meta: size=4x4 fuel=1000\nfn draw ( ) -> ( ):\n" + body + "\n  return\nendfn\n");
-        CHECK(assemble(disassemble(bytes)) == bytes);
-        auto loaded = loadFile(bytes);
-        validate(loaded);
-        VM vm(loaded, {seed, 0, 0, {}});
-        vm.run();
-        return vm.fuel();
-    };
+TEST_CASE("seed.initial assembles and validates") {
     // seed.initial pushes an i32: the stream accepts it like any seed.
-    CHECK(run("  seed.initial\n  stream.push\n  stream.pop", 5) == run("  const.i32 5\n  stream.push\n  stream.pop", 5));
+    const auto pushed = assemble("meta: size=4x4\nfn draw ( ) -> ( ):\n  seed.initial\n  stream.push\n  stream.pop\n  return\nendfn\n");
+    CHECK(assemble(disassemble(pushed)) == pushed);
+    {
+        auto loaded = loadFile(pushed);
+        validate(loaded);
+        VM vm(loaded, {5, 0, 0, {}});
+        CHECK_NOTHROW(vm.run());
+    }
     // It pushes an i32, never an f32.
-    CHECK_THROWS(assemble("meta: size=4x4 fuel=1000\nfn draw ( ) -> ( ):\n  seed.initial\n  f32.neg\n  drop\n  return\nendfn\n"));
+    CHECK_THROWS(assemble("meta: size=4x4\nfn draw ( ) -> ( ):\n  seed.initial\n  f32.neg\n  drop\n  return\nendfn\n"));
     // The entry's own seed, whatever was drawn or pushed before.
-    const auto bytes = assemble(R"(meta: size=4x4 fuel=1000
+    const auto bytes = assemble(R"(meta: size=4x4
 output: list point out
 fn draw ( ) -> ( ):
   rng.unit

@@ -3,7 +3,8 @@ const {renderSource, renderArguments} = require("./authored-fixtures.js");
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { decodePng } = require("./png.js");
-const {instructions,outputBits:slotBits,sections}=require("./harness.js");
+const {canonical,instructions,opaqueImage,outputBits:slotBits,sections,rejected,trapped}=require("./harness.js");
+const sha=data=>require("node:crypto").createHash("sha256").update(data).digest("hex");
 const repo = path.resolve(__dirname, "../../..");
 const outputBits=result=>slotBits(result.outputs);
 const bits = value => { const bytes = Buffer.alloc(4); bytes.writeFloatLE(value); return bytes.readUInt32LE(); };
@@ -27,12 +28,7 @@ function run(iprop, tool, directory) {
         assert.deepEqual(Buffer.from(wasm.data), rgba, "mask native/WASM RGBA");
         assert.deepEqual(outputBits(wasm), native.outputs, "mask output bits/RNG");
         assert.deepEqual({ x: wasm.width, y: wasm.height }, native.size);
-        ++comparisons; return { rgba, outputs: native.outputs, fuel: native.fuel };
-    }
-    function fuelLimit(binary, fuel) {
-        const assembly = base + ".ipa", result = base + "-fuel.iprop";
-        fs.writeFileSync(assembly, execFileSync(tool("ipdis"), [binary], { encoding: "utf8" }).replace(/fuel=\d+/, "fuel=" + fuel));
-        execFileSync(tool("ipa"), [assembly, "-o", result]); return result;
+        ++comparisons; return { rgba, outputs: native.outputs };
     }
     // Full image pins come only from the independent rational/disk oracle.
     const reference = require("./oracle.js").oracle("check_mask_reference.py");
@@ -45,7 +41,7 @@ function run(iprop, tool, directory) {
         }
         fs.writeFileSync(base + ".ipa", execFileSync(tool("ipdis"), [binary]));
         execFileSync(tool("ipa"), [base + ".ipa", "-o", base + "-restored.iprop"]);
-        assert.deepEqual(generate(base + "-restored.iprop"), generate(binary), "mask IPA/IPDIS and fuel");
+        assert.deepEqual(generate(base + "-restored.iprop"), generate(binary), "mask IPA/IPDIS");
     }
     // Every alpha pair, with a third clip and final source-alpha boundary.
     const grid = compile("asset t{size 256x256 draw{" +
@@ -55,11 +51,11 @@ function run(iprop, tool, directory) {
         "first=mask.from(firstImage)second=mask.from(secondImage)third=mask.from(thirdImage)" +
         "layer image(alpha=surface.source_over){clip(first){clip(second){clip(third){for y in 0..256{for x in 0..256{pixel(x,y,rgba(37,149,213,173))}}}}}}" +
         "surface.paint(image,blend=surface.source_over)}}", false, "-grid");
-    assert.deepEqual(generate(fuelLimit(grid, 20000000)).rgba, Buffer.from(reference.clip_grid_base64, "base64")); ++pins;
+    assert.deepEqual(generate(grid).rgba, Buffer.from(reference.clip_grid_base64, "base64")); ++pins;
 
     // Preserved opaque geometry determines positions; color identifies owner
     // depth, so independently assigning 128/64/32 alpha tests each blit once.
-    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/legacy-oracles-v0.6.json"), "utf8"));
+    const frozen = JSON.parse(fs.readFileSync(path.join(repo, "tests/fixtures/frozen-generations.json"), "utf8"));
     const part = frozen.cases.find(c => c.source.endsWith("opaque-part-mapping-oracle"));
     const tree = path.join(directory, "mask-tree"); fs.mkdirSync(tree);
     for (const opt of [false, true]) {
@@ -77,11 +73,12 @@ function run(iprop, tool, directory) {
         const binary = path.join(tree, "tree.iprop");
         execFileSync(tool("ipc"), [path.join(tree, "root.ips"), ...(opt ? [] : ["--no-opt"]), "-o", binary]);
         for (const expected of part.generations) {
-            const actual = generate(binary, expected.seed, renderArguments(expected.arguments)), rgba = Buffer.from(expected.rgba_base64, "base64");
+            const {sizeX, sizeY} = expected.arguments;
+            const actual = generate(binary, expected.seed, renderArguments(expected.arguments)), rgba = opaqueImage(sizeX, sizeY, expected.opaque);
             for (let at = 0; at < rgba.length; at += 4) if (rgba[at + 3])
                 rgba[at + 3] = rgba[at] === 17 ? 64 : 32;
             assert.deepEqual(actual.rgba, rgba, "three-level clip/D4/scale frozen positions");
-            assert.deepEqual(actual.outputs, expected.outputs, "clip leaves geometric outputs and isolated streams intact"); ++pins;
+            assert.equal(sha(JSON.stringify(canonical(actual.outputs))), expected.outputs_sha256, "clip leaves geometric outputs and isolated streams intact"); ++pins;
         }
     }
     for (const opt of [false, true]) for (const file of ["masked-badge.ips", "mask-algebra.ips"]) {
@@ -112,32 +109,20 @@ function run(iprop, tool, directory) {
         assert.deepEqual(actual.outputs[1].values,[{x:bits(state(4)&65535),y:bits(state(4)>>>16)}]);++pins;
     }
 
-    function trap(binary, message, options = {}) {
-        const flags = options.workLimit ? ["--work-limit", String(options.workLimit)] : [];
-        const png = base + "-trap.png", native = spawnSync(tool("ipgen"), [binary,"-o",png,...flags], {encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr); assert.equal(native.signal,null); assert.match(native.stderr,message);
-        assert.equal(fs.existsSync(png),false); assert.throws(() => iprop.generate(new Uint8Array(fs.readFileSync(binary)),options),message); ++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-trap.png");++traps;}
     for (const opt of [false,true]) for (const sample of [
         ["if(v==1){layer image{}region=mask.from(image)}clip(region){}", /mask is unassigned/],
         ["layer image{}region=mask.from(image)m=mask.expand(region,v+65)", /mask radius must be in 0\.\.64/],
-        ["layer image{}region=mask.from(image)m=mask.expand(region,64)", /fuel exhausted/],
         ["layer image{}region=mask.from(image)m=mask.offset(region,2147483647,0)", /mask mapping is not representable/],
     ]) trap(compile("asset t{input i32 v=0 size 2x1 draw{" + sample[0] + "}}",opt),sample[1]);
     const retainedMasks = Array.from({length:64}, (_,i) => `region${i}=mask.invert(region)`);
     const memory = compile("asset t{size 1024x1024 draw{layer image{}region=mask.from(image)" + retainedMasks.join("") + "}}", false);
-    // Isolate the existing memory boundary from the independent work guard.
-    trap(fuelLimit(memory,200000000), /generation data exceeds 64 MiB/, {workLimit:1000000000});
+    trap(memory, /generation data exceeds 64 MiB/);
     let helpers = "";
     for (let i=0;i<17;++i) helpers += `scope${i}(region:mask){clip(region){clip(region){${i<16?`scope${i+1}(region)`:""}}}}`;
     trap(compile("asset t{size 1x1 " + helpers + "draw{layer image{}region=mask.from(image)scope0(region)}}",false), /surface scope depth exceeds 32/);
 
-    function reject(data) {
-        const binary = base + "-bad.iprop"; fs.writeFileSync(binary,data);
-        const native = spawnSync(tool("ipval"),[binary],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr); assert.equal(native.signal,null);
-        assert.throws(() => iprop.generate(new Uint8Array(data),{})); ++rejections;
-    }
+    function reject(data){rejected(iprop,tool,base+"-bad.iprop",data);++rejections;}
     const valid = Buffer.from(fs.readFileSync(compile("asset t{input i32 v=0 size 1x1 draw{layer image{}region=mask.from(image)clip(region){}surface.paint(region,#fff,blend=surface.source_over)}}",false)));
     for (const at of instructions(valid)) if (valid[at] === 0xd0) for (const mode of [3,257,65535]) {
         const bad=Buffer.from(valid); bad.writeUInt16LE(mode,at+2); reject(bad);
@@ -149,7 +134,6 @@ function run(iprop, tool, directory) {
     for (const op of ["mask.from","mask.union","mask.intersect","mask.subtract","mask.invert","mask.expand","mask.shrink","mask.offset","surface.paint.mask 2","clip.begin\nend"]) {
         fs.writeFileSync(base+".ipa","meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\n"+op+"\nendfn\n");
         execFileSync(tool("ipa"),[base+".ipa","-o",base+"-dead.iprop"]); generate(base+"-dead.iprop");
-        const dead=Buffer.from(fs.readFileSync(base+"-dead.iprop")); dead.writeUInt16LE(5,6); reject(dead);
         const current=Buffer.from(fs.readFileSync(base+"-dead.iprop"));
         for(const at of instructions(current))if(current[at]>=0xc8 && current[at]<=0xd1){
             const badAux=Buffer.from(current);badAux[at+1]=1;reject(badAux);

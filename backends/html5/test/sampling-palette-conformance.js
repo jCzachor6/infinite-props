@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {execFileSync,spawnSync}=require("node:child_process");
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const {decodePng}=require("./png.js");
-const {canonical,instructions,outputBits,sections}=require("./harness.js");
+const {canonical,instructions,outputBits,sections,rejected,trapped}=require("./harness.js");
 const repo=path.resolve(__dirname,"../../..");
 const sha=data=>crypto.createHash("sha256").update(data).digest("hex");
 function replaceSections(original,replacements){
@@ -34,13 +34,13 @@ function run(iprop,tool,directory){
         assert.deepEqual(Buffer.from(wasm.data),Buffer.from(image.data),"palette RGBA");++comparisons;
         return {rgba_sha256:sha(image.data),outputs_sha256:sha(JSON.stringify(canonical(native.outputs)))};
     }
-    const fixture=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/legacy-oracles-v0.6.json"),"utf8"));
+    const fixture=JSON.parse(fs.readFileSync(path.join(repo,"tests/fixtures/frozen-generations.json"),"utf8"));
     const oracle=fixture.cases.find(entry=>entry.source==="inline:sampling-palette-runtime-reference");
     for(const optimized of [false,true])for(const debug of [false,true])for(const compressed of [false,true]){
         const binary=base+"-example.iprop",flags=[...(optimized?[]:["--no-opt"]),debug?"--debug":"--strip",compressed?"--compress":"--no-compress"];
         execFileSync(tool("ipc"),[path.join(repo,"examples/language/sampling-palettes.ips"),...flags,"-o",binary]);
         for(const seed of seeds){const actual=generate(binary,seed),expected=oracle.generations.find(entry=>entry.seed===seed);
-            assert.equal(actual.rgba_sha256,expected.rgba_sha256,"stage-4 oracle pixels");assert.equal(actual.outputs_sha256,expected.outputs_sha256,"stage-4 oracle draws and RNG");}
+            assert.equal(actual.rgba_sha256,expected.rgba_sha256,"oracle pixels");assert.equal(actual.outputs_sha256,expected.outputs_sha256,"oracle draws and RNG");}
         generate(binary,26,{sizeX:64,sizeY:12});
         fs.writeFileSync(base+".ipa",execFileSync(tool("ipdis"),[binary]));execFileSync(tool("ipa"),[base+".ipa","-o",base+"-restored.iprop"]);
         assert.deepEqual(generate(base+"-restored.iprop",26),generate(binary,26),"constant sampler IPA/IPDIS");
@@ -101,12 +101,7 @@ function run(iprop,tool,directory){
     // charge would exhaust the arena long before 5,000 reads of 256 entries.
     const entries="["+Array.from({length:256},()=>"sampler(40)").join(",")+"]";
     generate(compile(asset(`const list<sampler<i32>> specs=${entries}`,"before=seed for i in 0..5000{items=specs s=items[255] value=s.pick()} values={seed==before,value}"),false),26);
-    function trap(binary,message){
-        const png=base+"-trap.png",native=spawnSync(tool("ipgen"),[binary,"-o",png],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);assert.match(native.stderr,message);
-        assert.equal(fs.existsSync(png),false,"trap published a successful artifact");
-        assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message);++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-trap.png");++traps;}
     for(const [declaration,body,message] of [
         [widths,"items=widths value=items[-1].pick()",/list index out of range/],
         [widths,"value=selected(widths,3).pick()",/list index out of range/],
@@ -115,13 +110,9 @@ function run(iprop,tool,directory){
         [widths,"n=257 items=widths[0].pick(n)",/result count must be between/],
     ])for(const optimized of [false,true])trap(compile(asset(declaration,body,"selected(s:list<sampler<i32>>,i:i32)->sampler<i32>{return s[i]}"),optimized),message);
     for(const optimized of [false,true])trap(compile(asset(widths,"value=selected(widths,-1).pick()",sameNames),optimized),/list index out of range/);
-    fs.writeFileSync(base+".ipa","meta: size=1x1 fuel=100000000\ntypes: sampler<i32>\nsampler: sampler<i32> 000028000000\nfn draw (  ) -> ( ):\nloop\nconst.sampler 0\nconst.i32 256\nsampler.pick.list 0\ndrop\nbr 0\nend\nreturn\nendfn\n");
+    fs.writeFileSync(base+".ipa","meta: size=1x1\ntypes: sampler<i32>\nsampler: sampler<i32> 000028000000\nfn draw (  ) -> ( ):\nloop\nconst.sampler 0\nconst.i32 256\nsampler.pick.list 0\ndrop\nbr 0\nend\nreturn\nendfn\n");
     execFileSync(tool("ipa"),[base+".ipa","-o",base+"-quota.iprop"]);trap(base+"-quota.iprop",/generation data exceeds 64 MiB/);
-    function reject(data,message){
-        fs.writeFileSync(base+"-bad.iprop",data);const native=spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);if(message)assert.match(native.stderr,message);
-        assert.throws(()=>iprop.generate(new Uint8Array(data),{}),message);++rejections;
-    }
+    function reject(data,message){rejected(iprop,tool,base+"-bad.iprop",data,message);++rejections;}
     const valid=compile("asset t{size 1x1 const sampler<f32> s=sampler(0.0 to 1.0 with beta(2,3)) const list<sampler<f32>> specs=[s] draw{items=specs x=s}}",false);
     const original=fs.readFileSync(valid),offsets=sections(original),pool=offsets.get(8),lists=offsets.get(7);
     const mutations=[data=>data.writeUInt32LE(65537,pool),data=>data.writeUInt16LE(65535,pool+4),data=>data.writeUInt16LE(1,pool+4),
@@ -132,13 +123,9 @@ function run(iprop,tool,directory){
     for(const mutate of mutations){const bad=Buffer.from(original);mutate(bad);reject(bad);}
     const mismatch=fs.readFileSync(compile("asset t{size 1x1 const sampler<i32> intSpec=sampler(1) const sampler<f32> floatSpec=sampler(1.0) const list<sampler<i32>> specs=[intSpec] draw{items=specs s=floatSpec}}",false));
     const wrongType=Buffer.from(mismatch);wrongType.writeUInt16LE(1,sections(mismatch).get(7)+8);reject(wrongType,/type mismatch/);
-    for(let minor=1;minor<=5;++minor){const bad=Buffer.from(original);bad.writeUInt16LE(minor,6);reject(bad);}
     fs.writeFileSync(base+"-dead.ipa","meta: size=1x1\ntypes: sampler<i32>\nsampler: sampler<i32> 000028000000\nfn draw (  ) -> ( ):\nreturn\nconst.sampler 0\nendfn\n");
     execFileSync(tool("ipa"),[base+"-dead.ipa","-o",base+"-dead.iprop"]);const dead=fs.readFileSync(base+"-dead.iprop"),at=instructions(dead)[1];
     let bad=Buffer.from(dead);bad[at+1]=1;reject(bad);bad=Buffer.from(dead);bad.writeUInt16LE(65535,at+2);reject(bad);
-    fs.writeFileSync(base+"-gate.ipa","meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\nnop\nendfn\n");
-    execFileSync(tool("ipa"),[base+"-gate.ipa","-o",base+"-gate.iprop"]);const gate=fs.readFileSync(base+"-gate.iprop"),gateAt=instructions(gate)[1];
-    for(let minor=1;minor<=5;++minor){bad=Buffer.from(gate);bad[gateAt]=0xc1;bad.writeUInt16LE(minor,6);reject(bad);}
     // File-level quota includes sampler descriptions and list buffers together.
     const samplerRecord=original.subarray(pool+4,pool+33),samplerPool=Buffer.alloc(4+65536*samplerRecord.length);samplerPool.writeUInt32LE(65536);
     for(let i=0;i<65536;++i)samplerRecord.copy(samplerPool,4+i*samplerRecord.length);

@@ -18,19 +18,17 @@ void points(const auto& values) {
 }
 int main(int argc,char** argv) {
     if(argc<7)return 1;
-    LoadedFile file;detail::Execution ex(file);ex.fuel=1000000000;
+    LoadedFile file;detail::Execution ex(file);
     const Vec2 origin{number(argv[2]),number(argv[3])},size{number(argv[4]),number(argv[5])};
     try {
         {
             std::shared_ptr<const GeometryData> d;
             if(argv[1][0]=='g') {
-                if(argc!=18)return 2;
+                if(argc!=17)return 2;
                 detail::VoronoiOptions o;o.count=static_cast<i32>(integer(argv[6]));o.seed=std::bit_cast<i32>(integer(argv[7]));
                 o.method=static_cast<i32>(integer(argv[8]));o.jitter=number(argv[9]);o.relax=static_cast<i32>(integer(argv[10]));
                 o.anisotropy=number(argv[11]);o.direction={number(argv[12]),number(argv[13])};
                 o.rowBias=number(argv[14]);o.rowJitter=number(argv[15]);o.rowOffset=number(argv[16]);
-                // argv[17] selects a fuel ceiling without changing the fixture.
-                ex.fuel=std::strtoull(argv[17],nullptr,10);
                 d=detail::generatedVoronoi(ex,origin,size,o);
             } else {
                 if((argc-7)%2)return 3;
@@ -51,7 +49,7 @@ int main(int argc,char** argv) {
                 std::printf("[%d,%u,%u,%u,%u,%u,%u,%u,[",r.sourceId,std::bit_cast<u32>(r.area),std::bit_cast<u32>(r.center.x),std::bit_cast<u32>(r.center.y),
                     std::bit_cast<u32>(r.boundsOrigin.x),std::bit_cast<u32>(r.boundsOrigin.y),std::bit_cast<u32>(r.boundsSize.x),std::bit_cast<u32>(r.boundsSize.y));
                 bool comma=false;for(const auto n:d->regionNeighbors(i)){if(comma)std::printf(",");std::printf("%d",n);comma=true;}std::printf("]]");}
-            std::printf("],\"bytes\":%llu,\"fuel\":%llu",static_cast<unsigned long long>(ex.resources.bytes),static_cast<unsigned long long>(1000000000-ex.fuel));
+            std::printf("],\"bytes\":%llu",static_cast<unsigned long long>(ex.resources.bytes));
         }
         std::printf(",\"released\":%llu}\n",static_cast<unsigned long long>(ex.resources.bytes));
         return ex.resources.bytes ? 5 : 0;

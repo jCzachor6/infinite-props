@@ -177,7 +177,7 @@ def compiler_rules(language, covered=()):
                   'normalized pinnedExp weights, binary64 horizontal then vertical; repeat nearest edges. '
                   'Premultiply stored RGBA, unpremultiply after both passes, round nearest ties up, zero-alpha RGB=0. '
                   'Masks return A8 matching alpha. Clip applies on paint. Invalid dynamic sigma traps. '
-                  'Fuel 1+K+W*H*(1+2*K); output and 8*W*min(H,K)*C scratch share 64 MiB (C=4 layer,1 mask). '
+                  'Output and 8*W*min(H,K)*C scratch share 64 MiB (C=4 layer,1 mask). '
                   'Always release scratch; failures publish nothing.', '',
                   method_signatures(rules['surfaces']['methods']), '']
     if 'random_range' in rules and 'random' not in covered:

@@ -39,7 +39,6 @@ namespace InfiniteProps
         public uint Height { get; internal set; }
         public float OriginX { get; internal set; }
         public float OriginY { get; internal set; }
-        public ulong Fuel { get; internal set; }
         public byte[] EmissionColor { get; internal set; }
         public float EmissionOffsetX { get; internal set; }
         public float EmissionOffsetY { get; internal set; }
@@ -59,19 +58,14 @@ namespace InfiniteProps
     }
     public sealed class Statistics
     {
-        public ulong FuelBudget { get; internal set; }
-        public ulong FuelRemaining { get; internal set; }
-        public ulong FuelUsed { get; internal set; }
         public ulong ImageByteCount { get; internal set; }
         public ulong OutputElementCount { get; internal set; }
-        public ulong WorkBudget { get; internal set; }
-        public ulong WorkRemaining { get; internal set; }
-        public ulong WorkUsed { get; internal set; }
     }
-    public enum ImageKind : uint { Normal = 1 }
+    /// <summary>What an auxiliary image holds: a normal map or a material map.</summary>
+    public enum ImageKind : uint { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9, ClearcoatRoughness = 10, Specular = 11, Anisotropy = 12 }
     public enum ImageSource : uint { Authored = 1, Derived = 2 }
 
-    /// <summary>An auxiliary image a program can publish: the normal output of its root.</summary>
+    /// <summary>An auxiliary image a program can publish: an image output of its root.</summary>
     public sealed class DeclaredImage
     {
         public uint Index { get; internal set; }
@@ -96,8 +90,11 @@ namespace InfiniteProps
     /// <summary>An image published beside the main one, owned by its result. A
     /// normal map stores one direction per pixel: R is x rightward, G is y
     /// upward and B is z toward the viewer, each byte b decoding as
-    /// b / 127.5 - 1. The bytes are linear data, not colour, and alpha is 255
-    /// everywhere (AlphaMode == 2): use the main image's alpha for coverage.</summary>
+    /// b / 127.5 - 1. Roughness, metallic and AO maps hold one value in R, G
+    /// and B (255 is fully rough, metal, unoccluded). These are linear data,
+    /// not colour; an emission map holds the colour of the glow, encoded like
+    /// the main image (sRGB). Alpha is 255 everywhere (AlphaMode == 2): use the
+    /// main image's alpha for coverage.</summary>
     public sealed partial class AuxiliaryImage
     {
         public uint Index { get; internal set; }
@@ -127,13 +124,12 @@ namespace InfiniteProps
         /// <summary>Images published beside the main one, in result order.</summary>
         public IReadOnlyList<AuxiliaryImage> Images { get; internal set; }
         /// <summary>The normal map published with this image, authored or derived, or null.</summary>
-        public AuxiliaryImage Normal
+        public AuxiliaryImage Normal { get { return Image(ImageKind.Normal); } }
+        /// <summary>The auxiliary image of a kind published with this image, or null.</summary>
+        public AuxiliaryImage Image(ImageKind kind)
         {
-            get
-            {
-                foreach (var image in Images) if (image.Kind == ImageKind.Normal) return image;
-                return null;
-            }
+            foreach (var image in Images) if (image.Kind == kind) return image;
+            return null;
         }
         public Output FindOutput(string name, uint owner = 0)
         {
@@ -180,11 +176,11 @@ namespace InfiniteProps
             {
                 var library = Native.Sized<Native.Library>();
                 error.Check(Native.iprop_library_query_ex(ref library, ref error.Value));
-                // Bits 18-22: part outputs, result resources, execution limits,
-                // auxiliary images and the derived normal image.
-                if (library.ApiMajor != 0 || library.ApiMinor < 7 || library.AbiMajor != 0 || library.AbiMinor != 5 ||
+                // Bits 18-22: part outputs, result resources, execution limits
+                // (cancellation), auxiliary images and the derived normal image.
+                if (library.ApiMajor != 0 || library.ApiMinor < 8 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
                     (library.Capabilities & (31UL << 18)) != (31UL << 18))
-                    throw new NotSupportedException("Infinite Props requires C API 0.7 / ABI 0.5 with typed results, execution limits and auxiliary images");
+                    throw new NotSupportedException("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images");
                 IntPtr pointer;
                 error.Check(Native.iprop_program_load_ex(bytes.Length == 0 ? new byte[1] : bytes,
                     (ulong)bytes.LongLength, out pointer, ref error.Value));
@@ -194,7 +190,7 @@ namespace InfiniteProps
                     var meta = Native.Sized<Native.Meta>();
                     error.Check(Native.iprop_program_query(handle, ref meta, ref error.Value));
                     Metadata = new Metadata { Width = meta.Width, Height = meta.Height,
-                        OriginX = meta.OriginX, OriginY = meta.OriginY, Fuel = meta.Fuel,
+                        OriginX = meta.OriginX, OriginY = meta.OriginY,
                         EmissionColor = meta.HasEmission == 0 ? null : new[] { meta.EmissionColor.R, meta.EmissionColor.G, meta.EmissionColor.B, meta.EmissionColor.A },
                         EmissionOffsetX = meta.EmissionX, EmissionOffsetY = meta.EmissionY,
                         EmissionRadius = meta.EmissionRadius, ContainerFlags = meta.ContainerFlags };
@@ -218,7 +214,7 @@ namespace InfiniteProps
                         var info = Native.Sized<Native.AuxInfo>();
                         error.Check(Native.iprop_program_aux_image_get(handle, i, ref info, ref error.Value));
                         // A kind this package does not know is skipped, not an error.
-                        if (info.Kind != (uint)ImageKind.Normal) continue;
+                        if (!Enum.IsDefined(typeof(ImageKind), info.Kind)) continue;
                         images.Add(new DeclaredImage { Index = info.Index, Kind = (ImageKind)info.Kind, Name = Native.ReadString(info.Name) });
                     }
                     Images = images.AsReadOnly();
@@ -296,8 +292,6 @@ namespace InfiniteProps
             Marshal.Copy(image.Pixels, rgba, 0, rgba.Length);
             var stats = Native.Sized<Native.Stats>();
             error.Check(Native.iprop_result_query_stats(result, ref stats, ref error.Value));
-            var work = Native.Sized<Native.WorkStats>();
-            error.Check(Native.iprop_result_query_work(result, ref work, ref error.Value));
             uint count;
             error.Check(Native.iprop_result_output_count(result, out count, ref error.Value));
             var outputs = new List<Output>();
@@ -325,7 +319,7 @@ namespace InfiniteProps
                 var view = Native.Sized<Native.AuxImage>();
                 error.Check(Native.iprop_result_aux_image_get(result, i, ref view, ref error.Value));
                 // A kind or source this package does not know is skipped, not an error.
-                if (view.Kind != (uint)ImageKind.Normal ||
+                if (!Enum.IsDefined(typeof(ImageKind), view.Kind) ||
                     (view.Source != (uint)ImageSource.Authored && view.Source != (uint)ImageSource.Derived)) continue;
                 var pixels = new byte[checked((int)view.ByteCount)];
                 if (pixels.Length != 0) Marshal.Copy(view.Pixels, pixels, 0, pixels.Length);
@@ -336,9 +330,7 @@ namespace InfiniteProps
             return new GeneratedImage { Width = image.Width, Height = image.Height, RowStride = image.RowStride,
                 PixelFormat = image.PixelFormat, AlphaMode = image.AlphaMode, StorageOrigin = image.Origin,
                 Rgba = rgba, Outputs = outputs.AsReadOnly(), Resources = ReadResources(result, error), Images = images.AsReadOnly(), Statistics = new Statistics {
-                    FuelBudget = stats.FuelBudget, FuelRemaining = stats.FuelRemaining, FuelUsed = stats.FuelUsed,
-                    ImageByteCount = stats.ImageByteCount, OutputElementCount = stats.OutputElementCount,
-                    WorkBudget = work.Budget, WorkRemaining = work.Remaining, WorkUsed = work.Used } };
+                    ImageByteCount = stats.ImageByteCount, OutputElementCount = stats.OutputElementCount } };
         }
         public void Dispose() { lock (gate) handle.Dispose(); }
     }
@@ -348,7 +340,7 @@ namespace InfiniteProps
 #if UNITY_IOS && !UNITY_EDITOR
         private const string LibraryName = "__Internal";
 #elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN || IPROP_WINDOWS
-        private const string LibraryName = "ipropc-0.5";
+        private const string LibraryName = "ipropc-0.6";
 #else
         private const string LibraryName = "ipropc";
 #endif
@@ -388,10 +380,10 @@ namespace InfiniteProps
         [StructLayout(LayoutKind.Sequential)] internal struct Library { internal uint Size, ProductMajor, ProductMinor, ProductPatch, ApiMajor, ApiMinor, AbiMajor, AbiMinor, FormatMajor, FormatMinorMin, FormatMinorMax; internal ulong Capabilities; }
         [StructLayout(LayoutKind.Sequential)] internal struct Options { internal uint Size, Flags, Seed, Width, Height; }
         [StructLayout(LayoutKind.Sequential)] internal struct Error { internal uint Size, Status, Reason, Stage; internal ulong ByteOffset; internal uint LocationFlags, OffsetSpace, FunctionIndex, PC, DebugLine; internal IntPtr Message; internal uint MessageCapacity; internal ulong MessageRequired; internal uint MessageTruncated; }
-        [StructLayout(LayoutKind.Sequential)] internal struct Meta { internal uint Size, Width, Height; internal float OriginX, OriginY; internal ulong Fuel; internal uint HasEmission; internal Color EmissionColor; internal float EmissionX, EmissionY, EmissionRadius; internal uint FormatMajor, FormatMinor, ContainerFlags; }
+        [StructLayout(LayoutKind.Sequential)] internal struct Meta { internal uint Size, Width, Height; internal float OriginX, OriginY; internal uint HasEmission; internal Color EmissionColor; internal float EmissionX, EmissionY, EmissionRadius; internal uint FormatMajor, FormatMinor, ContainerFlags; }
         [StructLayout(LayoutKind.Sequential)] internal struct InputInfo { internal uint Size, Flags, Index, Type; internal Utf8View Name; internal Color Color; internal float F; internal uint U; }
         [StructLayout(LayoutKind.Sequential)] internal struct Image { internal uint Size, Flags, Width, Height; internal ulong ByteCount, RowStride; internal uint PixelFormat, AlphaMode, Origin; internal IntPtr Pixels; }
-        [StructLayout(LayoutKind.Sequential)] internal struct Stats { internal uint Size, Flags; internal ulong FuelBudget, FuelRemaining, FuelUsed, ImageByteCount, OutputElementCount; }
+        [StructLayout(LayoutKind.Sequential)] internal struct Stats { internal uint Size, Flags; internal ulong ImageByteCount, OutputElementCount; }
         [StructLayout(LayoutKind.Sequential)] internal struct OutputView { internal uint Size, Flags, Index, Owner, Kind, IsList, Count, Stride; internal Utf8View Name; internal IntPtr Values; }
         [StructLayout(LayoutKind.Sequential)] internal struct AuxInfo { internal uint Size, Flags, Index, Kind; internal Utf8View Name; }
         [StructLayout(LayoutKind.Sequential)] internal struct AuxImage { internal uint Size, Flags, Index, Kind, Source, Width, Height; internal ulong ByteCount, RowStride; internal uint PixelFormat, AlphaMode, Origin; internal Utf8View Name; internal IntPtr Pixels; }

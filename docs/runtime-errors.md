@@ -1,6 +1,6 @@
 # Structured error foundations
 
-`iprop_error_ex` is an API 0.4 descriptor. It records a fixed-width
+`iprop_error_ex` is a sized descriptor. It records a fixed-width
 status, stable cause category, stage and optional location. Initialize it with
 `iprop_error_ex_init(&error, sizeof(error))`: success, reason/stage `NONE`, and
 no location, message buffer or message length. Like other sized initializers, it writes only complete known
@@ -17,7 +17,7 @@ uses the same descriptor and policy.
 
 Codes are assigned at the originating checks, rather than recovered by parsing
 human text. They describe cause categories: two different invalid metadata
-messages can share `INVALID_METADATA`, while division and fuel exhaustion have
+messages can share `INVALID_METADATA`, while division and cancellation have
 distinct codes. Published numbers are never reassigned. An unknown future
 code must be handled using its status/stage, without assuming its text.
 
@@ -26,8 +26,8 @@ code must be handled using its status/stage, without assuming its text.
 | 0 | No error |
 | 1000–1010 | Invalid format fallback, truncated input, bad magic, unsupported version, header, compression, layout, constants, metadata, code, debug |
 | 2000–2002 | Invalid instruction/stack/control validation, signature, part cycle |
-| 3000–3014 | Runtime fallback, fuel, stack underflow/type/limit, call depth, index, control, divide by zero, integer overflow, numeric range, output, missing part output, part render, stream underflow |
-| 3015–3017 | Independent native work exhausted, generation cancelled, monotonic deadline exceeded |
+| 3000, 3002–3014 | Runtime fallback, stack underflow/type/limit, call depth, index, control, divide by zero, integer overflow, numeric range, output, missing part output, part render, stream underflow; 3001 is retired |
+| 3016 | Generation cancelled; 3015 and 3017 are retired |
 | 4000, 4003–4007 | Invalid argument fallback, canvas size, uniform type, unknown parameter, duplicate parameter, parameters of another program; 4001/4002 are retired |
 | 5000–5001 | Out of memory, unexpected internal failure |
 
@@ -60,8 +60,8 @@ numeric cause range. A recognized typed failure retains its cause and location.
 
 VM construction still raises `Trap` for variant, archetype, canvas-size and
 uniform-type checks to preserve the legacy C++/C behavior. Their typed
-`ARGUMENTS` stage means the new boundary returns `E_ARGUMENT`; a real division,
-fuel or other instruction failure is an `EXECUTE`-stage `Trap`. The class name
+`ARGUMENTS` stage means the new boundary returns `E_ARGUMENT`; a real division
+or other instruction failure is an `EXECUTE`-stage `Trap`. The class name
 alone cannot distinguish these cases. A base format exception tagged as
 execution is an internal contract failure, rather than proof of a VM trap.
 
@@ -166,17 +166,10 @@ call sites can supply a more specific borrowed argument message. Runtime
 exceptions supply their existing borrowed `what()` text with the typed
 metadata. The new boundary above supplies their common status policy.
 
-`backends/capi/ErrorSink.hpp` validates/snapshots the optional output once, then
-renders through bounded helpers. Its bind/report/success/argument/OOM paths
-do not allocate or throw. Error state belongs to this call and caller storage;
-there is no global last_error or borrowed global error message.
+Reporting an error neither allocates nor throws. Error state belongs to the
+call and the caller's storage; there is no global last error or borrowed
+global message.
 
-Legacy calls retain their historical behavior: byte-prefix truncation, old
-statuses, and buffers left untouched for success, argument errors and OOM.
-Their catch handlers now copy a borrowed string view instead of allocating a
-temporary `std::string`. This fixes allocation failures escaping while
-reporting a format error or uniform-type trap, without changing the original
-message-buffer policy. Controlled tests inject a single `bad_alloc` at every
-C++ allocation observed in fixture-backed load/generate calls, including
-uniform overrides and part-output marshalling. Malformed-load and type-trap
-cases also cover reporting; no exception crosses the C ABI in those paths.
+Legacy calls use byte-prefix truncation and their own statuses, and leave the
+buffer untouched for success, argument errors and out-of-memory. No exception
+crosses the C ABI.

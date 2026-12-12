@@ -55,19 +55,19 @@ u64 smoothingRingBytes(u32 width, i32 radius) {
 // and no intermediate rounding. Work: one step per weight and one per
 // normalization, then per pass one step per row and one per tap of every
 // pixel. One uncharged row of doubles holds the row being replaced.
-void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 sigma, WorkBudget& work) {
+void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 sigma, WorkMeter& work) {
     const i32 radius = smoothingRadius(sigma);
     const u32 kernel = static_cast<u32>(2 * radius + 1);
     std::array<double, 2 * kMaxSmoothingRadius + 1> weights{};
     const double denominator = 2.0 * static_cast<double>(sigma) * static_cast<double>(sigma);
     double total = 0.0;
     for (i32 j = -radius; j <= radius; ++j) {
-        work.spend();
+        work.add();
         const auto index = static_cast<std::size_t>(j + radius);
         weights[index] = math::pinnedExp(-static_cast<double>(j * j) / denominator);
         total = total + weights[index];
     }
-    for (u32 j = 0; j < kernel; ++j) { work.spend(); weights[j] = weights[j] / total; }
+    for (u32 j = 0; j < kernel; ++j) { work.add(); weights[j] = weights[j] / total; }
 
     const std::size_t columns = width;
     const std::unique_ptr<double[]> line(new double[columns]);
@@ -77,8 +77,8 @@ void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 si
     };
 
     for (u32 y = 0; y < height; ++y) {
-        work.spend();
-        work.spendEach(rowTaps);
+        work.add();
+        work.add(rowTaps);
         double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
         std::copy(row, row + columns, line.get());
         std::fill(row, row + columns, 0.0);
@@ -95,8 +95,8 @@ void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 si
     std::vector<double> ring;
     initializeWork(ring, ringRows * columns, 0.0, work);
     for (u32 y = 0; y < height; ++y) {
-        work.spend();
-        work.spendEach(rowTaps);
+        work.add();
+        work.add(rowTaps);
         double* const sums = line.get();
         std::fill(sums, sums + columns, 0.0);
         for (i32 j = -radius; j <= radius; ++j) {
@@ -117,11 +117,11 @@ void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 si
 // one step per row and four per pixel.
 template<class Alpha>
 void encodeDirections(const std::vector<double>& plane, u32 width, u32 height,
-                      double k, Alpha alpha, std::vector<Color>& out, WorkBudget& work) {
+                      double k, Alpha alpha, std::vector<Color>& out, WorkMeter& work) {
     const std::size_t columns = width;
     for (u32 y = 0; y < height; ++y) {
-        work.spend();
-        work.spendEach(static_cast<u64>(width) * 4u);
+        work.add();
+        work.add(static_cast<u64>(width) * 4u);
         const double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
         const double* const above = plane.data() + static_cast<std::size_t>(y == 0 ? 0 : y - 1) * columns;
         const double* const below = plane.data() + static_cast<std::size_t>(y + 1 == height ? y : y + 1) * columns;
@@ -145,8 +145,6 @@ std::shared_ptr<const SurfaceBuffer> heightDirections(Execution& ex, const Surfa
     const u32 width = raster.width, height = raster.height;
     const u64 pixels = static_cast<u64>(width) * height;
     const i32 radius = smoothingRadius(smoothing);
-    const u64 kernel = radius ? static_cast<u64>(2 * radius + 1) : 0u;
-    ex.spend(kernel + pixels * (5u + 2u * kernel));
     const u64 resultBytes = surfaceBytes(width, height);
     const u64 scratchBytes = pixels * sizeof(double) + smoothingRingBytes(width, radius);
     if (!ex.resources.canAllocate(resultBytes + scratchBytes))
@@ -158,7 +156,7 @@ std::shared_ptr<const SurfaceBuffer> heightDirections(Execution& ex, const Surfa
     result->encoding = SurfaceBuffer::Encoding::Direction;
     result->raster.width = width; result->raster.height = height;
     result->raster.scaleX = raster.scaleX; result->raster.scaleY = raster.scaleY;
-    WorkBudget& work = *ex.workBudget;
+    WorkMeter& work = *ex.workMeter;
     work.location = ex.activeInstruction;
     initializeWork(result->raster.pixels, static_cast<std::size_t>(pixels), Color{}, work);
     std::vector<double> plane;
@@ -169,7 +167,7 @@ std::shared_ptr<const SurfaceBuffer> heightDirections(Execution& ex, const Surfa
         return coverage ? source.coverage[index] : raster.pixels[index].a;
     };
     for (u32 y = 0; y < height; ++y) {
-        work.spendEach(width);
+        work.add(width);
         const auto first = static_cast<std::size_t>(y) * width;
         for (u32 x = 0; x < width; ++x) {
             const auto index = first + x;
@@ -190,7 +188,7 @@ std::shared_ptr<const SurfaceBuffer> heightDirections(Execution& ex, const Surfa
 
 } // namespace
 
-Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& request, WorkBudget& work) {
+Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& request, WorkMeter& work) {
     const u32 width = image.width, height = image.height;
     const u64 pixels = static_cast<u64>(width) * height;
     // Zero selects each default. Rounding and depth follow the image's longer
@@ -212,7 +210,7 @@ Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& reques
     std::vector<double> plane;
     initializeWork(plane, static_cast<std::size_t>(pixels), 0.0, work);
     for (u32 y = 0; y < height; ++y) {
-        work.spendEach(width);
+        work.add(width);
         const auto first = static_cast<std::size_t>(y) * width;
         for (u32 x = 0; x < width; ++x) plane[first + x] = static_cast<double>(image.pixels[first + x].a);
     }
@@ -220,7 +218,7 @@ Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& reques
     {
         const double detail = static_cast<double>(share);
         for (u32 y = 0; y < height; ++y) {
-            work.spendEach(width);
+            work.add(width);
             const auto first = static_cast<std::size_t>(y) * width;
             for (u32 x = 0; x < width; ++x) {
                 const auto pixel = image.pixels[first + x];
@@ -263,40 +261,50 @@ bool stepNormalMap(Execution& ex, Instruction ins) {
 void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived) {
     // Result packing: no instruction is executing any more.
     ex.activeInstruction = {};
-    WorkBudget& work = *ex.workBudget;
+    WorkMeter& work = *ex.workMeter;
     work.location = {};
     const auto& exports = ex.file.resourceExports;
-    for (std::size_t i = 0; i < exports.size() && i < ex.resourceSlots.size(); ++i) {
-        if (exports[i].owner != kRootParent || !exports[i].normal) continue;
-        const auto* layer = std::get_if<LayerValue>(&ex.resourceSlots[i]);
-        if (!layer || !layer->buffer) break; // declared and never written
-        const Canvas& root = ex.canvas();
-        auto buffer = std::make_shared<SurfaceBuffer>();
-        buffer->raster.width = root.width; buffer->raster.height = root.height;
-        buffer->raster.scaleX = root.scaleX; buffer->raster.scaleY = root.scaleY;
-        initializeWork(buffer->raster.pixels, static_cast<std::size_t>(root.width) * root.height, kFlatDirection, work);
-        // One source-over paint with no clips onto the flat image: the
-        // ordinary paint, including the re-orientation of a D4 view.
-        RenderTarget flat{buffer, CompositionMode::SourceOver, {}};
-        std::swap(ex.target, flat);
-        try { paintSurface(ex, *layer, CompositionMode::SourceOver); }
-        catch (...) { std::swap(ex.target, flat); throw; }
-        std::swap(ex.target, flat);
-        AuxImage image;
-        image.kind = AuxImageKind::Normal;
-        image.source = AuxImageSource::Authored;
-        image.name = copyStringWork(ex.file.pool.strings[exports[i].nameIndex], work);
-        image.image = std::move(buffer->raster);
-        ex.auxImages.push_back(std::move(image));
-        break;
+    // By kind, whatever the order of the declarations: a normal map first,
+    // then the material maps.
+    for (u32 kind = 1; kind <= kAuxImageKinds; ++kind) {
+        for (std::size_t i = 0; i < exports.size() && i < ex.resourceSlots.size(); ++i) {
+            if (exports[i].owner != kRootParent || exports[i].image != kind) continue;
+            const auto* layer = std::get_if<LayerValue>(&ex.resourceSlots[i]);
+            if (!layer || !layer->buffer) break; // declared and never written
+            const Canvas& root = ex.canvas();
+            const std::size_t pixels = static_cast<std::size_t>(root.width) * root.height;
+            auto buffer = std::make_shared<SurfaceBuffer>();
+            buffer->raster.width = root.width; buffer->raster.height = root.height;
+            buffer->raster.scaleX = root.scaleX; buffer->raster.scaleY = root.scaleY;
+            const AuxImageKindInfo& info = *auxImageKindInfo(kind);
+            initializeWork(buffer->raster.pixels, pixels, info.background, work);
+            // One source-over paint with no clips onto the background: the
+            // ordinary paint, including the re-orientation of a D4 view.
+            RenderTarget flat{buffer, CompositionMode::SourceOver, {}};
+            std::swap(ex.target, flat);
+            try { paintSurface(ex, *layer, CompositionMode::SourceOver); }
+            catch (...) { std::swap(ex.target, flat); throw; }
+            std::swap(ex.target, flat);
+            if (info.holds == AuxImageHolds::Value)
+                for (Color& pixel : buffer->raster.pixels) { work.add(); pixel = Color{pixel.r, pixel.r, pixel.r, 255}; }
+            AuxImage image;
+            image.kind = static_cast<AuxImageKind>(kind);
+            image.source = AuxImageSource::Authored;
+            image.name = copyStringWork(ex.file.pool.strings[exports[i].nameIndex], work);
+            image.image = std::move(buffer->raster);
+            ex.auxImages.push_back(std::move(image));
+            break;
+        }
     }
-    if (derived && ex.auxImages.empty()) {
+    const bool authoredNormal = !ex.auxImages.empty() && ex.auxImages.front().kind == AuxImageKind::Normal;
+    if (derived && !authoredNormal) {
         AuxImage image;
         image.kind = AuxImageKind::Normal;
         image.source = AuxImageSource::Derived;
         image.name = kDerivedNormalName;
         image.image = deriveNormalImage(ex.canvas(), *derived, work);
-        ex.auxImages.push_back(std::move(image));
+        // The normal map keeps index 0, before any material map.
+        ex.auxImages.insert(ex.auxImages.begin(), std::move(image));
     }
 }
 

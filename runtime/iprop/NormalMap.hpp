@@ -7,16 +7,55 @@
 
 namespace iprop {
 
-// An image published beside the main one (spec normal maps v1.1). The numeric
-// values are the host tags of the C API.
-enum class AuxImageKind : u32 { Normal = 1 };
+// An image published beside the main one (spec/maps.md). The numeric values
+// are the image kinds of a resource-export record and the host tags of the C
+// API. A result lists its images in this order, so a normal map is always the
+// first.
+enum class AuxImageKind : u32 { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9, ClearcoatRoughness = 10, Specular = 11, Anisotropy = 12 };
+// What an image of a kind holds. Direction: the bytes of a direction layer
+// painted onto the background. Value: one linear value in R, G and B, the red
+// channel of a colour layer's composite. Colour: the composite's colour,
+// encoded like the main image's.
+enum class AuxImageHolds : u8 { Direction, Value, Colour };
+struct AuxImageKindInfo {
+    const char* name; // the source spelling: `output roughness name`
+    Color background; // where the layer paints nothing: the value that changes nothing
+    AuxImageHolds holds;
+};
+// Every kind, in kind order: a kind's row is kAuxImageKindInfo[kind - 1].
+inline constexpr AuxImageKindInfo kAuxImageKindInfo[] = {
+    {"normal", {128, 128, 255, 255}, AuxImageHolds::Direction},
+    {"roughness", {255, 255, 255, 255}, AuxImageHolds::Value},
+    {"metallic", {0, 0, 0, 255}, AuxImageHolds::Value},
+    {"ao", {255, 255, 255, 255}, AuxImageHolds::Value},
+    {"emission", {0, 0, 0, 255}, AuxImageHolds::Colour},
+    {"transmission", {0, 0, 0, 255}, AuxImageHolds::Value},
+    {"subsurface", {0, 0, 0, 255}, AuxImageHolds::Value},
+    {"thickness", {255, 255, 255, 255}, AuxImageHolds::Value},
+    {"clearcoat", {0, 0, 0, 255}, AuxImageHolds::Value},
+    {"clearcoat_roughness", {255, 255, 255, 255}, AuxImageHolds::Value},
+    {"specular", {255, 255, 255, 255}, AuxImageHolds::Value},
+    {"anisotropy", {128, 128, 0, 255}, AuxImageHolds::Direction},
+};
+inline constexpr u32 kAuxImageKinds = static_cast<u32>(sizeof(kAuxImageKindInfo) / sizeof(kAuxImageKindInfo[0]));
+// The row of a kind, or null for a value that names none.
+constexpr const AuxImageKindInfo* auxImageKindInfo(u32 kind) {
+    return kind >= 1 && kind <= kAuxImageKinds ? &kAuxImageKindInfo[kind - 1] : nullptr;
+}
+// The source spelling of a kind, or null.
+constexpr const char* auxImageKindName(u32 kind) {
+    const AuxImageKindInfo* info = auxImageKindInfo(kind);
+    return info ? info->name : nullptr;
+}
 enum class AuxImageSource : u32 { Authored = 1, Derived = 2 };
 struct AuxImage {
     AuxImageKind kind = AuxImageKind::Normal;
     AuxImageSource source = AuxImageSource::Authored;
     std::string name;
-    // Tight top-left RGBA8 with the root canvas's dimensions. A normal image
-    // holds direction bytes and alpha 255 in every pixel.
+    // Tight top-left RGBA8 with the root canvas's dimensions and alpha 255 in
+    // every pixel. A normal image holds direction bytes; a scalar material
+    // map one linear value in R, G and B; emission a colour encoded like the
+    // main image's.
     Canvas image;
 };
 
@@ -42,7 +81,7 @@ u8 directionByte(double value);
 // The derived normal image of a finished root image (spec normal maps v1.1,
 // "Derived normal map"). Spends work only; throws Trap when its scratch
 // would exceed 64 MiB.
-Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& request, WorkBudget& work);
+Canvas deriveNormalImage(const Canvas& image, const DerivedNormalRequest& request, WorkMeter& work);
 
 } // namespace detail
 } // namespace iprop

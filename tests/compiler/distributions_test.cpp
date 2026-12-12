@@ -21,7 +21,7 @@
 #include "support/compiler_support.hpp"
 #include "support/test_support.hpp"
 
-// Distributions (spec v0.5 §4). Kernel references come from 60-digit mpmath;
+// Distributions. Kernel references come from 60-digit mpmath;
 // the draw vectors from an independent binary64 reference implementation of
 // the spec algorithms.
 
@@ -113,7 +113,6 @@ namespace {
 struct DrawRow {
     u32 seed;
     i64 expected; // i32 value or f32 bits
-    u32 steps;
 };
 struct DrawVector {
     DistributionFamily family;
@@ -124,27 +123,27 @@ struct DrawVector {
 };
 } // namespace
 
-TEST_CASE("draws with a distribution match the pinned vectors, stream and fuel") {
+TEST_CASE("draws with a distribution match the pinned vectors and stream") {
     using F = DistributionFamily;
     const std::vector<DrawVector> vectors = {
-        {F::Gaussian, {0.0f, 2.0f}, -5, 5, true, {{{0u, -4, 134}, {7u, -1, 134}, {42u, 3, 134}, {3735928559u, -1, 134}}}},
-        {F::Gaussian, {0.0f, 2.0f}, -5.0, 5.0, false, {{{0u, 0xc08cd865, 134}, {7u, 0xbfaaa38c, 134}, {42u, 0x4038a278, 134}, {3735928559u, 0xbface695, 134}}}},
-        {F::Gaussian, {0.0f, 2.0f}, 20.0, 30.0, false, {{{0u, 0x41a00329, 33}, {7u, 0x41a07436, 33}, {42u, 0x41a42d67, 33}, {3735928559u, 0x41a072ae, 33}}}},
-        {F::Gaussian, {1.85f, 0.08f}, 1.6, 2.0, false, {{{0u, 0x3fd45214, 71}, {7u, 0x3fe5a64d, 71}, {42u, 0x3ffa1280, 71}, {3735928559u, 0x3fe58f15, 71}}}},
-        {F::Gaussian, {25.0f, 1.0f}, -5, 5, true, {{{0u, 5, 23}, {7u, 5, 23}, {42u, 5, 23}, {3735928559u, 5, 23}}}},
-        {F::Gaussian, {0.5f, 0.15f}, 0.0, 1.0, false, {{{0u, 0x3e0f4a94, 84}, {7u, 0x3ecc1c1a, 84}, {42u, 0x3f38c87e, 84}, {3735928559u, 0x3ecb6b44, 84}}}},
-        {F::Triangular, {-5.0f, 0.0f, 5.0f}, -5, 5, true, {{{0u, -4, 0}, {7u, -1, 0}, {42u, 3, 0}, {3735928559u, -1, 0}}}},
-        {F::Triangular, {0.0f, 0.0f, 4.0f}, 0.0, 4.0, false, {{{0u, 0x3c7ef19b, 0}, {7u, 0x3f08d823, 0}, {42u, 0x403ca396, 0}, {3735928559u, 0x3f07296a, 0}}}},
-        {F::Triangular, {0.0f, 4.0f, 4.0f}, 3.9, 10.0, false, {{{0u, 0x4079a67c, 0}, {7u, 0x407b3626, 0}, {42u, 0x407f8fe2, 0}, {3735928559u, 0x407b3174, 0}}}},
-        {F::Beta, {2.0f, 5.0f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x3cc05859, 21}, {7u, 0x3e24c7d6, 32}, {42u, 0x3f0cc90c, 12}, {3735928559u, 0x3e238f64, 32}}}},
-        {F::Beta, {5.0f, 2.0f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x3e8ec558, 12}, {7u, 0x3f1c3372, 12}, {42u, 0x3f6cbe22, 31}, {3735928559u, 0x3f1bbfd3, 12}}}},
-        {F::Beta, {0.5f, 0.5f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x391bff35, 20}, {7u, 0x3e154bf7, 39}, {42u, 0x3f7cfbe3, 27}, {3735928559u, 0x3e12137b, 39}}}},
-        {F::Beta, {2.0f, 5.0f, 1.6f, 2.0f}, 1.6, 2.0, false, {{{0u, 0x3fce008e, 21}, {7u, 0x3fd509fe, 32}, {42u, 0x3fe8f503, 12}, {3735928559u, 0x3fd4fa5f, 32}}}},
-        {F::Beta, {0.2f, 3.0f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x2cf7dedd, 15}, {7u, 0x397ca655, 19}, {42u, 0x3e89b18f, 76}, {3735928559u, 0x396e8984, 19}}}},
-        {F::Beta, {4.0f, 4.0f, 0.0f, 10.0f}, 0, 10, true, {{{0u, 1, 25}, {7u, 4, 25}, {42u, 8, 25}, {3735928559u, 4, 25}}}},
-        {F::Beta, {200.0f, 300.0f, 0.0f, 1.0f}, 0.3, 0.5, false, {{{0u, 0x3eb20de0, 150}, {7u, 0x3ec52cbb, 181}, {42u, 0x3edd7d40, 196}, {3735928559u, 0x3ec51317, 181}}}},
-        {F::Gaussian, {0.0f, 1.0f}, 3.0, 3.0, false, {{{0u, 0x40400000, 0}, {7u, 0x40400000, 0}, {42u, 0x40400000, 0}, {3735928559u, 0x40400000, 0}}}},
-        {F::Triangular, {0.0f, 1.0f, 2.0f}, 1, 1, true, {{{0u, 1, 0}, {7u, 1, 0}, {42u, 1, 0}, {3735928559u, 1, 0}}}},
+        {F::Gaussian, {0.0f, 2.0f}, -5, 5, true, {{{0u, -4}, {7u, -1}, {42u, 3}, {3735928559u, -1}}}},
+        {F::Gaussian, {0.0f, 2.0f}, -5.0, 5.0, false, {{{0u, 0xc08cd865}, {7u, 0xbfaaa38c}, {42u, 0x4038a278}, {3735928559u, 0xbface695}}}},
+        {F::Gaussian, {0.0f, 2.0f}, 20.0, 30.0, false, {{{0u, 0x41a00329}, {7u, 0x41a07436}, {42u, 0x41a42d67}, {3735928559u, 0x41a072ae}}}},
+        {F::Gaussian, {1.85f, 0.08f}, 1.6, 2.0, false, {{{0u, 0x3fd45214}, {7u, 0x3fe5a64d}, {42u, 0x3ffa1280}, {3735928559u, 0x3fe58f15}}}},
+        {F::Gaussian, {25.0f, 1.0f}, -5, 5, true, {{{0u, 5}, {7u, 5}, {42u, 5}, {3735928559u, 5}}}},
+        {F::Gaussian, {0.5f, 0.15f}, 0.0, 1.0, false, {{{0u, 0x3e0f4a94}, {7u, 0x3ecc1c1a}, {42u, 0x3f38c87e}, {3735928559u, 0x3ecb6b44}}}},
+        {F::Triangular, {-5.0f, 0.0f, 5.0f}, -5, 5, true, {{{0u, -4}, {7u, -1}, {42u, 3}, {3735928559u, -1}}}},
+        {F::Triangular, {0.0f, 0.0f, 4.0f}, 0.0, 4.0, false, {{{0u, 0x3c7ef19b}, {7u, 0x3f08d823}, {42u, 0x403ca396}, {3735928559u, 0x3f07296a}}}},
+        {F::Triangular, {0.0f, 4.0f, 4.0f}, 3.9, 10.0, false, {{{0u, 0x4079a67c}, {7u, 0x407b3626}, {42u, 0x407f8fe2}, {3735928559u, 0x407b3174}}}},
+        {F::Beta, {2.0f, 5.0f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x3cc05859}, {7u, 0x3e24c7d6}, {42u, 0x3f0cc90c}, {3735928559u, 0x3e238f64}}}},
+        {F::Beta, {5.0f, 2.0f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x3e8ec558}, {7u, 0x3f1c3372}, {42u, 0x3f6cbe22}, {3735928559u, 0x3f1bbfd3}}}},
+        {F::Beta, {0.5f, 0.5f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x391bff35}, {7u, 0x3e154bf7}, {42u, 0x3f7cfbe3}, {3735928559u, 0x3e12137b}}}},
+        {F::Beta, {2.0f, 5.0f, 1.6f, 2.0f}, 1.6, 2.0, false, {{{0u, 0x3fce008e}, {7u, 0x3fd509fe}, {42u, 0x3fe8f503}, {3735928559u, 0x3fd4fa5f}}}},
+        {F::Beta, {0.2f, 3.0f, 0.0f, 1.0f}, 0.0, 1.0, false, {{{0u, 0x2cf7dedd}, {7u, 0x397ca655}, {42u, 0x3e89b18f}, {3735928559u, 0x396e8984}}}},
+        {F::Beta, {4.0f, 4.0f, 0.0f, 10.0f}, 0, 10, true, {{{0u, 1}, {7u, 4}, {42u, 8}, {3735928559u, 4}}}},
+        {F::Beta, {200.0f, 300.0f, 0.0f, 1.0f}, 0.3, 0.5, false, {{{0u, 0x3eb20de0}, {7u, 0x3ec52cbb}, {42u, 0x3edd7d40}, {3735928559u, 0x3ec51317}}}},
+        {F::Gaussian, {0.0f, 1.0f}, 3.0, 3.0, false, {{{0u, 0x40400000}, {7u, 0x40400000}, {42u, 0x40400000}, {3735928559u, 0x40400000}}}},
+        {F::Triangular, {0.0f, 1.0f, 2.0f}, 1, 1, true, {{{0u, 1}, {7u, 1}, {42u, 1}, {3735928559u, 1}}}},
     };
     for (const auto& vector : vectors) {
         for (const auto& row : vector.rows) {
@@ -165,8 +164,6 @@ TEST_CASE("draws with a distribution match the pinned vectors, stream and fuel")
             if (vector.integer) CHECK(std::get<i32>(stack[0]) == row.expected);
             else CHECK(std::bit_cast<u32>(std::get<f32>(stack[0])) == static_cast<u32>(row.expected));
             CHECK(static_cast<u32>(std::get<i32>(stack[1])) == row.seed + 0x9e3779b9u);
-            // seed, push, two bounds, parameters, constructor, draw, state
-            CHECK(vm.fuelBudget() - vm.fuel() == 7 + vector.parameters.size() + row.steps);
         }
     }
 }
@@ -278,7 +275,6 @@ TEST_CASE("distributions are copied values with runtime parameters") {
 })";
     for (const bool optimize : {false, true}) {
         const auto bytes = compileChecked(source, optimize);
-        CHECK(bytes[6] == 0);
         for (u32 variant = 0; variant < 3; ++variant) {
             const auto result = generateVariant(bytes, 9, variant);
             const auto& points = result.outputs[0].points;
@@ -404,7 +400,6 @@ TEST_CASE("files with distribution slots load like any other file") {
     for (const auto* source : {"asset t { size 1x1 f(d: distribution) -> i32 { return 1 } draw { } }",
                                "asset t { size 1x1 draw { pixel(0, 0, #fff) } }"}) {
         const auto bytes = compileChecked(source, false);
-        CHECK(bytes[6] == 0);
         CHECK_NOTHROW(validate(loadFile(bytes)));
     }
 }

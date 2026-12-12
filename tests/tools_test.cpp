@@ -61,7 +61,7 @@ struct CapturedStdout {
 // output "anchor"; draw paints pixel(1,1) with the palette and writes
 // out.point (1,2).
 std::vector<u8> fixtureFile() {
-    const auto meta = metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0,
+    const auto meta = metaSection(8, 8, 0, 0, false, {}, 0, 0, 0,
                                   {{0, 1, {10, 20, 30, 255}, 0, 0}}, {{0, 0, 2}});
     std::vector<u8> body;
     append(body, {ins(0x10, 0, 1), ins(0x10, 0, 1), ins(0x13, 0, 0), ins(0x80, 0, 0), ins(0x11, 0, 0), ins(0x11, 0, 1), ins(0x90, 0, 0), retIns()}); // const.i32 1 (x); const.i32 1 (y); local.get 2 (palette); pixel; const.f32 1; const.f32 2; out.point 0
@@ -101,12 +101,11 @@ TEST_CASE("ipgen generates a PNG and the result JSON") {
     REQUIRE(image.rgba[at + 2] == 30);
     REQUIRE(image.rgba[at + 3] == 255);
 
-    // JSON mentions the output, the fuel and the size.
+    // JSON mentions the output and the size.
     const std::string json = captured.text();
     REQUIRE(json.find("\"anchor\"") != std::string::npos);
     REQUIRE(json.find("\"kind\":\"point\"") != std::string::npos);
     REQUIRE(json.find("\"x\":1") != std::string::npos);
-    REQUIRE(json.find("\"fuel\"") != std::string::npos);
     REQUIRE(json.find("\"size\"") != std::string::npos);
 }
 
@@ -161,6 +160,24 @@ TEST_CASE("a corrupt file fails with a located error") {
     REQUIRE(captured.errText().find("ipgen:") != std::string::npos);
 }
 
+TEST_CASE("nonzero reserved header bytes fail before generation") {
+    TempPath temp("reserved");
+    writeFixture(temp);
+    {
+        std::fstream file(temp.path, std::ios::binary | std::ios::in | std::ios::out);
+        file.seekp(6);
+        file.put(1);
+    }
+    CapturedStdout captured;
+    const std::string file = temp.path.string();
+    const std::string png = temp.pngPath().string();
+    const char* args[] = {"ipgen", file.c_str(), "-o", png.c_str(), nullptr};
+    REQUIRE(ipgenMain(4, const_cast<char**>(args)) == 1);
+    CHECK(captured.errText().find("reserved header field must be zero") != std::string::npos);
+    CHECK(captured.text().empty());
+    CHECK_FALSE(std::filesystem::exists(png));
+}
+
 TEST_CASE("--size changes the output dimensions") {
     TempPath temp("fixture");
     writeFixture(temp);
@@ -177,17 +194,6 @@ TEST_CASE("--size changes the output dimensions") {
     REQUIRE(image.height == 8);
 }
 
-TEST_CASE("retired host controls are rejected as unknown options") {
-    TempPath temp("fixture");
-    writeFixture(temp);
-    CapturedStdout captured;
-    const std::string file = temp.path.string();
-    const std::string png = temp.pngPath().string();
-    const char* args[] = {"ipgen", file.c_str(), "--variant", "5", "-o", png.c_str(), nullptr};
-    REQUIRE(ipgenMain(6, const_cast<char**>(args)) == 1);
-    REQUIRE(captured.errText().find("variant") != std::string::npos);
-}
-
 TEST_CASE("unknown options and missing files fail") {
     TempPath temp("fixture");
     writeFixture(temp);
@@ -196,6 +202,7 @@ TEST_CASE("unknown options and missing files fail") {
     {
         const char* args[] = {"ipgen", file.c_str(), "--bogus", nullptr};
         REQUIRE(ipgenMain(3, const_cast<char**>(args)) == 1);
+        REQUIRE(captured.errText().find("unknown option '--bogus'") != std::string::npos);
     }
     {
         const char* args[] = {"ipgen", "/nonexistent/path.iprop", nullptr};
@@ -219,8 +226,8 @@ TEST_CASE("seed sheets keep declared input overrides and wrap consecutive seeds"
     CHECK(image.width == 2);
     CHECK(image.height == 2);
     CHECK(image.rgba == std::vector<u8>{68,7,255,255,68,7,0,255,68,7,1,255,0,0,0,0});
-    const char* retired[] = {"ipsheet",file.c_str(),"--variants","2",nullptr};
-    CHECK(ipsheetMain(4,const_cast<char**>(retired)) == 1);
+    const char* unknown[] = {"ipsheet",file.c_str(),"--bogus",nullptr};
+    CHECK(ipsheetMain(3,const_cast<char**>(unknown)) == 1);
     CHECK(captured.errText().find("unknown option") != std::string::npos);
 }
 
@@ -239,32 +246,6 @@ TEST_CASE("PNG files round-trip RGBA pixels and reject other forms") {
     png[25] = 2; // RGB colour type
     REQUIRE_THROWS(tools::decodePng(png));
     REQUIRE_THROWS(tools::encodePng({2, 2, {0, 0, 0, 0}}));
-}
-
-TEST_CASE("ipgen enforces an independent work limit before publishing files", "[execution-limits]") {
-    TempPath temp("work-limit"); writeFixture(temp);
-    const std::string file = temp.path.string(), png = temp.pngPath().string();
-    {
-        CapturedStdout captured;
-        const char* args[] = {"ipgen", file.c_str(), "--work-limit", "1", "-o", png.c_str()};
-        CHECK(ipgenMain(6, const_cast<char**>(args)) == 1);
-        CHECK(captured.errText().find("native work limit exhausted") != std::string::npos);
-        CHECK(captured.text().empty());
-        CHECK_FALSE(std::filesystem::exists(png));
-    }
-    for (const char* invalid : {"-1", "18446744073709551616", "1.0", "1x"}) {
-        CapturedStdout captured;
-        const char* args[] = {"ipgen", file.c_str(), "--work-limit", invalid};
-        CHECK(ipgenMain(4, const_cast<char**>(args)) == 1);
-        CHECK(captured.errText().find("bad --work-limit value") != std::string::npos);
-    }
-    {
-        CapturedStdout captured;
-        const char* args[] = {"ipgen", file.c_str(), "--work-limit", "0", "--work-stats", "-o", png.c_str()};
-        CHECK(ipgenMain(7, const_cast<char**>(args)) == 0);
-        CHECK(captured.text().find("\"work\": {\"budget\": 100000000") != std::string::npos);
-        CHECK(std::filesystem::exists(png));
-    }
 }
 
 TEST_CASE("ipgen previews typed part outputs only with explicit omission") {

@@ -59,10 +59,7 @@ std::vector<u8> staleExportScale(const std::string& use, bool optimize) {
             "image=leaf.outputs.image region=leaf.outputs.region " + use + "}}"},
         {"leaf.ips", "asset t{size 2x2 output layer image output mask region draw{"
             "if(seed==1){layer captured{pixel(0,0,#ffffff)}image=captured region=mask.from(captured)}}}"}};
-    SourceCompilationOptions options; options.optimize = optimize; options.compress = false;
-    const auto result = compileSource("root.ips", [&](std::string_view path) { return sources.at(std::string(path)); }, options);
-    REQUIRE(result.succeeded());
-    return result.bytes;
+    return compileFiles(sources, optimize);
 }
 }
 
@@ -239,11 +236,6 @@ TEST_CASE("intrinsic trap summaries exclude argument traps and execution-wide re
     })"));
     CHECK(finiteCast.outputs[0].points[0].x == 2147483648.f);
     CHECK(finiteCast.outputs[0].points[0].y == 2147483648.f);
-    auto file = loadFile(compileChecked("asset t { input i32 v = 0 size 8x8 output point p draw{p={abs(float(v)),0};}}"));
-    file.meta.fuel = 1;
-    VM vm(file, {});
-    try { vm.run(); FAIL("fuel limit did not trap"); }
-    catch (const Trap& trap) { CHECK(trap.reason == ErrorReason::FuelExhausted); }
     // An acyclic helper chain is valid source, yet still consumes call frames.
     std::string chain = "asset t {input i32 v=0 size 8x8 draw{f0();}";
     for (unsigned i=0;i<=kMaxCallDepth;++i) {

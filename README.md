@@ -136,26 +136,22 @@ behavior of the Apple, Unity, Android and Python integrations.
 | Typed constants, immutable lists and distributions. | Nested parts, isolated RNG and exact D4 transforms. | Named geometry, validated bytecode and bounded generation. |
 
 The toolchain takes you through the whole loop: **compile, assemble, validate,
-disassemble, render and compare seeds**. The [VS Code extension](editor/README.md)
-brings the language into your editor.
+disassemble, render and compare seeds**.
 
 ## Keep exploring
 
 | Start here | Go deeper |
 | :--- | :--- |
-| [Language handbook](docs/language/index.md) | [Format and VM specification](spec/iprop-v1.1.md) |
+| [Language handbook](docs/language/index.md) | [Format and VM specification](spec/README.md) |
 | [Example recipes](examples/recipes/README.md) | [C API and ABI policy](docs/c-api-abi.md) |
 | [Compact LLM reference](docs/llm-reference.md) | [Export contracts](docs/export-contracts.md) |
 | [Building and installation](docs/building.md) | [CI and publication](docs/ci.md) |
 | [Website build](website/README.md) | [Changelog](CHANGELOG.md) |
 
-**Product 1.1.0 · Source language 1.1.0.** Binary format remains unversioned;
-C API 0.7 retains ABI/SONAME 0.5. 1.1 adds normal maps, published beside the
-image from the same seed so engines can light a prop, and named seeds:
-`seed.initial().fork("leaves")` instead of hand-picked hash keys. Nothing is
-renamed or removed: 1.0 sources compile to the same bytes and existing
-`.iprop` files keep their image, outputs, RNG, fuel and work. See
-[1.0 to 1.1 migration](docs/language/migration-v1.1.md).
+**Product 2.0.0 · Source language 2.0.0.** The binary format is unversioned;
+C API 0.8 uses ABI/SONAME 0.6. Nothing limits how long a program runs: a host
+stops a long generation by cancelling it. Coming from 1.1, see
+[migrating from 1.1 to 2.0](docs/language/migration.md).
 
 ## License
 
@@ -165,8 +161,8 @@ to its license and [licenses/](licenses/) holds the full texts.
 - **Runtime** (`runtime/` and `backends/`, including all language and engine
   integrations): [MPL-2.0](licenses/MPL-2.0.txt). Embed it in any game or engine,
   commercial or closed; changes to these files stay open when distributed.
-- **Toolchain** (`compiler/`, `language/`, `tools/`, `editor/`, `scripts/`,
-  `tests/`, `benchmarks/`, `website/`): [FSL-1.1-ALv2](licenses/FSL-1.1-ALv2.md).
+- **Toolchain** (`compiler/`, `language/`, `tools/`, `scripts/`, `tests/`,
+  `website/`): [FSL-1.1-ALv2](licenses/FSL-1.1-ALv2.md).
   Use it for anything, including commercial games, except offering it or a
   substitute to others as a competing product or service. Each version
   becomes Apache-2.0 two years after its release.

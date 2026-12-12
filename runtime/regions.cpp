@@ -5,15 +5,15 @@
 
 namespace iprop::detail {
 namespace {
-// Keep ordinary list ownership/tariffs, refunding a failed unpublished list
+// Keep ordinary list ownership, refunding a failed unpublished list
 // even when a heap failure occurs while registering or pushing its handle.
 template<class Fill>
 void listResult(Execution& ex,ValueType type,std::size_t count,Fill fill){
-    ex.spend(count);const auto bytes=ResourceArena::listBytes(count);ex.allocateResource(bytes);
+    const auto bytes=ResourceArena::listBytes(count);ex.allocateResource(bytes);
     bool registered=false;
     try{
         auto data=std::make_shared<ListData>();data->type=type;data->elements.reserve(count);fill(*data);
-        appendWork(ex.resources.lists, data, *ex.workBudget);registered=true;ex.push(ListValue{type,std::move(data)});
+        appendWork(ex.resources.lists, data, *ex.workMeter);registered=true;ex.push(ListValue{type,std::move(data)});
     }catch(...){if(registered)ex.resources.lists.pop_back();ex.resources.release(bytes);throw;}
 }
 EdgeProvenance ancestry(const GeometryData& source, u32 edge) {
@@ -34,37 +34,33 @@ std::shared_ptr<const GeometryData> geometryRegions(Execution& ex,
     // other VM alternative prevents an implicit source-language conversion.
     if (minimum==0 || source->regions.empty()) return source;
     const ResourceReservation workspace(ex.resources,1024);
-    ex.spend(source->regions.size());
     ResourceVector<u32,4> regions(source->regions.size(),kNoGeometryIndex,ResourceAllocator<u32,4>(ex.resources));
     u32 kept=0;
     for (u32 i=0;i<source->regions.size();++i) { ex.work();
-        ex.spend(1);
         const auto& r=source->regions[i];
         double area=source->rings[r.outer].area;
-        for (const auto h:source->regionHoles(i)) { ex.work();  ex.spend(1);area+=source->rings[h].area; }
+        for (const auto h:source->regionHoles(i)) { ex.work();  area+=source->rings[h].area; }
         if (area<minimum) continue;
         regions[i]=kept++;
     }
     if (kept==source->regions.size()) return source;
     if (!kept) return std::move(GeometryBuilder(ex,GeometryOrigin::Offset,source)).finish();
-    ex.spend(source->rings.size()+source->points.size()+source->edges.size());
     ResourceVector<u32,4> rings(source->rings.size(),kNoGeometryIndex,ResourceAllocator<u32,4>(ex.resources));
     ResourceVector<u32,4> points(source->points.size(),kNoGeometryIndex,ResourceAllocator<u32,4>(ex.resources));
     ResourceVector<u32,4> edges(source->edges.size(),kNoGeometryIndex,ResourceAllocator<u32,4>(ex.resources));
     for(u32 i=0;i<source->regions.size();++i){ ex.work();
-        ex.spend(1);if(regions[i]==kNoGeometryIndex)continue;const auto& r=source->regions[i];rings[r.outer]=0;
-        for(const auto h:source->regionHoles(i)){ ex.work(); ex.spend(1);rings[h]=0;}
+        if(regions[i]==kNoGeometryIndex)continue;
+        const auto& r=source->regions[i];rings[r.outer]=0;
+        for(const auto h:source->regionHoles(i)){ ex.work(); rings[h]=0;}
     }
     GeometryBuilder builder(ex,GeometryOrigin::Offset,source);
     ResourceVector<GeometryEdgeUse,8> uses{ResourceAllocator<GeometryEdgeUse,8>(ex.resources)};
     ResourceVector<u32,4> holes{ResourceAllocator<u32,4>(ex.resources)};
     ResourceVector<i32,4> neighbors{ResourceAllocator<i32,4>(ex.resources)};
     for (u32 index=0;index<source->rings.size();++index) { ex.work();
-        ex.spend(1);
         if (rings[index]==kNoGeometryIndex) continue;
         const auto& r=source->rings[index];uses.clear();
         for (u32 k=0;k<r.count;++k) { ex.work();
-            ex.spend(1);
             auto use=source->uses[r.begin+k];const auto& edge=source->edges[use.edge];
             if (edges[use.edge]==kNoGeometryIndex) {
                 for (const auto vertex:{edge.first,edge.second})
@@ -76,15 +72,15 @@ std::shared_ptr<const GeometryData> geometryRegions(Execution& ex,
             uses.push_back({edges[use.edge],a>b});
         }
         auto parent=r.parent;
-        while (parent!=kNoGeometryIndex && rings[parent]==kNoGeometryIndex) { ex.work();  ex.spend(1);parent=source->rings[parent].parent; }
+        while (parent!=kNoGeometryIndex && rings[parent]==kNoGeometryIndex) { ex.work();  parent=source->rings[parent].parent; }
         rings[index]=builder.ring(uses,parent==kNoGeometryIndex?kNoGeometryIndex:rings[parent]);
     }
     for (u32 i=0;i<source->regions.size();++i) { ex.work();
-        ex.spend(1);if(regions[i]==kNoGeometryIndex)continue;
+        if(regions[i]==kNoGeometryIndex)continue;
         holes.clear();neighbors.clear();
-        for (const auto h:source->regionHoles(i)) { ex.work();  ex.spend(1);holes.push_back(rings[h]); }
+        for (const auto h:source->regionHoles(i)) { ex.work();  holes.push_back(rings[h]); }
         for (const auto n:source->regionNeighbors(i)) { ex.work();
-            ex.spend(1);if(regions[static_cast<u32>(n)]!=kNoGeometryIndex)neighbors.push_back(static_cast<i32>(regions[static_cast<u32>(n)]));
+            if(regions[static_cast<u32>(n)]!=kNoGeometryIndex)neighbors.push_back(static_cast<i32>(regions[static_cast<u32>(n)]));
         }
         const auto& r=source->regions[i];builder.region(rings[r.outer],r.sourceId,holes,neighbors);
     }

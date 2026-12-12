@@ -23,7 +23,6 @@ final class RuntimeTests: XCTestCase {
         XCTAssertEqual(result.output(named: "anchor")!.values.map(\.bitPattern), [0x80000000, 0xc0e00000])
         XCTAssertEqual(result.output(named: "marks")!.count, 2)
         XCTAssertEqual(result.output(named: "unset")!.count, 0)
-        XCTAssertEqual(result.statistics.fuelBudget - result.statistics.fuelRemaining, result.statistics.fuelUsed)
         XCTAssertEqual(result.statistics.imageByteCount, 128)
         let defaults = try program.generate()
         XCTAssertNotEqual(defaults.rgba, result.rgba)
@@ -114,7 +113,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertFalse(token.isCancelled)
         let fired = DispatchSemaphore(value: 0)
         DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(10)) { token.cancel(); fired.signal() }
-        XCTAssertThrowsError(try program.generate(limits: ExecutionLimits(workLimit: 1_000_000_000, cancellation: token))) { error in
+        XCTAssertThrowsError(try program.generate(limits: ExecutionLimits(cancellation: token))) { error in
             let failure = error as? IpropError
             XCTAssertEqual(failure?.reason, 3016); XCTAssertEqual(failure?.stage, 4)
             XCTAssertNotEqual((failure?.locationFlags ?? 0) & 4, 0, "cancelled within executing instruction")

@@ -11,8 +11,7 @@ iprop_status_ex iprop_result_stats_ex_init(iprop_result_stats_ex* out, uint32_t 
     iprop::capi::writeField(out, capacity, 0, capacity);
     const iprop_result_stats_ex defaults{};
 #define ZERO(field) iprop::capi::writeField(out, capacity, offsetof(iprop_result_stats_ex, field), defaults.field)
-    ZERO(flags); ZERO(fuel_budget); ZERO(fuel_remaining); ZERO(fuel_used);
-    ZERO(image_byte_count); ZERO(output_element_count);
+    ZERO(flags); ZERO(image_byte_count); ZERO(output_element_count);
 #undef ZERO
     return IPROP_EX_OK;
 }
@@ -92,7 +91,6 @@ iprop_status_ex iprop_program_info_ex_init(iprop_program_info_ex* out, uint32_t 
     const iprop_program_info_ex defaults{};
 #define ZERO(field) iprop::capi::writeField(out, capacity, offsetof(iprop_program_info_ex, field), defaults.field)
     ZERO(size_x); ZERO(size_y); ZERO(origin_x); ZERO(origin_y);
-    ZERO(fuel);
     ZERO(has_emission); ZERO(emission_color);
     ZERO(emission_offset_x); ZERO(emission_offset_y); ZERO(emission_radius);
     ZERO(format_major); ZERO(format_minor); ZERO(container_flags);

@@ -1,8 +1,7 @@
 #pragma once
 
 // Internal, capacity-based ownership for new geometry and its scratch buffers.
-// Fixed slots make quota boundaries identical on native and WASM. The legacy
-// collection/surface tariffs and their ownership are unchanged.
+// Fixed slots make quota boundaries identical on native and WASM.
 #include "iprop/Collections.hpp"
 
 #include <limits>
@@ -87,9 +86,9 @@ class ResourceVector {
     Base data_;
     void work(std::size_t count) const {
         const auto lifetime = data_.get_allocator().lifetime;
-        if (lifetime) if (auto budget = lifetime->work.lock()) {
-            budget->location = lifetime->location;
-            budget->spend(static_cast<u64>(count));
+        if (lifetime) if (auto meter = lifetime->work.lock()) {
+            meter->location = lifetime->location;
+            meter->add(static_cast<u64>(count));
         }
     }
     void grow(std::size_t required) {

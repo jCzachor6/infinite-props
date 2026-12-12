@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
         uniform.name = "base";
         uniform.type = IPROP_UNIFORM_F32; /* fixture declares color: legacy TRAP */
         CHECK(iprop_generate(program, &options, &preserved, message, sizeof(message)) == IPROP_E_TRAP);
-        CHECK(preserved == result && message[0] != '\0');
+        CHECK(preserved == result && strstr(message, "type mismatch") != NULL);
     }
     iprop_result_free(result);
     iprop_program_free(program);

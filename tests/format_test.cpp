@@ -72,12 +72,9 @@ TEST_CASE("truncated header fails") {
     expectError({0x49, 0x50}, 2);
 }
 
-TEST_CASE("the reserved former version field must be zero") {
-    expectError(rawLayout(1, 0, 1, 0, {{1, 0, 0}}), 4);
-    // Binaries written before the format became unversioned carry 0.x there.
-    for (u32 minor = 1; minor <= 7; ++minor)
-        expectError(rawLayout(minor << 16, 0, 1, 0, {{1, 0, 0}}), 4);
-    expectError(rawLayout(1u << 16 | 1u, 0, 1, 0, {{1, 0, 0}}), 4);
+TEST_CASE("the reserved header bytes must be zero") {
+    for (const u32 reserved : {1u, 1u << 16, 1u << 16 | 1u})
+        expectError(rawLayout(reserved, 0, 1, 0, {{1, 0, 0}}), 4);
 }
 
 TEST_CASE("unknown flag bits fail") {

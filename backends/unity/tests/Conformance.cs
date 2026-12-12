@@ -15,6 +15,7 @@ static class Conformance
         PartOutputConformance.Run(path);
         ExecutionControls(path);
         NormalMaps(path);
+        MaterialMaps(path);
         if (args.Length > 1) InfiniteProps.Tests.PixelCorpus.Run(args[1]);
         var program = new Program(File.ReadAllBytes(Path.Combine(path, "bindings.iprop")));
         Require(program.Metadata.Width == 8 && program.Metadata.Height == 4 && program.Metadata.OriginX == 2, "metadata");
@@ -25,7 +26,7 @@ static class Conformance
         Require(result.Rgba.SequenceEqual(File.ReadAllBytes(Path.Combine(path, "bindings.rgba"))), "native RGBA oracle");
         Require(result.FindOutput("anchor").Values.Select(BitConverter.SingleToInt32Bits).SequenceEqual(new[] { unchecked((int)0x80000000), unchecked((int)0xc0e00000) }), "signed zero and signed input");
         Require(result.FindOutput("marks").Count == 2 && result.FindOutput("unset").Count == 0, "lists and unset slots");
-        Require(result.Statistics.FuelBudget - result.Statistics.FuelRemaining == result.Statistics.FuelUsed && result.Statistics.ImageByteCount == 128, "statistics");
+        Require(result.Statistics.ImageByteCount == 128, "statistics");
         Require(!program.Generate().Rgba.SequenceEqual(result.Rgba), "parameters reset each call");
         Require(program.Generate(width: 16, height: 8).Rgba.Length == 512, "size override");
         foreach (var item in new[] { ("missing", InputValue.UInt(0), 4005u), ("tint", InputValue.Float(1), 4004u) })
@@ -102,14 +103,9 @@ static class Conformance
                 Require(normal.Kind == ImageKind.Normal && normal.Source == ImageSource.Derived && normal.Name == "normal", "derived tags");
                 Require(normal.Rgba.SequenceEqual(load(item.Item2 + ".normal.rgba")), "native derived normal oracle: " + item.Item2);
                 Require(normal.Width == 8 && normal.Height == 4 && normal.AlphaMode == 2, "derived layout");
-                // The request leaves the main image and fuel alone and spends work.
-                Require(result.Rgba.SequenceEqual(plain.Rgba) && result.Statistics.FuelUsed == plain.Statistics.FuelUsed, "main image unchanged");
-                Require(result.Statistics.WorkUsed > plain.Statistics.WorkUsed, "derivation spends work");
+                // The request leaves the main image alone.
+                Require(result.Rgba.SequenceEqual(plain.Rgba), "main image unchanged");
             }
-            ulong used = program.Generate(5, deriveNormal: new DerivedNormal()).Statistics.WorkUsed;
-            Require(program.Generate(5, limits: new ExecutionLimits(used), deriveNormal: new DerivedNormal()).Statistics.WorkRemaining == 0, "exact work");
-            try { program.Generate(5, limits: new ExecutionLimits(used - 1), deriveNormal: new DerivedNormal()); throw new Exception("work limit was ignored"); }
-            catch (IpropException failure) { Require(failure.Reason == 3015 && failure.Stage == 4, "work limit during derivation"); }
             foreach (var request in new[] { new DerivedNormal(depth: -1), new DerivedNormal(depth: float.PositiveInfinity), new DerivedNormal(rounding: 64.5f),
                                             new DerivedNormal(rounding: -0.5f), new DerivedNormal(detail: 1.5f), new DerivedNormal(detail: float.NaN) })
             {
@@ -118,7 +114,70 @@ static class Conformance
             }
             Require(program.Generate(5).Normal == null, "recovery after argument errors");
         }
-        Console.WriteLine("Production C# normal maps: PASS authored and derived images against the CLI, declarations, work limits and argument errors");
+        Console.WriteLine("Production C# normal maps: PASS authored and derived images against the CLI, declarations and argument errors");
+    }
+    // Every image of the shared binding-maps fixture, in kind order: the kind,
+    // its name (in the oracle file names) and the fixture's output name. A new
+    // kind is one entry here and one name in ImageKind.
+    static readonly (ImageKind Kind, string Name, string Output)[] MapImages = {
+        (ImageKind.Normal, "normal", "relief"),
+        (ImageKind.Roughness, "roughness", "gloss"),
+        (ImageKind.Metallic, "metallic", "metal"),
+        (ImageKind.Ao, "ao", "shade"),
+        (ImageKind.Emission, "emission", "glow"),
+        (ImageKind.Transmission, "transmission", "pane"),
+        (ImageKind.Subsurface, "subsurface", "flesh"),
+        (ImageKind.Thickness, "thickness", "depth"),
+        (ImageKind.Clearcoat, "clearcoat", "varnish"),
+        (ImageKind.ClearcoatRoughness, "clearcoat_roughness", "sheen"),
+        (ImageKind.Specular, "specular", "shine"),
+        (ImageKind.Anisotropy, "anisotropy", "strands"),
+    };
+    // Material maps (spec/maps.md) against the CLI-rendered shared fixture.
+    static void MaterialMaps(string path)
+    {
+        Func<string, byte[]> load = name => File.ReadAllBytes(Path.Combine(path, name));
+        Require(Enum.GetValues(typeof(ImageKind)).Cast<ImageKind>().SequenceEqual(MapImages.Select(entry => entry.Kind)) &&
+            MapImages.Select(entry => (uint)entry.Kind).SequenceEqual(Enumerable.Range(1, MapImages.Length).Select(number => (uint)number)), "kind values");
+        using (var program = new Program(load("binding-maps.iprop")))
+        {
+            // Declared out of order in the source; listed by kind.
+            Require(program.Images.Select(image => (image.Index, image.Kind, image.Name)).SequenceEqual(
+                MapImages.Select((entry, i) => ((uint)i, entry.Kind, entry.Output))), "declared images");
+            var result = program.Generate(5);
+            Require(result.Rgba.SequenceEqual(load("binding-maps.rgba")), "native RGBA oracle with material maps");
+            Require(result.Images.Count == MapImages.Length, "every image published");
+            for (int i = 0; i < MapImages.Length; ++i)
+            {
+                var image = result.Images[i];
+                var entry = MapImages[i];
+                Require(image.Index == i && image.Kind == entry.Kind && image.Source == ImageSource.Authored && image.Name == entry.Output, "tags of " + entry.Name);
+                Require(image.Width == 8 && image.Height == 4 && image.RowStride == 32 && image.AlphaMode == 2 &&
+                    image.PixelFormat == result.PixelFormat && image.StorageOrigin == result.StorageOrigin, "layout of " + entry.Name);
+                Require(image.Rgba.SequenceEqual(load("binding-maps." + entry.Name + ".rgba")), "native oracle of " + entry.Name);
+                Require(Enumerable.Range(0, image.Rgba.Length / 4).All(p => image.Rgba[p * 4 + 3] == 255), "opaque " + entry.Name);
+                Require(ReferenceEquals(result.Image(entry.Kind), image), "lookup of " + entry.Name);
+            }
+            Require(ReferenceEquals(result.Normal, result.Images[0]), "the normal map comes first");
+            // The seed moves one roughness pixel; every other image stays.
+            var moved = program.Generate(6);
+            foreach (var entry in MapImages)
+                Require(moved.Image(entry.Kind).Rgba.SequenceEqual(result.Image(entry.Kind).Rgba) == (entry.Kind != ImageKind.Roughness),
+                    "seed-dependent roughness only: " + entry.Name);
+            // An authored normal map wins over a derive request; the maps stay.
+            var requested = program.Generate(5, deriveNormal: new DerivedNormal());
+            Require(requested.Images.Count == MapImages.Length && Enumerable.Range(0, MapImages.Length).All(i => requested.Images[i].Kind == MapImages[i].Kind &&
+                requested.Images[i].Source == ImageSource.Authored && requested.Images[i].Rgba.SequenceEqual(result.Images[i].Rgba)), "authored wins, maps stay");
+        }
+        using (var program = new Program(load("bindings.iprop")))
+        {
+            Require(program.Images.Count == 0 && program.Generate(5).Images.Count == 0, "no material map");
+            // A derived normal map is the only image such a program gets.
+            var derived = program.Generate(5, deriveNormal: new DerivedNormal());
+            Require(derived.Images.Count == 1 && derived.Normal != null && MapImages.Skip(1).All(entry => derived.Image(entry.Kind) == null),
+                "a derived normal map only");
+        }
+        Console.WriteLine("Production C# material maps: PASS every image against the CLI in kind order, declarations, lookup by kind and a program without maps");
     }
     static void ExecutionControls(string path)
     {
@@ -126,7 +185,7 @@ static class Conformance
         using (var cancel = new CancellationTokenSource())
         {
             cancel.CancelAfter(10);
-            try { program.Generate(limits: new ExecutionLimits(1000000000, cancellation: cancel.Token)); throw new Exception("active cancellation was ignored"); }
+            try { program.Generate(limits: new ExecutionLimits(cancellation: cancel.Token)); throw new Exception("active cancellation was ignored"); }
             catch (IpropException failure)
             {
                 Require(failure.Reason == 3016 && failure.Stage == 4 && (failure.LocationFlags & 4) != 0, "cancel inside native scan");
@@ -139,7 +198,7 @@ static class Conformance
             }
             Require(program.Generate(inputs: new Dictionary<string, InputValue> { ["enabled"] = InputValue.Int(0) }).Width == 1, "recovery after cancel");
         }
-        Console.WriteLine("Production C# execution limits: PASS 23 exact typed budgets, deadline, concurrent cancellation and recovery");
+        Console.WriteLine("Production C# cancellation: PASS concurrent cancellation and recovery");
     }
 
 }

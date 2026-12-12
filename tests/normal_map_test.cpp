@@ -28,7 +28,6 @@ struct NormalExecution {
         ex.frames.emplace_back();
         ex.frame().stream = 41;
         ex.target = RenderTarget::create(3, 2, {1, 1});
-        ex.budget = ex.fuel = 1000000000;
     }
     LayerValue run(Value receiver, f32 depth, f32 smoothing) {
         const u8 aux = std::holds_alternative<MaskValue>(receiver) ? 1 : 0;
@@ -245,27 +244,20 @@ TEST_CASE("surface.normal has pinned bytes, slope signs and flat interiors", "[n
     for (const auto pixel : level.buffer->raster.pixels) CHECK(pixel == Color{128, 128, 255, 0});
 }
 
-TEST_CASE("surface.normal preflights exact fuel and arena and releases its scratch", "[normal]") {
+TEST_CASE("surface.normal preflights the arena and releases its scratch", "[normal]") {
     for (const bool mask : {false, true}) for (const f32 sigma : {0.f, 1.f}) {
         CAPTURE(mask, sigma);
         const auto source = rgba(5, 19);
         const Value handle = mask ? Value(MaskValue{source, {}}) : Value(LayerValue{source, {}});
-        const u64 radius = sigma > 0 ? 3u : 0u, kernel = sigma > 0 ? 7u : 0u;
-        const u64 cost = kernel + 5u * 19u * (5u + 2u * kernel);
+        const u64 radius = sigma > 0 ? 3u : 0u;
         const u64 resultBytes = surfaceBytes(5, 19);
         const u64 scratchBytes = 5u * 19u * sizeof(double) + 5u * radius * sizeof(double);
         NormalExecution fixture;
-        const auto before = fixture.ex.fuel;
         Value result = fixture.run(handle, 3.f, sigma);
-        CHECK(fixture.ex.fuel == before - cost);
         CHECK(fixture.ex.resources.bytes == resultBytes);
         result = i32{0}; CHECK(fixture.ex.resources.bytes == 0);
         for (int i = 0; i < 50; ++i) (void)fixture.run(handle, 3.f, sigma);
         CHECK(fixture.ex.resources.bytes == 0);
-        fixture.ex.fuel = cost - 1;
-        CHECK(fixture.reason(handle, 3.f, sigma, mask ? 1 : 0) == ErrorReason::FuelExhausted);
-        CHECK(fixture.ex.resources.bytes == 0);
-        fixture.ex.fuel = 1000000;
         fixture.ex.resources.bytes = kMaxGenerationData - resultBytes - scratchBytes + 1;
         const auto occupied = fixture.ex.resources.bytes;
         CHECK(fixture.reason(handle, 3.f, sigma, mask ? 1 : 0) == ErrorReason::OutOfMemory);
@@ -318,7 +310,6 @@ TEST_CASE("painting a direction layer moves its vectors with its pixels", "[norm
         const auto transform = *D4Transform::fromKind(kind);
         NormalExecution fixture;
         fixture.ex.target = RenderTarget::create(5, 5, {1, 1}, CompositionMode::SourceOver);
-        fixture.ex.spend(6);
         detail::paintSurface(fixture.ex, LayerValue{source, {transform, {1, 1}}});
         const RasterPoint extent{3, 2};
         std::vector<Color> expected(25);
@@ -333,10 +324,8 @@ TEST_CASE("painting a direction layer moves its vectors with its pixels", "[norm
         NormalExecution clipped;
         clipped.ex.target = RenderTarget::create(5, 5, {1, 1}, CompositionMode::SourceOver);
         clipped.ex.target.clips.push_back(MaskValue{a8(5, 5, std::vector<u8>(25, 255)), {}});
-        clipped.ex.spend(6);
         detail::paintSurface(clipped.ex, LayerValue{source, {transform, {1, 1}}});
         CHECK(clipped.ex.canvas().pixels == expected);
-        CHECK(clipped.ex.workBudget->used() >= fixture.ex.workBudget->used());
     }
 }
 
@@ -366,16 +355,11 @@ TEST_CASE("the root's normal output is published as a flat-backed auxiliary imag
     CHECK(copied.images[0].image.pixels == expected); CHECK(copied.images[0].name == "relief");
     CHECK(vm.takeResult().images[0].image.pixels == expected);
 
-    // The same program with an ordinary layer export spends the same fuel:
-    // publication is result packing and costs work only.
+    // The same program with an ordinary layer export publishes no image.
     const auto plainBytes = assemble(publishing("export: layer relief root"));
     const auto plainFile = loadFile(plainBytes); validate(plainFile);
     VM plain(plainFile, {}); plain.run();
-    VM flagged(file, {}); flagged.run();
-    CHECK(plain.fuel() == flagged.fuel());
     CHECK(plain.takeResult().images.empty());
-    // 12 initialized pixels, then 3 rows of 1 + 4 steps, then the name.
-    CHECK(plain.work() - flagged.work() == 12u + 3u * 5u + 6u);
 }
 
 TEST_CASE("normal outputs publish nothing when unwritten and reject colour layers", "[normal]") {
@@ -415,7 +399,7 @@ TEST_CASE("normal outputs publish nothing when unwritten and reject colour layer
     catch (const Trap& error) { CHECK(std::string(error.what()) == "dynamic parts do not support direction layers"); }
 }
 
-TEST_CASE("surface.normal runs under the 60 percent tariff and feeds a normal output", "[normal]") {
+TEST_CASE("surface.normal feeds a normal output", "[normal]") {
     // A 4x4 root: an opaque 2x2 block, its alpha as height, published.
     const std::string source = "meta: size=4x4\ntypes: layer mask\nexport: normal relief root\nfn draw ( ) -> ( ):\nlocals: layer\n"
         "layer.begin 0 2\nconst.f32 1.0\nconst.f32 1.0\nconst.f32 2.0\nconst.f32 2.0\nconst.color #ffffffff\nrect\nend\n";
@@ -433,26 +417,15 @@ TEST_CASE("surface.normal runs under the 60 percent tariff and feeds a normal ou
     CHECK(pixels.at(2, 2).r > 128); CHECK(pixels.at(2, 2).g < 128);
     CHECK(pixels.at(1, 1).r + pixels.at(2, 1).r == 255);
     CHECK(pixels.at(1, 1).g + pixels.at(1, 2).g == 255);
-
-    // Fuel: the instruction's own unit joins its 16 * 5 kernel units at 60%.
-    const auto fuelOf = [](const std::vector<u8>& bytes) {
-        const auto file = loadFile(bytes); validate(file);
-        VM vm(file, {}); vm.run();
-        return vm.fuelBudget() - vm.fuel();
-    };
-    const auto base = assemble(source + "local.get 0\nmask.from\nconst.f32 4.0\nconst.f32 0.0\ndrop\ndrop\ndrop\nreturn\nendfn\n");
-    const auto kernelOnly = assemble(source + "local.get 0\nmask.from\nconst.f32 4.0\nconst.f32 0.0\nsurface.normal 1\ndrop\nreturn\nendfn\n");
-    // base spends three drops; kernelOnly one drop and the kernel.
-    CHECK(fuelOf(kernelOnly) + 2u == fuelOf(base) + (1u + 16u * 5u) * 60u / 100u + ((1u + 16u * 5u) * 60u % 100u ? 1u : 0u));
 }
 
-TEST_CASE("normal exports and new aux values survive tools and reject malformed wire data", "[normal]") {
+TEST_CASE("normal exports and aux values survive tools and reject malformed wire data", "[normal]") {
     const auto bytes = assemble(publishing("export: normal relief root", "layer.begin 0 3",
         "local.get 0\nmask.from\nconst.f32 1.0\nconst.f32 0.5\nsurface.normal 1\nlocal.set 1\n"
         "local.get 1\nconst.f32 2.0\nconst.f32 0.0\nsurface.normal\ndrop\n"));
     const auto file = loadFile(bytes);
     REQUIRE(file.resourceExports.size() == 1);
-    CHECK(file.resourceExports[0].normal);
+    CHECK(file.resourceExports[0].normal());
     CHECK(file.resourceExports[0].type == ValueType::Layer);
     const auto text = disassemble(bytes);
     CHECK(text.find("export: normal relief root") != std::string::npos);
@@ -464,12 +437,13 @@ TEST_CASE("normal exports and new aux values survive tools and reject malformed 
     CHECK(failure(bytes) == ErrorReason::RuntimeViolation);
 
     const auto record = file.layout.find(SectionId::ResourceExports)->offset + 4;
-    for (const u16 flags : {u16{2}, u16{3}, u16{0x8000}, u16{0xffff}}) {
-        auto bad = bytes; patch16(bad, record + 10, flags);
+    // The u16 at offset 10 is the image kind: unknown kinds never load.
+    for (const u16 kind : {static_cast<u16>(kAuxImageKinds + 1), u16{0x100}, u16{0x8000}, u16{0xffff}}) {
+        auto bad = bytes; patch16(bad, record + 10, kind);
         CHECK_THROWS_AS(loadFile(bad), FormatError);
     }
     auto plain = bytes; patch16(plain, record + 10, 0);
-    CHECK_FALSE(loadFile(plain).resourceExports[0].normal);
+    CHECK(loadFile(plain).resourceExports[0].image == 0);
 
     // A normal output is a layer, and an owner has one.
     CHECK_THROWS_AS(assemble("meta: size=1x1\ntypes: layer\nexport: normal a root\nexport: normal b root\n"
@@ -539,14 +513,12 @@ TEST_CASE("a host can ask for a derived normal image when the program publishes 
         CHECK(mirrored(image.image.at(x, y).r, image.image.at(7 - x, y).r));
         CHECK(mirrored(image.image.at(x, y).g, image.image.at(x, 7 - y).g));
     }
-    // The main image and the fuel are those of an ordinary generation.
+    // The main image is that of an ordinary generation.
     CHECK(derived.image.pixels == produce(bytes).image.pixels);
     const auto file = loadFile(bytes); validate(file);
     VM plain(file, {}); plain.run();
     VM asked(file, {}); asked.deriveNormal(request); asked.run();
     CHECK_THROWS_AS(asked.deriveNormal(request), std::logic_error);
-    CHECK(plain.fuel() == asked.fuel());
-    CHECK(asked.work() < plain.work());
 
     // Explicit parameters differ from the defaults; detail reads brightness.
     request = DerivedNormalRequest{12.f, 0.5f, 0.f};
@@ -583,22 +555,3 @@ TEST_CASE("a host can ask for a derived normal image when the program publishes 
     CHECK(validDerivedNormalRequest({0.f, 64.f, 1.f}));
 }
 
-TEST_CASE("publication respects the work budget and publishes nothing on failure", "[normal]") {
-    const auto bytes = assemble(publishing("export: normal relief root"));
-    const auto file = loadFile(bytes); validate(file);
-    VM measured(file, {}); measured.run();
-    const auto needed = measured.workBudget() - measured.work();
-    GenerationInputs inputs; inputs.limits.workLimit = needed;
-    CHECK(produce(bytes, inputs).images.size() == 1);
-    for (const u64 short_ : {u64{1}, u64{6}, u64{20}}) {
-        inputs.limits.workLimit = needed - short_;
-        VM vm(file, inputs);
-        try { vm.run(); FAIL("work limit ignored"); }
-        catch (const Trap& error) {
-            CHECK(error.reason == ErrorReason::WorkExhausted);
-            CHECK(error.location.flags == 0u);
-        }
-        CHECK_THROWS_AS(vm.takeResult(), std::logic_error);
-        CHECK_THROWS_AS(vm.result(), std::logic_error);
-    }
-}

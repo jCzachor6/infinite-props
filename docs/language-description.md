@@ -2,14 +2,8 @@
 
 `ipc --describe-language` writes one JSON document describing the implemented
 source contract. It needs no input file and writes no artifacts. It uses
-`schema_version: 7`, which adds the source type `seed`, the `read_initial` effect,
-parameters with `"role": "seed"` and the `source_rules.named_seeds` rules (named
-seeds v1.1). Schema 6 finalized discounted fuel formulas and execution-wide
-work/cancellation/deadline traps. Schema 5 added geometry/dynamic-part handle types.
-Schema 4 removed implicit draw controls. Schema 3 added typed
-asset declarations and intrinsic `constant_evaluable` flags. Schema 2 removed the
-schema 1 emoji aliases. Consumers require the supported schema version and
-ignore unknown additive fields within it, while rejecting retired draw-control metadata.
+`schema_version: 8`. Consumers require the supported schema version and
+ignore unknown additive fields within it, while rejecting `visibility.draw_controls`.
 This is a capability description, not a promise of planned syntax.
 
 The binary format is unversioned, so operations carry no minimum format version.
@@ -19,54 +13,27 @@ The binary format is unversioned, so operations carry no minimum format version.
 | Field | Meaning and source |
 | --- | --- |
 | `product_version` | Toolchain release string from `PROJECT_VERSION`. |
-| `language_version.major`, `.minor`, `.patch` | Accepted source contract, from `ips/Version.hpp`; matches JSON diagnostics. Patch is an optional additive field emitted since language 0.7.2. |
+| `language_version.major`, `.minor`, `.patch` | Accepted source contract, from `ips/Version.hpp`; matches JSON diagnostics. |
 | `c_api_version.major`, `.minor` | Feature version of the bundled C header, from its public macros. |
 | `abi_version.major`, `.minor` | C ABI compatibility line configured in `cmake/CAbi.cmake`; the structured form of `c_abi_soversion`. |
-| `c_abi_soversion` | Optional additive alias since schema 1: the runtime C library's SOVERSION string from `cmake/CAbi.cmake`, equal to `abi_version` as `major.minor`. Producers emit it; readers validate consistency when present. |
+| `c_abi_soversion` | The runtime C library's SOVERSION string from `cmake/CAbi.cmake`, equal to `abi_version` as `major.minor`. Producers emit it; readers validate consistency when present. |
 
-The current values are product `1.1.0`, source language `1.1.0`,
-C header API `0.7` and ABI line/SOVERSION `0.5`. These values are
+The current values are product `2.0.0`, source language `2.0.0`,
+C header API `0.8` and ABI line/SOVERSION `0.6`. These values are
 independent: signed source inputs do not introduce a new binary input type.
 The C versions describe the bundled contract without loading the C library;
 query a loaded library with `iprop_library_query` for its actual capabilities.
 See [the ABI policy](c-api-abi.md).
 
-Schema 6 describes the constant policy, parameterized lists, samplers/steppers,
-point distributions, surfaces, collection limits and receiver-first methods.
-Source language 0.8 adds the optional `materials` object without changing
-schema 4. See [0.8 migration](language/migration-v0.8.md).
-
-## Migrating schema 6 to 7
-
-Require schema 7 and add `seed` to value-type readers and renderers. It
-appears in signatures (`seed.initial` returns one, `int` takes one) and in the
-storable, helper parameter and helper result arrays, never among variadic
-choice types. Accept the effect `read_initial`, the optional parameter field
-`"role": "seed"` (on `i32` parameters that also take a seed) and
-`effect_rules.seed_initial`, and read the required `source_rules.named_seeds`.
-Everything else in schema 6 is unchanged.
-
-## Migrating schemas 4 and 5 to 6
-
-Require schema 6 and add `diagram2d`, `contours2d`, `regions2d`, `part2d` and
-`parts2d` to value-type readers and renderers. These names appear in storable,
-helper and variadic choice type arrays. They denote opaque immutable generation
-resources, and cannot be host inputs, constants, palette elements or generic
-list/sampler/stepper elements. Read optional `source_rules.geometry_handles`
-for descriptor codes and limits. Keep product, language, C API/ABI and diagnostic
-version handling independent; existing binary type/opcode IDs remain unchanged.
-All older description protocol versions are rejected by the current reader.
+The description covers the constant policy, parameterized lists,
+samplers/steppers, point distributions, surfaces, collection limits,
+receiver-first methods, materials, geometry handles, named seeds, normal maps
+and material maps.
 
 Release preflight and package manifests (`release.json`) use the same names as
 strings: `product_version`, `language_version`, `c_api_version` and
 `c_abi_soversion`. Packaging and documentation builds reject a compiler whose
-export differs from the versions in the source tree. A release requires the
-frozen format specification of its product line (`spec/iprop-v1.1.md` for
-1.1.x, frozen with product 1.1.0).
-
-Schema 5 consumers also update the closed fuel formula strings and resource-trap
-enum; see [the schema-6 migration](language/migration-v0.9.md#programs-and-generated-results).
-The complete prices are defined by the [0.9 tariff](../spec/fuel-v0.9.md).
+export differs from the versions in the source tree.
 
 ## Source rules
 
@@ -83,15 +50,16 @@ identified by `source_type`.
 | `geometry_handles` | Optional geometry capability: five contextual handle types, descriptor codes, ownership, unassigned reads, storage restrictions and geometry/memory limits. |
 | `types.parameterized` | Supported list/sampler/stepper constructors, element types and immutable arena ownership. Lists of sampler and stepper descriptions are allowed; lists of lists are not. |
 | `point_distributions` | Contextual literal families, point counts, original numeric types, snapshot/evaluation order, bounded sampling and quota. |
-| `materials` | Optional since 0.8.0: contextual declarations in separate files, alias qualification, private declarations, required color base, scalar field types, earlier-field reads, named overrides, field-order construction and atomic replacement. Records nominal helper parameters, zero-RNG copies, unsupported storage/host boundaries, standalone checks/formatting and scalar lowering with no format change. |
+| `materials` | Optional: contextual declarations in separate files, alias qualification, private declarations, required color base, scalar field types, earlier-field reads, named overrides, field-order construction and atomic replacement. Records nominal helper parameters, zero-RNG copies, unsupported storage/host boundaries, standalone checks/formatting and scalar lowering with no format change. |
 | `collections` | List size, evaluation, immutable transfer, index, legacy palette and arena rules. |
 | `collections.methods` | Optional seventeen receiver-first signatures for `.distinct()` and `.sort()`, from the shared frontend registry. Each records its same-list result, empty parameters, opcode, `constant_evaluable` flag and intrinsic effects. These are separate from global builtins and reserved keywords. |
 | `surfaces.methods` | Optional receiver-first `.blur(sigma: f32)` signatures for layer and mask, from `surfaceMethodSpecs`. Each records its same-surface result, opcode, minor 7, false `constant_evaluable` and intrinsic effects. The method name is separate from global builtins and reserved keywords. |
-| `surfaces.blur` | Optional Gaussian kernel, sigma range/units, evaluation order, premultiplied alpha, edge extension, preserved mapping, zero identity, fuel, scratch memory and preflight policies. Appears with `surfaces.methods`; both satisfy the complete contract when present. |
-| `named_seeds` | Named seeds, required from schema 7: the source type `seed` and its `i32` representation, `seed.initial()` with its opcode, per-context values and `read_initial` effects, the `.fork` syntax, receivers, key kinds, evaluation order, lowering, domain tags and formulas, the `int(seed)` conversion and `==`/`!=`, the builtins with seed parameters, and every place a seed may not appear. |
-| `normal_maps` | Optional normal-map rules, additive to schema 6: the contextual `output normal` declaration and its flagged layer slot, publication of the root's slot onto a flat image, the stored axes and byte encoding, the direction capture and its aux code, vector re-orientation on paint, the four `.normal` signatures with their depth/smoothing ranges and units, height sources, fuel and scratch memory, and the `color.normal` builtin with its axes, lowering, constant folding and fallback. |
+| `surfaces.blur` | Optional Gaussian kernel, sigma range/units, evaluation order, premultiplied alpha, edge extension, preserved mapping, zero identity, scratch memory and preflight policies. Appears with `surfaces.methods`; both satisfy the complete contract when present. |
+| `named_seeds` | Named seeds: the source type `seed` and its `i32` representation, `seed.initial()` with its opcode, per-context values and `read_initial` effects, the `.fork` syntax, receivers, key kinds, evaluation order, lowering, domain tags and formulas, the `int(seed)` conversion and `==`/`!=`, the builtins with seed parameters, and every place a seed may not appear. |
+| `normal_maps` | Optional normal-map rules: the contextual `output normal` declaration and its flagged layer slot, publication of the root's slot onto a flat image, the stored axes and byte encoding, the direction capture and its aux code, vector re-orientation on paint, the four `.normal` signatures with their depth/smoothing ranges and units, height sources and scratch memory, and the `color.normal` builtin with its axes, lowering, constant folding and fallback. |
+| `material_maps` | Optional material-map rules: the contextual `output <kind> name` declarations, each kind's image kind, layer, background and encoding, publication in kind order with alpha 255, and the `color.anisotropy` builtin with its axes, lowering, constant folding and fallback. |
 | `normal_maps.methods` | Four receiver-first `.normal(depth[, smoothing])` signatures for layer and mask, from `surfaceMethodSpecs`. Each returns a layer through the one `surface.normal` instruction, with false `constant_evaluable` and intrinsic effects. `surfaces.methods` keeps listing `.blur` alone. |
-| `collections.transformations` | Optional stable first-occurrence/ascending policies, RGBA/x-y order, float zero/NaN equivalence, structural description equality, preserved element bits and unchanged-buffer sharing. Earlier exports may omit these additive fields. |
+| `collections.transformations` | Optional stable first-occurrence/ascending policies, RGBA/x-y order, float zero/NaN equivalence, structural description equality, preserved element bits and unchanged-buffer sharing. |
 | `samplers` | Capture syntax, bounds/mass validation, receiver/count order, batch preflight, zero-draw behavior and currently supported const/palette capabilities. |
 | `samplers.methods` | Eight statically resolved pick signatures from the shared frontend registry: receiver, count parameter if present, result, opcode and effects. They are separate from the global builtin `pick`. |
 | `steppers` | Deterministic capture and quantile rules, required counts, truncated support endpoints, zero/one counts, binary64 integer rounding and RNG effects. |
@@ -104,10 +72,10 @@ identified by `source_type`.
 | `types.implicit_widening[].from`, `.to` | Nonidentity implicit type conversion, derived from the type checker's `argFits`. |
 | `types.implicit_widening[].contexts` | `numeric_operands`, `call_arguments`, `helper_returns` and `asset_constants` permit the advertised `i32` to `f32` conversion. |
 | `types.local_reassignment` | `exact_type`: later assignment must match the first assignment's type, including when `i32` could otherwise widen to `f32`. |
-| `types.components` | Optional list of readable members, added in source language 0.6 within schema 2. Earlier exports omit it; absence means the export does not describe member access. When present, names correspond to opcodes and share a result type. |
-| `random_range` | Optional description of random range syntax, overloads and effects, added in source language 0.6 within schema 2. Earlier exports omit it. |
-| `random_range.ends` | Optional list of non-numeric range ends (`color`, `vec2`): one shared 0-1 coefficient, the mixed channels or components and the mix instruction, added with gradients within schema 2. |
-| `random_range.with` | Optional description of `lower to upper with d`: evaluation order, overloads, truncation, integer rounding, fuel, traps and effects, added with distributions within schema 2. Earlier exports omit it. |
+| `types.components` | Optional list of readable members; absence means the export does not describe member access. When present, names correspond to opcodes and share a result type. |
+| `random_range` | Optional description of random range syntax, overloads and effects. |
+| `random_range.ends` | Optional list of non-numeric range ends (`color`, `vec2`): one shared 0-1 coefficient, the mixed channels or components and the mix instruction. |
+| `random_range.with` | Optional description of `lower to upper with d`: evaluation order, overloads, truncation, integer rounding, traps and effects. |
 | `locals.declaration` | `first_assignment`: assigning a fresh name creates its local slot. |
 | `locals.scope` | `function`: branch/loop braces do not create shadowing scopes. |
 | `locals.type_inference_order` | `source_traversal`: the checker visits statements in order, then branch before else branch, including loop bodies. |
@@ -134,7 +102,7 @@ identified by `source_type`.
 | `named_calls.duplicate_arguments`, `.unknown_arguments` | Both are `false`: duplicate parameter binding or an unknown name is rejected. |
 | `restrictions.recursive_helpers` | `false`: direct and indirect helper recursion is rejected; forward helper calls are accepted. |
 | `restrictions.nested_part_imports` | `true`: an imported asset may import parts of its own, resolved beside the importing file. Each alias path is a separate instance, up to 256 instances after expansion; import cycles are rejected. |
-| `restrictions.let_declarations`, `.fn_declarations`, `.named_geometry_constructors` | All `false`: declaration introducers `let`/`fn` and named geometry value constructors are unavailable. Existing legacy helpers, vector literals, drawing builtins and color constructors retain their implemented syntax. |
+| `restrictions.let_declarations`, `.fn_declarations`, `.named_geometry_constructors` | All `false`: declaration introducers `let`/`fn` and named geometry value constructors are unavailable. Helpers are declared without an introducer; vector literals, drawing builtins and color constructors use their implemented syntax. |
 | `effect_order.binary_operands` | `left_to_right`: ordinary binary operand effects execute in that order. |
 | `effect_order.logical_operators` | `short_circuit_left_to_right`: `&&`/`\|\|` may skip the right operand, including its effects. |
 | `effect_order.call_arguments` | `signature_evaluation_order`: use each builtin's exported `evaluation_order`, `call_rules.helper_evaluation_order`, and the exported part order. |
@@ -150,7 +118,7 @@ execute before its color argument. Part uniform arguments execute in input
 declaration order before controls and placement; `$uniform` in the exported
 template denotes all uniform slots, not a literal source parameter name.
 
-## Executable evidence
+## Expansions and effects
 
 Adapted vector overloads optionally export `expansion`, an ordered stack
 program of `{"argument":"name"}` reads and `{"opcode":"mnemonic"}` operations.
@@ -198,7 +166,7 @@ intrinsic numeric-range trap.
 | --- | --- |
 | `intrinsic_scope` | `operation_excluding_arguments_and_resources`: the scope of each intrinsic summary. |
 | `argument_effects` | `evaluated_before_operation_in_caller_stream`: compose runtime argument effects with the intrinsic operation in exported signature order. |
-| `resource_traps` | Execution-wide fuel/work, cancellation/deadline, arena and call-depth limits can fail even around operations with an empty intrinsic `may_trap` array. |
+| `resource_traps` | Execution-wide cancellation, arena, stream-stack and call-depth limits can fail even around operations with an empty intrinsic `may_trap` array. |
 | `validation_limits` | The validator bounds operand-stack depth before executing compiled source; the VM also defends this limit when given unvalidated bytecode. |
 | `allocation_failure` | Execution also allocates storage; allocation can fail independently of intrinsic domain checks. This failure need not be a VM `Trap`. |
 | `helper`, `part` | Conservative operation summaries from the shared call/part opcode metadata. |
@@ -211,33 +179,6 @@ intrinsic numeric-range trap.
 Defensive checks for malformed/unvalidated bytecode are outside these source
 summaries. Host invocation checks are also separate from intrinsic calls.
 
-The effect export check (`scripts/check_language_effects.py` in the source checkout), registered as
-CTest `compiler_language_effects`, checks every exported signature and alias
-for complete, consistent effects. The shared-registry
-builtin tests (`tests/builtin_spec_test.cpp` in the source checkout) check metadata against every
-opcode overload. The effect acceptance tests (`tests/compiler/effects_test.cpp` in the source checkout)
-execute all registered current-stream/seeded overloads, all builtin numeric
-checks, eager selection traces, stream underflow, helper drawing/output writes,
-part placement/output-context/missing-output traps and global fuel/call-depth failures. These tests
-check accepted source with optimization on/off and exact following RNG bits.
-
-The CLI acceptance corpus (`scripts/check_language_contract.py` in the source checkout), registered
-as CTest `compiler_language_contract`, checks every new version/profile field
-and compiles valid and invalid input/type/local/visibility/named-call/recursion/
-import cases through the real `--check --diagnostics=json` pipeline. It also
-rejects future declaration and geometry-constructor syntax.
-
-The control-flow tests (`tests/compiler/control_flow_test.cpp` in the source checkout) execute
-uninitialized branch/loop local slots and left-to-right/short-circuit operand
-effects with optimization enabled and disabled. The
-call tests (`tests/compiler/calls_test.cpp` in the source checkout) execute helper/builtin/polygon/
-part/ramp argument order, named permutations and RNG traces. The
-part tests (`tests/compiler/parts_test.cpp` in the source checkout) check placement/input ordering
-and restoration of the parent RNG. The
-input tests (`tests/compiler/defaults_test.cpp` in the source checkout) check signed input defaults,
-frozen binary metadata and host override bit patterns. These cases are the
-acceptance boundary for changes to the descriptive rules.
-
 The [versioned export contracts](export-contracts.md) define schema migration,
 required current fields and additive compatibility.
 The [formal language schema](language-description.schema.json) describes every
@@ -245,8 +186,8 @@ exported field without duplicating registered signatures.
 
 ## Parameterized lists
 
-Schema 4 describes `list<i32>`, `list<f32>`, `list<color>`, `list<vec2>` and
-`list<distribution>` in the generated storable/helper/constant type sets.
+The generated storable, helper and constant type sets include `list<i32>`,
+`list<f32>`, `list<color>`, `list<vec2>` and `list<distribution>`.
 `source_rules.types.parameterized` publishes the `list` constructor, allowed
 element types, nesting policy and `immutable_arena_handle` representation.
 `source_rules.collections` publishes literal evaluation, empty contexts,
@@ -284,15 +225,22 @@ Family names used as numeric for-loop bounds retain the following block
 as their loop body; nested argument expressions may still construct literals.
 
 The optional `source_rules.normal_maps` policy describes the implemented
-[normal map contract](../spec/normal-maps-v1.1.md). It is additive: an export
-without it describes a compiler that publishes no normal images, and readers
-of schema 6 that do not know it ignore it. `color.normal` appears among the
+[normal map contract](../spec/maps.md). An export without it describes a
+compiler that publishes no normal images. `color.normal` appears among the
 builtins like any other callable; it has no opcode because it expands to
 existing instructions. Whether a layer holds directions is not a type and is
 therefore absent from `types`.
 
-`source_rules.named_seeds`, required from schema 7, describes the
-[named seeds contract](../spec/named-seeds-v1.1.md): the source type `seed`
+The optional `source_rules.material_maps` policy describes the
+[material map contract](../spec/maps.md): the contextual
+`output <kind> name` declarations of the maps, the image kind of each
+record and of each host image, one record of a kind per owner, the layer each
+kind takes (colour or direction) checked at write, each kind's background and
+encoding, publication in kind order with alpha 255, and `color.anisotropy`.
+`normal_maps.image_kind` is the normal map's image kind, 1.
+
+`source_rules.named_seeds` describes the
+[named seeds contract](../spec/named-seeds.md): the source type `seed`
 (32 bits in `i32` slots, never a wire type), `seed.initial()` and its
 `read_initial` effect, the `.fork` receivers, keys, domain tags and formulas,
 and where seeds may and may not appear. `seed.initial` and `int(seed)` are

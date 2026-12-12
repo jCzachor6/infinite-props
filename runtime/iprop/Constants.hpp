@@ -43,7 +43,7 @@ enum class OutputKind : u8 {
 };
 
 // Opcodes (spec §9). Values are part of the frozen format contract: they
-// MUST NOT change. Each value below matches spec/iprop-v0.1.md §9 exactly.
+// MUST NOT change. Each value below matches spec/format.md §9 exactly.
 enum class Opcode : u8 {
     // Control (§9.1)
     Nop = 0x00,
@@ -360,13 +360,8 @@ inline constexpr u16 kMaxCallDepth = 256;
 inline constexpr u32 kMaxConstPoolEntries = 65536; // u16 index space
 inline constexpr u32 kMaxCanvasSide = 16384;       // canvas width/height cap
 
-// The fuel budget the compiler and the assembler write into `meta.fuel` when
-// a program names none. A toolchain default, not a format limit: a file may
-// carry any budget of at least 1, and a binary keeps the one it was built with.
-inline constexpr u64 kDefaultFuelBudget = 25'000'000;
-
 // rng.int draws at most this many u32 values (spec v0.5 §3.1). Part of the
-// format semantics: the count fixes both the stream state and the fuel use.
+// format semantics: the count fixes the stream state.
 inline constexpr u32 kRangeDraws = 32;
 
 // Function table: name index marking an unnamed function (spec §6.1).

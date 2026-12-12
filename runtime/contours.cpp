@@ -41,11 +41,9 @@ bool intersects(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
     return ((ac > 0 && ad < 0) || (ac < 0 && ad > 0)) &&
            ((ca > 0 && cb < 0) || (ca < 0 && cb > 0));
 }
-// Iterative heapsort has fixed automatic workspace and a portable work bound.
+// Iterative heapsort has fixed automatic workspace.
 template<class T, u64 Slot, class Less>
 void sorted(Execution& ex, Buffer<T,Slot>& values, Less less) {
-    const auto n=static_cast<u64>(values.size());
-    ex.spend(4*n*(1+std::bit_width(n)));
     const auto sift=[&](std::size_t root, std::size_t count) {
         while (root < count/2) {
             ex.work();
@@ -114,7 +112,6 @@ struct Extractor {
     }
     void segment(Endpoint a, Endpoint b) {
         if (segments.size() == kMaxGeometryVertices) invalid(ex,"contour exceeds 65536 extracted segments");
-        ex.spend(2);
         segments.push_back({a.key,b.key,mapped(a.p),0,static_cast<u32>(segments.size())});
     }
     void boundary(u32 x, u32 y, bool vertical, bool reverse) {
@@ -128,7 +125,6 @@ struct Extractor {
     }
     void scan() {
         // Charge all visits before reading the raster, including empty cells.
-        ex.spend(4*static_cast<u64>(width+1)*(height+1)+2*(static_cast<u64>(width)+height+2));
         // Entries are directed edge pairs T=0,R=1,B=2,L=3; -1 terminates.
         constexpr std::array<std::array<int,4>,16> table{{
             {{-1,-1,-1,-1}},{{0,3,-1,-1}},{{1,0,-1,-1}},{{1,3,-1,-1}},
@@ -177,7 +173,6 @@ struct Topology {
         r.lo=r.hi=vertices[i].p;
         for (u32 k=0; k<r.count; ++k) {
             ex.work();
-            ex.spend(1);
             const auto a=vertices[i].p;
             r.lo={std::min(r.lo.x,a.x),std::min(r.lo.y,a.y)};
             r.hi={std::max(r.hi.x,a.x),std::max(r.hi.y,a.y)};
@@ -187,7 +182,6 @@ struct Topology {
         double twice=0; i=r.start; const auto reference=vertices[i].p;
         for (u32 k=0; k<r.count; ++k) {
             ex.work();
-            ex.spend(1);
             const auto a=vertices[i].p, b=vertices[vertices[i].next].p;
             twice+=(static_cast<double>(a.x)-reference.x)*(static_cast<double>(b.y)-reference.y)-
                    (static_cast<double>(b.x)-reference.x)*(static_cast<double>(a.y)-reference.y);
@@ -201,7 +195,6 @@ struct Topology {
         Buffer<u8,1> incoming(segments.size(),u8{0},ResourceAllocator<u8,1>(ex.resources));
         for (u32 i=0; i<segments.size(); ++i) {
             ex.work();
-            ex.spend(2+std::bit_width(segments.size()));
             if (i && segments[i-1].first == segments[i].first) invalid(ex,"contour has multiple outgoing segments");
             const auto next=std::lower_bound(segments.begin(),segments.end(),segments[i].second,
                 [](const Segment& s,u64 key){return s.first<key;});
@@ -218,7 +211,6 @@ struct Topology {
             auto i=first;
             do {
                 ex.work();
-                ex.spend(1);
                 auto& s=segments[i];
                 if (s.next&visited) invalid(ex,"contour ring is not a simple cycle");
                 vertices.push_back({s.point,0,0,ring,true});
@@ -236,7 +228,7 @@ struct Topology {
             // Remove exactly forward collinear points before the public ring cap.
             for (u32 k=0; k<r.rawCount; ++k) {
                 ex.work();
-                ex.spend(1); const auto id=r.begin+k; const auto v=vertices[id];
+                const auto id=r.begin+k; const auto v=vertices[id];
                 const auto a=vertices[v.previous].p, b=v.p, c=vertices[v.next].p;
                 if (same(a,b) || same(b,c)) invalid(ex,"contour edge collapses in f32 coordinates");
                 if (turn(a,b,c)==0 && onSegment(a,c,b) && rings.back().count>3) remove(id);
@@ -249,7 +241,6 @@ struct Topology {
         bool inside=false; auto i=r.start;
         for (u32 k=0; k<r.count; ++k) {
             ex.work();
-            ex.spend(1);
             const auto a=vertices[i].p, b=vertices[vertices[i].next].p;
             if ((a.y>p.y)!=(b.y>p.y)) {
                 const double x=a.x+(static_cast<double>(p.y)-a.y)*(static_cast<double>(b.x)-a.x)/(static_cast<double>(b.y)-a.y);
@@ -262,7 +253,6 @@ struct Topology {
     void validate() {
         Buffer<u32,4> edges{ResourceAllocator<u32,4>(ex.resources)};
         for (u32 i=0; i<vertices.size(); ++i) { ex.work(); if (vertices[i].alive) {
-            ex.spend(1);
             const auto v=vertices[i];
             if (turn(vertices[v.previous].p,v.p,vertices[v.next].p)==0 &&
                 !onSegment(vertices[v.previous].p,vertices[v.next].p,v.p)) invalid(ex,"contour edge backtracks");
@@ -275,7 +265,7 @@ struct Topology {
             const auto i=edges[at]; const auto a=vertices[i].p, b=vertices[vertices[i].next].p;
             for (u32 bt=at+1; bt<edges.size(); ++bt) {
                 ex.work();
-                ex.spend(1); const auto j=edges[bt];
+                const auto j=edges[bt];
                 if (minX(j)>std::max(a.x,b.x)) break;
                 if (vertices[i].next==j || vertices[j].next==i) continue;
                 if (intersects(a,b,vertices[j].p,vertices[vertices[j].next].p))
@@ -289,7 +279,7 @@ struct Topology {
             auto& r=rings[i]; double smallest=std::numeric_limits<double>::infinity();
             for (u32 j=0; j<rings.size(); ++j) {
                 ex.work();
-                ex.spend(1); const auto& p=rings[j];
+                const auto& p=rings[j];
                 if (i==j || std::abs(p.area)<=std::abs(r.area) || std::abs(p.area)>=smallest ||
                     r.lo.x<p.lo.x || r.lo.y<p.lo.y || r.hi.x>p.hi.x || r.hi.y>p.hi.y) continue;
                 if (contains(p,vertices[r.start].p)) { r.parent=j; smallest=std::abs(p.area); }
@@ -298,10 +288,9 @@ struct Topology {
         u32 components=0;
         for (auto& r:rings) {
             ex.work();
-            for (auto parent=r.parent; parent!=kNoGeometryIndex; parent=rings[parent].parent) { ex.work();  ex.spend(1); ++r.depth; }
+            for (auto parent=r.parent; parent!=kNoGeometryIndex; parent=rings[parent].parent) { ex.work();  ++r.depth; }
             if (r.depth%2==0 && ++components>kMaxGeometryRegions) invalid(ex,"contour exceeds 256 unfiltered components");
             if ((r.area<0)!=(r.depth%2==1)) {
-                ex.spend(r.rawCount);
                 for (u32 k=0; k<r.rawCount; ++k) { ex.work(); std::swap(vertices[r.begin+k].previous,vertices[r.begin+k].next); }
                 r.reversed=!r.reversed;
             }
@@ -317,7 +306,7 @@ struct Topology {
         if (length==0) return false;
         for (auto i=originalNext(r,a); i!=b; i=originalNext(r,i)) {
             ex.work();
-            ex.spend(1); const auto v=vertices[i].p;
+            const auto v=vertices[i].p;
             const double x=static_cast<double>(v.x)-p.x, y=static_cast<double>(v.y)-p.y;
             const double t=std::clamp((x*dx+y*dy)/length,0.0,1.0), rx=x-t*dx, ry=y-t*dy;
             if (rx*rx+ry*ry>toleranceSquared) return false;
@@ -328,7 +317,6 @@ struct Topology {
         const auto p=vertices[a].p, q=vertices[b].p;
         for (u32 i=0; i<vertices.size(); ++i) {
             ex.work();
-            ex.spend(1);
             if (!vertices[i].alive || i==a || i==current) continue;
             const auto j=vertices[i].next;
             if (i==b || j==a) {
@@ -343,13 +331,12 @@ struct Topology {
         for (u32 i=0; i<rings.size(); ++i) {
             ex.work();
             if (i==ring) continue;
-            ex.spend(1);
             const auto p=vertices[rings[i].start].p;
             if (p.x<r.lo.x || p.x>r.hi.x || p.y<r.lo.y || p.y>r.hi.y) continue;
             bool expected=false;
             for (auto parent=rings[i].parent; parent!=kNoGeometryIndex; parent=rings[parent].parent) {
                 ex.work();
-                ex.spend(1); if (parent==ring) { expected=true; break; }
+                if (parent==ring) { expected=true; break; }
             }
             if (contains(r,p)!=expected) return false;
         }
@@ -363,7 +350,7 @@ struct Topology {
             auto& r=rings[ri]; auto i=r.start; const auto count=r.count;
             for (u32 k=0; k<count; ++k) {
                 ex.work();
-                ex.spend(1); const auto v=vertices[i]; const auto next=v.next;
+                const auto v=vertices[i]; const auto next=v.next;
                 const double area=r.area-turn(vertices[v.previous].p,v.p,vertices[v.next].p)*0.5;
                 if (r.count>3 && (area>0)==(r.area>0) && area!=0 && nearArc(r,v.previous,v.next,squared) && chordClear(v.previous,i,v.next)) {
                     const auto oldStart=r.start; remove(i);
@@ -382,7 +369,6 @@ struct Topology {
         const auto& r=rings[i]; return std::tuple(-area,r.lo.y,r.lo.x,r.hi.y,r.hi.x,r.discovery);
     }
     std::shared_ptr<const GeometryData> publish(f32 minimum) {
-        ex.spend(4*rings.size()+vertices.size());
         Buffer<u32,4> components{ResourceAllocator<u32,4>(ex.resources)}, order{ResourceAllocator<u32,4>(ex.resources)};
         for (auto& r:rings) { ex.work(); r.netArea=r.area; }
         for (const auto& r:rings) { ex.work(); if (r.depth%2==1) rings[r.parent].netArea+=r.area; }
@@ -415,14 +401,14 @@ struct Topology {
                 uses.push_back({edge,a>b});
             }
             auto parent=r.parent;
-            while (parent!=kNoGeometryIndex && !rings[parent].keep) { ex.work();  ex.spend(1); parent=rings[parent].parent; }
+            while (parent!=kNoGeometryIndex && !rings[parent].keep) { ex.work();  parent=rings[parent].parent; }
             mapped[index]=builder.ring(uses,parent==kNoGeometryIndex?kNoGeometryIndex:mapped[parent]);
             points+=r.count;
         }
         for (const auto component:components) {
             ex.work();
             holes.clear();
-            for (const auto i:order) { ex.work();  ex.spend(1); if (rings[i].parent==component && rings[i].depth%2==1) holes.push_back(mapped[i]); }
+            for (const auto i:order) { ex.work();  if (rings[i].parent==component && rings[i].depth%2==1) holes.push_back(mapped[i]); }
             builder.region(mapped[component],rings[component].sourceId,holes);
         }
         return std::move(builder).finish();

@@ -53,12 +53,11 @@ class IpropAsset : public godot::Resource {
     iprop_parameters* parameters_ = nullptr; // created with each load
     godot::Vector2i size_{};
     godot::Vector2 origin_{};
-    int64_t fuel_ = 0;
     godot::Dictionary outputs_{};
     godot::Dictionary part_outputs_{};
     godot::Array output_slots_{};
     godot::Array resources_{};
-    godot::Dictionary work_{}, last_error_{};
+    godot::Dictionary last_error_{};
     godot::Array images_{};             // the latest generation's auxiliary images
     godot::Ref<godot::Image> normal_{}; // its normal map, or null
     bool derive_normal_ = false;
@@ -68,8 +67,10 @@ protected:
     static void _bind_methods();
 
 public:
-    // The C tags found in image dictionaries.
-    enum { IMAGE_NORMAL = 1, SOURCE_AUTHORED = 1, SOURCE_DERIVED = 2 };
+    // The C tags found in image dictionaries: the image kinds in kind order,
+    // each also bound in _bind_methods, then the sources.
+    enum { IMAGE_NORMAL = 1, IMAGE_ROUGHNESS = 2, IMAGE_METALLIC = 3, IMAGE_AO = 4, IMAGE_EMISSION = 5, IMAGE_TRANSMISSION = 6, IMAGE_SUBSURFACE = 7, IMAGE_THICKNESS = 8, IMAGE_CLEARCOAT = 9, IMAGE_CLEARCOAT_ROUGHNESS = 10, IMAGE_SPECULAR = 11, IMAGE_ANISOTROPY = 12,
+           SOURCE_AUTHORED = 1, SOURCE_DERIVED = 2 };
 
     IpropAsset();
     ~IpropAsset() override;
@@ -101,24 +102,28 @@ public:
 
     godot::Vector2i get_size() const { return size_; }
     godot::Vector2 get_origin() const { return origin_; }
-    int64_t get_fuel() const { return fuel_; }
     godot::Dictionary get_outputs() const { return outputs_; }
     godot::Dictionary get_part_outputs() const { return part_outputs_; }
     godot::Array get_output_slots() const { return output_slots_; }
     godot::Array get_resources() const { return resources_; }
-    godot::Dictionary get_work() const { return work_; }
     godot::Dictionary get_last_error() const { return last_error_; }
     godot::Dictionary get_resource(int64_t id) const {
         return id > 0 && id <= resources_.size() ? godot::Dictionary(resources_[id - 1]) : godot::Dictionary();
     }
 
     // The auxiliary images the loaded program can publish, [{index, kind,
-    // name}]: the normal output of its root asset, or nothing.
+    // name}]: the image outputs of its root asset in kind order, or nothing.
     godot::Array get_declared_images() const;
     // The latest generation's auxiliary images in result order: {index, kind,
-    // source, name, image}. kind is IMAGE_NORMAL; source is SOURCE_AUTHORED
-    // or SOURCE_DERIVED. Each Image owns its bytes.
+    // source, name, image}. kind is IMAGE_NORMAL or a material map
+    // (IMAGE_ROUGHNESS, IMAGE_METALLIC, IMAGE_AO, IMAGE_EMISSION), in that
+    // order; source is SOURCE_AUTHORED or SOURCE_DERIVED. Each Image owns its
+    // bytes. Roughness, metallic and AO hold one linear value in R, G and B;
+    // emission holds the colour of the glow, encoded like the main image
+    // (sRGB). Alpha is 255 everywhere.
     godot::Array get_images() const { return images_; }
+    // The latest generation's image of a kind, or null.
+    godot::Ref<godot::Image> get_image(int64_t kind) const;
     // The latest generation's normal map, or null. R is x rightward, G is y
     // upward and B is z toward the viewer, the convention Godot expects; a
     // byte b decodes as b / 127.5 - 1 and alpha is 255 everywhere.

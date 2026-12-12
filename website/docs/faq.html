@@ -30,9 +30,9 @@ controls. <code>v</code> and <code>a</code> are ordinary names.</p>
 
 <h2 id="vm">Why a bytecode VM instead of shipping code?</h2>
 <p>Bytecode is small, self-contained, portable and safe. Hosts validate a file before running it, the
-instruction set pins every operation and a fuel budget guarantees termination, so the same file runs
-in the browser, the tools and native engines with identical pixels, and an untrusted file cannot harm
-its host.</p>
+instruction set pins every operation and memory is bounded, so the same file runs in the browser,
+the tools and native engines with identical pixels, an untrusted file cannot harm its host, and the
+host can cancel a generation at any moment.</p>
 
 <h2 id="parts">How do composed assets work?</h2>
 <p>An asset imports other assets as <em>parts</em> (<code>import hilt from "hilt.ips"</code>). The
@@ -49,7 +49,7 @@ a portrait its <code>eyes</code>, <code>mouth</code> and the colours it picked, 
 
 <h2 id="contribute">How do I contribute?</h2>
 <p>The repository is organised by layer: the current format and VM specification (<code>spec/</code>), the
-runtime, the language and the compiler, the backends, the editor and this website. Every change runs
+runtime, the language and the compiler, the backends and this website. Every change runs
 the test suites and the golden corpus, and a semantic change needs a specification update first. See
 <a href="../source.html">Source</a> for the layout and the build.</p>
     </article>

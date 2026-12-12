@@ -12,10 +12,9 @@ f32 number(const char* s) { return std::bit_cast<f32>(integer(s)); }
 void point(Vec2 p) { std::printf("[%u,%u]",std::bit_cast<u32>(p.x),std::bit_cast<u32>(p.y)); }
 }
 int main(int argc,char** argv) {
-    if (argc!=15) return 1;
+    if (argc!=14) return 1;
     LoadedFile file; detail::Execution ex(file);
-    const u64 budget=std::strtoull(argv[13],nullptr,10), occupied=std::strtoull(argv[14],nullptr,10);
-    ex.fuel=budget;
+    const u64 occupied=std::strtoull(argv[13],nullptr,10);
     try {
         {
             const u32 width=integer(argv[1]),height=integer(argv[2]);
@@ -45,7 +44,7 @@ int main(int argc,char** argv) {
                 std::printf(",\"origin\":");point(r.boundsOrigin);std::printf(",\"size\":");point(r.boundsSize);
                 std::printf(",\"holes\":[");bool comma=false;for(const auto h:d->regionHoles(i)){if(comma)std::printf(",");std::printf("%u",h);comma=true;}
                 std::printf("],\"neighbors\":[");comma=false;for(const auto n:d->regionNeighbors(i)){if(comma)std::printf(",");std::printf("%d",n);comma=true;}std::printf("]}"); }
-            std::printf("],\"fuel\":%llu,\"bytes\":%llu",static_cast<unsigned long long>(budget-ex.fuel),static_cast<unsigned long long>(ex.resources.bytes-occupied));
+            std::printf("],\"bytes\":%llu",static_cast<unsigned long long>(ex.resources.bytes-occupied));
             ex.resources.bytes-=occupied;
         }
         std::printf(",\"released\":%llu}\n",static_cast<unsigned long long>(ex.resources.bytes));

@@ -60,7 +60,7 @@ templates are not included in the native package.
 
 - **`IpropAsset` (Resource)** — `load_file(path)` loads and validates a
   `.iprop` through the C API; `generate(seed)`
-  returns a Godot `Image` (RGBA8). The meta (`size`, `origin`, `fuel`) and the structured outputs are properties; each
+  returns a Godot `Image` (RGBA8). The meta (`size`, `origin`) and the structured outputs are properties; each
   root output is a dictionary `{index, name, owner, kind, list, count, values, parts}` under
   its name in `outputs`. `part_outputs[owner][name]` holds part slots,
   with owner N+1 for part N. `output_slots` preserves all slots in program
@@ -103,6 +103,13 @@ templates are not included in the native package.
   lit.diffuse_texture = ImageTexture.create_from_image(image)
   lit.normal_texture = ImageTexture.create_from_image(asset.normal_image)
   ```
+- **Material maps** — `images` and `declared_images` also list the
+  [material maps](../../docs/language/material-maps.md#the-maps) of a prop that declares them, after its normal map and in kind
+  order, each with its kind constant (`IMAGE_ROUGHNESS` and so on).
+  `get_image(kind)` returns the latest generation's image of a kind, or null.
+  Every map is linear data except emission, the colour of the glow, encoded
+  like the main image (sRGB); a map that holds one value keeps it in R, G and
+  B. Alpha is 255.
 - **`IpropSprite2D` (Sprite2D)** — holds an `IpropAsset` plus
   `seed` and declared inputs; `refresh()` regenerates the
   `ImageTexture`. When the generation publishes a normal map the texture is a
@@ -152,7 +159,7 @@ for slot in asset.output_slots:
 Keep `output_slots` and `resources` together when retaining a result. Both
 remain valid after a later generation, reload or destruction of the asset;
 IDs belong to that particular result. Generation negotiates typed parts
-through C API 0.7 and publishes the image, outputs, resources and auxiliary images together.
+through C API 0.8 and publishes the image, outputs, resources and auxiliary images together.
 
 Names are decoded using their exact UTF-8 byte count. Godot 4.5.2's UTF-8 parser
 stops at embedded NUL, so the adapter decodes bounded non-NUL segments and
@@ -210,18 +217,16 @@ including D4 mappings, region holes, exact raster bytes, shared resource
 identity and lifetime after generation, reload and asset destruction. This
 headless data check complements the separate Image/texture pixel corpus.
 
-The optional `limits` dictionary accepts `work_limit`, `timeout_ns` and
-`cancellation`. Counters must be nonnegative Godot integers (0..INT64_MAX);
-zero work selects the finite native default and zero timeout disables the
-monotonic clock. Unknown keys and other value types are rejected.
+The optional `limits` dictionary accepts `cancellation`. Only cancellation
+stops a running generation: a program that never ends runs until it is
+cancelled. Unknown keys and other value types are rejected.
 `IpropCancellation.new()` creates a one-way native token. Pass it as
 `{"cancellation": token}` and call `token.cancel()` from another thread while
 generation runs. A retained Ref keeps the handle alive; cancellation never
 calls into the asset or takes a generation lock. Other asset methods must not
 run concurrently with generation.
 
-`asset.work` contains native `budget`, `remaining`, `used` for its latest
-completed generation. On failure `generate` returns null and preserves the
-prior outputs/resources/work; `asset.last_error` exposes status, reason, stage,
-location flags, PC and message. Successful generation clears the error.
-This adapter builds against C API 0.7, retaining ABI 0.5.
+On failure `generate` returns null and preserves the prior outputs/resources;
+`asset.last_error` exposes status, reason, stage, location flags, PC and
+message. Successful generation clears the error.
+This adapter builds against C API 0.8 on ABI line 0.6.

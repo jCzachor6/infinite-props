@@ -117,21 +117,26 @@ selecting the defaults. `--normal` fails before writing when there is none.
 An `sf::Texture` is linear unless `setSrgb(true)` is called, so `uploadTexture`
 keeps the stored bytes for a lighting shader.
 
-The adapter opts into typed generation and execution controls through C API 0.7
-(ABI 0.5). Image-only viewers
+A prop that declares [material maps](../../docs/language/material-maps.md#the-maps) publishes them after its normal map, in
+kind order, and `copyResult(result).image(IPROP_AUX_IMAGE_ROUGHNESS)` returns
+the image of a kind, or null. Every map is linear data except emission, the
+colour of the glow, encoded like the main image (sRGB); a map that holds one
+value keeps it in R, G and B.
+
+The adapter opts into typed generation and cancellation through C API 0.8
+(ABI 0.6). Image-only viewers
 can continue using `queryImage` without copying the resource payload. The
 installed SDK includes `Host.hpp` and its shared query dependency under
 `share/iprop/backends/`. See the
 [shared part contract](../../docs/native-bindings.md#typed-part-results).
 
-`generate` also accepts a final optional `ExecutionLimits` value:
-`{workLimit, timeoutNanoseconds, cancellation}`. Zero work selects the finite
-native default; zero timeout disables the monotonic clock. `createCancellation()`
-returns a shared native token; `iprop_cancellation_cancel(token.get())` can run
-on another thread. The generation's value copy retains it until completion.
-`copyResult` exposes native counters in `GeneratedResult::work`. A thrown
-`Failure` retains status, reason, stage and executing PC without borrowing
-an error buffer. Work, deadline and cancellation errors do not publish a result.
+`generate` also accepts an optional `ExecutionLimits` value, `{cancellation}`.
+Only cancellation stops a running generation: a program that never ends runs
+until it is cancelled. `createCancellation()` returns a shared native token;
+`iprop_cancellation_cancel(token.get())` can run on another thread. The
+generation's value copy retains it until completion. A thrown `Failure`
+retains status, reason, stage and executing PC without borrowing an error
+buffer. A cancelled generation publishes no result.
 
 Installed hosts live at `<prefix>/bin/iprop_sfml` with selected shared
 SFML libraries under `<prefix>/lib` (DLLs under `bin` on Windows). A Linux

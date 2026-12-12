@@ -1,10 +1,9 @@
 # Emission and physical container metadata
 
 `IPROP_CAP_METADATA_EXTENDED` advertises the emission and physical format
-fields in API 0.4's `iprop_program_info_ex` on ABI line 0.5.
-`iprop_program_query` and `iprop_program_info_ex_init` handle them. Clients
-must use the current header and rebuilt layouts; `iprop_meta` is the separate
-untyped metadata record.
+fields in `iprop_program_info_ex`. `iprop_program_query` and
+`iprop_program_info_ex_init` handle them; `iprop_meta` is the separate untyped
+metadata record.
 
 | Fields | Meaning |
 | --- | --- |
@@ -28,10 +27,9 @@ retain their binary meaning. These are output metadata, not query options.
 The file format carries no version, so both format fields of every accepted
 container are zero, like the library query's reserved format fields.
 
-Use the offsets of the current API 0.4 descriptor. Smaller allocations on
-this ABI receive only complete fields in their prefix; this does not promise
-compatibility with ABI 0.4 headers. Negotiate the capability before reading
-the emission and physical format fields.
+Smaller allocations receive only the complete fields in their prefix.
+Negotiate the capability before reading the emission and physical format
+fields.
 The initializer clears only complete known fields; query preserves size,
 padding, partial fields and unknown tail bytes. Only `struct_size` is an input,
 with the existing four-byte minimum. Color is one frozen four-byte leaf record

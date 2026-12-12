@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
 const {execFileSync, spawnSync} = require("node:child_process");
 const {decodePng} = require("./png.js");
-const {instructions,outputBits,sections}=require("./harness.js");
+const {outputBits,sections,rejected,trapped}=require("./harness.js");
 function hash(x) { x ^= x >>> 16; x = Math.imul(x,0x7feb352d); x ^= x >>> 15; x = Math.imul(x,0x846ca68b); return (x ^ (x >>> 16)) >>> 0; }
 function bits(value) { const b=Buffer.alloc(4); b.writeFloatLE(value); return b.readUInt32LE(); }
 function run(iprop, tool, directory) {
@@ -69,20 +69,12 @@ function run(iprop, tool, directory) {
     const many="weighted{"+Array.from({length:256},(_,i)=>`${16777217+i}:1`).join(",")+"}";
     generate(compile(asset("",`before=seed d=${many} copy=echo(d) p={seed==before,16777217 to 16777472 with copy}`,"echo(d:distribution)->distribution{return d}"),false),26);
     generate(compile(asset(`const distribution d=${many} const list<distribution> ds=[d,d]`,"before=seed for i in 0..5000{copy=ds shape=copy[1]} p={seed==before,0}"),false),26);
-    function trap(binary,message) {
-        const png=base+"-trap.png",native=spawnSync(tool("ipgen"),[binary,"-o",png],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr); assert.match(native.stderr,message);
-        assert.equal(fs.existsSync(png),false); assert.throws(()=>iprop.generate(new Uint8Array(fs.readFileSync(binary)),{}),message); ++traps;
-    }
+    function trap(binary,message){trapped(iprop,tool,binary,message,base+"-trap.png");++traps;}
     for(const body of ["d=weighted{1:(v-1),2:1}","d=weighted{v:1,0:1}","d=weighted{1:float(v)/float(v)}",
         "d=weighted{1:v}","d=weighted{1:1,2:0} x=2 to 2 with d","d=weighted{1:1} x=2 to 3 with d",
         "if(v==1){d=weighted{1:1}} x=1 to 1 with d"])
         for(const optimized of [false,true])trap(compile(asset("",body),optimized),/nonnegative|strictly increasing|finite|positive total mass|no probability|not initialized/);
-    function reject(data) {
-        fs.writeFileSync(base+"-bad.iprop",data);const native=spawnSync(tool("ipval"),[base+"-bad.iprop"],{encoding:"utf8"});
-        assert.equal(native.status,1,native.stderr);assert.equal(native.signal,null);
-        assert.throws(()=>iprop.generate(new Uint8Array(data),{}));++rejections;
-    }
+    function reject(data){rejected(iprop,tool,base+"-bad.iprop",data);++rejections;}
     const valid=compile(asset("const distribution d=weighted{1.0:1.0,2.0:2.0} const sampler<f32> s=sampler(1.0 to 2.0 with d) const list<distribution> ds=[d]","x=s.pick() items=ds"),false);
     const original=fs.readFileSync(valid),offsets=sections(original),pool=offsets.get(9);
     for(const [at,value] of [[pool,65537],[pool,0],[pool+4,0],[pool+4,0x01000204],[pool+8,2],[pool+8,0x10000],
@@ -90,12 +82,7 @@ function run(iprop, tool, directory) {
         const bad=Buffer.from(original);bad.writeUInt32LE(value,at);reject(bad);
     }
     for(const id of [7,8]) {const bad=Buffer.from(original),at=offsets.get(id)+(id===7?9:17);bad.writeUInt16LE(65535,at);reject(bad);}
-    for(let minor=1;minor<=5;++minor){const bad=Buffer.from(original);bad.writeUInt16LE(minor,6);reject(bad);}
-    fs.writeFileSync(base+"-dead.ipa","meta: size=1x1\nfn draw (  ) -> ( ):\nreturn\nnop\nendfn\n");
-    execFileSync(tool("ipa"),[base+"-dead.ipa","-o",base+"-dead.iprop"]);const dead=fs.readFileSync(base+"-dead.iprop"),at=instructions(dead)[1];
-    for(const opcode of [0xc2,0xc3,0xc4,0xc5])for(let minor=1;minor<=5;++minor){const bad=Buffer.from(dead);bad[at]=opcode;bad.writeUInt16LE(minor,6);reject(bad);}
-    const quota=compile(asset("",`for i in 0..9000{d=${many}}`),false,"-quota");const quotaBytes=fs.readFileSync(quota);
-    quotaBytes.writeBigUInt64LE(100000000n,sections(quotaBytes).get(1)+16);fs.writeFileSync(quota,quotaBytes);
+    const quota=compile(asset("",`for i in 0..9000{d=${many}}`),false,"-quota");
     trap(quota,/generation data exceeds 64 MiB/);
     // Valid records are individually small, but their shared file-pool charge
     // must still reject before exceeding the 64 MiB point/list/sampler quota.

@@ -40,11 +40,11 @@ void maskJson(const MaskValue& mask){
 }
 }
 int main(int argc,char** argv){
-    if(argc!=20)return 1;
-    LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);ex.fuel=1000000000;
+    if(argc!=19)return 1;
+    LoadedFile file;file.code.functions.emplace_back();detail::Execution ex(file);
     const auto kind=integer(argv[1]),appearance=integer(argv[7]),clip=integer(argv[13]),mode=integer(argv[14]),background=integer(argv[15]);
-    const auto maskMode=integer(argv[16]),place=integer(argv[19]);
-    const u64 budget=integer(argv[17]),occupied=integer(argv[18]);
+    const auto maskMode=integer(argv[16]),place=integer(argv[18]);
+    const u64 occupied=integer(argv[17]);
     const auto originalD4=D4Transform::fromKind(static_cast<u8>(integer(argv[10])));if(!originalD4)return 2;
     const Vec2 rawScale{number(argv[8]),number(argv[9])};
     const Vec2 captureScale=kind<2?rawScale:originalD4->mapExtent(rawScale);
@@ -74,7 +74,7 @@ int main(int argc,char** argv){
                 ex.target.clips.push_back({std::move(b),{}});
             }
             if(background)for(auto& c:ex.canvas().pixels)c={201,4,172,static_cast<u8>(background==1?128:0)};
-            const auto sourceBytes=ex.resources.bytes;ex.fuel=budget;ex.resources.bytes+=occupied;
+            const auto sourceBytes=ex.resources.bytes;ex.resources.bytes+=occupied;
             {
                 const SurfaceMapping sourceMapping{*originalD4,{signedInteger(argv[11]),signedInteger(argv[12])}};
                 Part2dValue original=kind<2?detail::createPart(ex,Regions2dValue{geometry},0):
@@ -93,14 +93,14 @@ int main(int argc,char** argv){
                 MaskValue mask;
                 if(maskMode!=2)mask=detail::maskPart(ex,view);
                 if(maskMode!=1)detail::drawPart(ex,view);
-                const auto fuel=budget-ex.fuel,bytes=ex.resources.bytes-sourceBytes-occupied;
+                const auto bytes=ex.resources.bytes-sourceBytes-occupied;
                 std::printf("{\"original\":");partJson(*original.data);std::printf(",\"view\":");partJson(*view.data);
                 std::printf(",\"mask\":");maskJson(mask);std::printf(",\"canvas\":[");bool comma=false;
                 for(const auto c:ex.canvas().pixels)for(const auto channel:{c.r,c.g,c.b,c.a}){
                     if(comma)std::printf(",");
                     comma=true;std::printf("%u",channel);}
-                std::printf("],\"sourceBytes\":%llu,\"bytes\":%llu,\"fuel\":%llu,\"creations\":%u",
-                    static_cast<unsigned long long>(sourceBytes),static_cast<unsigned long long>(bytes),static_cast<unsigned long long>(fuel),ex.dynamicPartCreations);
+                std::printf("],\"sourceBytes\":%llu,\"bytes\":%llu,\"creations\":%u",
+                    static_cast<unsigned long long>(sourceBytes),static_cast<unsigned long long>(bytes),ex.dynamicPartCreations);
             }
         }
         ex.target.clips.clear();ex.resources.bytes-=occupied;std::printf(",\"released\":%llu}\n",static_cast<unsigned long long>(ex.resources.bytes));

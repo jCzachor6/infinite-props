@@ -1,0 +1,9 @@
+// An anisotropy map takes a direction layer; colours belong to the others.
+asset painted {
+  size 4x4
+  output anisotropy brushed
+  draw {
+    layer c(alpha = surface.source_over) { rect(0, 0, 4, 4, #808080) }
+    brushed = c
+  }
+}

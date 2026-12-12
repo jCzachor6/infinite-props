@@ -10,7 +10,7 @@ int main(){
         bool success=false;
         for(std::size_t at=0;at<1024;++at){const auto baseline=live;
             {
-                detail::Execution ex(file);ex.fuel=100000000;ex.target=RenderTarget::create(1,1,{2,4});
+                detail::Execution ex(file);ex.target=RenderTarget::create(1,1,{2,4});
                 const auto source=path==5?geometry_fixture::adjacent(ex):geometry_fixture::holes(ex);
                 const auto bytes=ex.resources.bytes;std::shared_ptr<const GeometryData> result;MaskValue mask;
                 if(path>=4){ex.frames.emplace_back();ex.frames.back().stack.reserve(4);ex.push(Regions2dValue{source});ex.push(i32{path==4?1:0});}
@@ -32,9 +32,9 @@ int main(){
         }if(!success)return 5;
     }
     // Repeated scalar reads and the short conversion allocate no topology.
-    {detail::Execution ex(file);ex.fuel=100000000;const auto source=geometry_fixture::holes(ex);
-    const auto bytes=ex.resources.bytes,fuel=ex.fuel;allocations=0;failAt=0;armed=true;
+    {detail::Execution ex(file);const auto source=geometry_fixture::holes(ex);
+    const auto bytes=ex.resources.bytes;allocations=0;failAt=0;armed=true;
     double total=0;for(u32 i=0;i<10000;++i){const auto view=detail::geometryRegions(ex,source);total+=view->regions[0].area+view->regions[1].center.x;}
-    armed=false;if(allocations||total!=790000||ex.resources.bytes!=bytes||ex.fuel!=fuel)return 6;}
+    armed=false;if(allocations||total!=790000||ex.resources.bytes!=bytes)return 6;}
     std::printf("Regions allocations: PASS %zu injected transient/persistent failures across filtering, both offsets, raster and two lists; no heap/quota leaks; scalar reads allocate zero\n",faults);
 }

@@ -3,6 +3,7 @@
 #include "iprop/VM.hpp"
 
 #include <bit>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,9 @@ struct RunOutcome {
 
 // Parse, check and compile one asset source.
 std::vector<iprop::u8> compileChecked(const std::string& source, bool optimize = true);
+// Compiles root.ips from in-memory files; a failure shows the diagnostics.
+using Sources = std::map<std::string, std::string>;
+std::vector<iprop::u8> compileFiles(const Sources& sources, bool optimize = false, bool compress = false);
 RunOutcome execute(const std::vector<iprop::u8>& bytes, iprop::u32 seed = 42);
 RunOutcome run(const std::vector<iprop::u8>& bytes, iprop::u32 v, iprop::u32 a);
 // Generates with uniform `v` = variant; zero width/height keep the declared size.

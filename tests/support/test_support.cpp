@@ -159,10 +159,10 @@ std::vector<u8> codeSection(const std::vector<FuncSpec>& funcs,
 }
 
 std::vector<u8> minimalMeta() {
-    return metaSection(8, 8, 0, 0, 1000, false, {}, 0, 0, 0, {}, {});
+    return metaSection(8, 8, 0, 0, false, {}, 0, 0, 0, {}, {});
 }
 
-std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 fuel, bool emission, Color emColor,
+std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, bool emission, Color emColor,
                             f32 emX, f32 emY, f32 emR,
                             const std::vector<InputSpec>& inputs,
                             const std::vector<OutputSpec>& outputs,
@@ -172,7 +172,7 @@ std::vector<u8> metaSection(u32 sizeX, u32 sizeY, f32 ox, f32 oy, u64 fuel, bool
     w.writeU32(sizeY);
     w.writeF32(ox);
     w.writeF32(oy);
-    w.writeU64(fuel);
+    w.writeU64(0); // reserved
     w.writeU16(static_cast<u16>((emission ? 1u : 0u) | extraFlags));
     for (int i = 0; i < 6; ++i) {
         w.writeU8(0); // reserved
@@ -295,7 +295,7 @@ foundColor:
 
 std::vector<u8> buildProgFile(const Prog& prog, u32 sizeX, u32 sizeY) {
     const auto meta =
-        metaSection(sizeX, sizeY, 0, 0, 100000, false, {}, 0, 0, 0, {}, {});
+        metaSection(sizeX, sizeY, 0, 0, false, {}, 0, 0, 0, {}, {});
     const auto pool = constSection({"draw"}, prog.ints, prog.floats, prog.colors);
     return fullFile(meta, pool, codeSection({{0, {}, {}, {}, prog.body}}, {}));
 }

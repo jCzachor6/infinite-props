@@ -5,11 +5,10 @@
 typedef struct {
     uint32_t struct_size, size_x, size_y;
     float origin_x, origin_y;
-    uint64_t fuel;
 } old_program_info;
 #define SAME_OFFSET(field) typedef char old_offset_##field[(offsetof(old_program_info, field) == offsetof(iprop_program_info_ex, field)) ? 1 : -1]
 SAME_OFFSET(struct_size); SAME_OFFSET(size_x); SAME_OFFSET(size_y); SAME_OFFSET(origin_x);
-SAME_OFFSET(origin_y); SAME_OFFSET(fuel);
+SAME_OFFSET(origin_y);
 #undef SAME_OFFSET
 typedef char extension_begins_after_old_size[(offsetof(iprop_program_info_ex, has_emission) == sizeof(old_program_info)) ? 1 : -1];
 
@@ -17,12 +16,12 @@ static int exact_prefixes(iprop_program* program, const iprop_program_info_ex* e
     uint32_t capacity;
     const size_t starts[] = {offsetof(iprop_program_info_ex, size_x), offsetof(iprop_program_info_ex, size_y),
         offsetof(iprop_program_info_ex, origin_x), offsetof(iprop_program_info_ex, origin_y),
-        offsetof(iprop_program_info_ex, fuel), offsetof(iprop_program_info_ex, has_emission),
+        offsetof(iprop_program_info_ex, has_emission),
         offsetof(iprop_program_info_ex, emission_color), offsetof(iprop_program_info_ex, emission_offset_x),
         offsetof(iprop_program_info_ex, emission_offset_y), offsetof(iprop_program_info_ex, emission_radius),
         offsetof(iprop_program_info_ex, format_major), offsetof(iprop_program_info_ex, format_minor),
         offsetof(iprop_program_info_ex, container_flags)};
-    const size_t widths[] = {4,4,4,4,8,4,4,4,4,4,4,4,4};
+    const size_t widths[] = {4,4,4,4,4,4,4,4,4,4,4,4};
     for (capacity = 0; capacity <= sizeof(*expected) + 16; ++capacity) {
         const size_t allocation = capacity < 4 ? 4 : capacity;
         unsigned char* storage = (unsigned char*)malloc(allocation);

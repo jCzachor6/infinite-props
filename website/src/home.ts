@@ -283,12 +283,14 @@ function shownTrees() {
 const TREE_VIEW = 144;
 const TREE_CROP = 16;
 
-// A tree as generated: its image and the normal map the same program
-// publishes (tree.ips: `output normal relief`), and what its cell shows now.
+// A tree as generated: its image and the maps the same program publishes
+// (tree.ips: `output normal relief` and `output subsurface glow`), and what
+// its cell shows now.
 const enum Shown { Generated, Lit, Unlit }
 interface Planted {
     image: ImageData;
     normal: ImageData | null;
+    glow: ImageData | null;
     shown: Shown;
     // Made when the lamp first reaches the tree: its opaque pixels in the
     // view, packed as y << 8 | x, and the image the lamp shades into.
@@ -301,9 +303,9 @@ function plantTree(cell: HTMLElement) {
     const seed = (Math.random() * SEED_LIMIT) >>> 0;
     const canvas = cell.querySelector("canvas")!;
     canvas.width = canvas.height = TREE_VIEW;
-    const { image, normal } = render("tree", seed);
+    const { image, normal, subsurface } = render("tree", seed);
     canvas.getContext("2d")!.putImageData(image, -TREE_CROP, -TREE_CROP);
-    planted.set(cell, { image, normal, shown: Shown.Generated, spots: null, shaded: null });
+    planted.set(cell, { image, normal, glow: subsurface, shown: Shown.Generated, spots: null, shaded: null });
     cell.querySelector("figcaption")!.textContent = `seed ${seed.toString(16).padStart(8, "0")}`;
     cell.dataset.planted = "";
 }
@@ -321,8 +323,11 @@ function drawForest() {
 // The pointer carries a lamp over the canopy, and the page shades every tree
 // the way a game engine lights a sprite: a pixel's brightness is the ambient
 // light plus the lamp's, by how squarely the direction stored in the normal
-// map faces the lamp and how far away it hangs. Brightness moves in a few
-// steps, so the pixel art stays crisp. Without a pointer over the forest
+// map faces the lamp and how far away it hangs. Leaves are translucent: the
+// light a leaf does not take straight from the lamp reaches it through the
+// leaves around it, as much as the subsurface map lets through and tinted by
+// the leaf it passes, so a crown's shaded side glows near the lamp.
+// Brightness moves in a few steps, so the pixel art stays crisp. Without a pointer over the forest
 // every tree shows exactly its generated image.
 let lamp: { x: number; y: number } | null = null;
 let lighting = 0;
@@ -348,7 +353,7 @@ function opaqueSpots(image: ImageData) {
 // One tree under a lamp at (lx, ly) in the tree's own pixels; a lamp out of
 // reach leaves the ambient light alone.
 function shadeTree(canvas: HTMLCanvasElement, tree: Planted, lx: number, ly: number, inReach: boolean) {
-    const colour = tree.image.data, direction = tree.normal!.data, stride = tree.image.width;
+    const colour = tree.image.data, direction = tree.normal!.data, glow = tree.glow?.data, stride = tree.image.width;
     const spots = tree.spots ??= opaqueSpots(tree.image);
     const shaded = tree.shaded ??= new ImageData(TREE_VIEW, TREE_VIEW), target = shaded.data;
     const dark = Math.round(AMBIENT * LIGHT_STEPS) / LIGHT_STEPS;
@@ -356,7 +361,7 @@ function shadeTree(canvas: HTMLCanvasElement, tree: Planted, lx: number, ly: num
     for (let i = 0; i < spots.length; ++i) {
         const x = spots[i] & 255, y = spots[i] >> 8;
         const from = ((y + TREE_CROP) * stride + x + TREE_CROP) * 4, to = (y * TREE_VIEW + x) * 4;
-        let light = dark;
+        let light = dark, through = 0;
         if (inReach) {
             const dx = lx - (x + TREE_CROP), dy = ly - (y + TREE_CROP), away = dx * dx + dy * dy;
             const carried = 1 - away / reach;
@@ -366,11 +371,13 @@ function shadeTree(canvas: HTMLCanvasElement, tree: Planted, lx: number, ly: num
                 const facing = ((direction[from] - 127.5) * dx - (direction[from + 1] - 127.5) * dy
                     + (direction[from + 2] - 127.5) * LAMP_HEIGHT) / (127.5 * Math.sqrt(away + height));
                 if (facing > 0) light = Math.round((AMBIENT + LAMP_POWER * facing * carried) * LIGHT_STEPS) / LIGHT_STEPS;
+                if (glow) through = Math.round(LAMP_POWER * glow[from] / 255 * (1 - Math.max(facing, 0)) * carried * LIGHT_STEPS) / LIGHT_STEPS;
             }
         }
-        target[to] = colour[from] * light;
-        target[to + 1] = colour[from + 1] * light;
-        target[to + 2] = colour[from + 2] * light;
+        // Light through a leaf passes its colour twice: reflected, then filtered.
+        target[to] = colour[from] * (light + through * colour[from] / 255);
+        target[to + 1] = colour[from + 1] * (light + through * colour[from + 1] / 255);
+        target[to + 2] = colour[from + 2] * (light + through * colour[from + 2] / 255);
         target[to + 3] = colour[from + 3];
     }
     canvas.getContext("2d")!.putImageData(shaded, 0, 0);
@@ -479,10 +486,27 @@ async function startForest() {
 }
 
 // The tree's source files as tabs: a click or the arrow keys pick one; the
-// download link follows the open file.
+// download link follows the open file. A folded box shows a fixed number of
+// lines, and the bar at its bottom opens the whole file and folds it again.
 for (const box of Array.from(document.querySelectorAll<HTMLElement>("[data-code-tabs]"))) {
     const tabs = Array.from(box.querySelectorAll<HTMLButtonElement>("[role=tab]"));
     const download = box.querySelector<HTMLAnchorElement>("[data-code-download]");
+    const expand = box.querySelector<HTMLButtonElement>("[data-code-expand]");
+    const fold = () => {
+        if (!expand) return;
+        const panel = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")!)!).find((p) => !p.hidden)!;
+        const lines = panel.textContent!.replace(/\n+$/, "").split("\n").length;
+        const expanded = box.classList.contains("is-expanded");
+        expand.hidden = lines <= Number(getComputedStyle(box).getPropertyValue("--code-lines"));
+        expand.setAttribute("aria-expanded", String(expanded));
+        expand.querySelector("span")!.textContent = expanded ? "Show less" : `Show all ${lines} lines`;
+    };
+    expand?.addEventListener("click", () => {
+        const expanded = box.classList.toggle("is-expanded");
+        fold();
+        // Folding moves the bar up the page: keep it where the reader is.
+        if (!expanded) expand.scrollIntoView({ block: "nearest" });
+    });
     const open = (tab: HTMLButtonElement) => {
         for (const other of tabs) {
             const on = other === tab;
@@ -491,7 +515,9 @@ for (const box of Array.from(document.querySelectorAll<HTMLElement>("[data-code-
             document.getElementById(other.getAttribute("aria-controls")!)!.hidden = !on;
         }
         if (download) download.href = tab.dataset.file!;
+        fold();
     };
+    fold();
     tabs.forEach((tab, k) => {
         tab.addEventListener("click", () => open(tab));
         tab.addEventListener("keydown", (event) => {

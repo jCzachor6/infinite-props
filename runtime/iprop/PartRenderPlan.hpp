@@ -5,7 +5,7 @@
 
 namespace iprop {
 
-// Prepared once per part call. Pure geometry, independent of VM state/fuel.
+// Prepared once per part call. Pure geometry, independent of VM state.
 struct PartRenderPlan {
     D4Transform transform;
     Vec2 assetExtent;
@@ -13,7 +13,6 @@ struct PartRenderPlan {
     RasterPoint sourceExtent;
     RasterPoint targetExtent;
     RasterPoint targetOrigin;
-    u64 blitCost = 0;
     // The blit origin in the caller's asset units: targetOrigin / caller scale.
     Vec2 callerOffset;
 

@@ -26,8 +26,7 @@ TEST_CASE("unvalidated type mismatches trap") {
 }
 
 TEST_CASE("a reserved opcode traps") {
-    // 0x52 became color.set.a in v0.3 and 0xA4 color.r in v0.5; the
-    // 0xFE is now regions.bevel; an unassigned control byte still traps.
+    // An unassigned control byte traps.
     expectProgTrap(Prog{}.emit(0x0C), "reserved opcode");
     // The active color.set.a on an empty stack traps with the type
     // mismatch (defense in depth, never UB).
@@ -66,7 +65,7 @@ TEST_CASE("non-finite or huge coordinates trap instead of UB") {
 
 TEST_CASE("an oversized canvas traps at construction") {
     // meta sizeX above kMaxCanvasSide: the VM must refuse, not allocate.
-    const auto meta = metaSection(20000, 8, 0, 0, 1000, false, {}, 0, 0, 0, {}, {});
+    const auto meta = metaSection(20000, 8, 0, 0, false, {}, 0, 0, 0, {}, {});
     const auto pool = richPool({"draw"});
     const auto bytes = fullFile(meta, pool, codeSection({drawSpec(retIns())}, {}));
     auto loaded = loadFile(bytes);

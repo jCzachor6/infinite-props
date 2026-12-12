@@ -102,7 +102,7 @@ asset LightningStrike {
   // The return stroke and the re-strikes, each fainter than the last.
   const list<f32> strengths = [1.0, 0.82, 0.66, 0.52]
   const f32 natural = 1.6       // the length the strike is choreographed over
-  const f32 sigmaMax = 7.0      // keeps renderPass 2 inside the fuel budget
+  const f32 sigmaMax = 7.0      // keeps renderPass 2 quick
   const f32 cx = 72.0
   const f32 floorY = 180.0
   const f32 skyY = 3.0          // where the bolt comes out of the clouds

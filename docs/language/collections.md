@@ -84,9 +84,8 @@ ordinary names, so a helper named `sort` or `distinct` is allowed.
 `poly(points, tint)` accepts `list<vec2>` and `color`; named arguments are
 `points` and `color`. Points evaluate before color, independent of written
 named order. A list with fewer than three vertices traps at execution.
-Rasterization, scaling, clipping, alpha and polygon visit fuel use exactly
-the existing variadic polygon kernel. Constructing a dynamic list adds its
-own construction fuel; a previously stored list is shared on each call.
+Rasterization, scaling, clipping and alpha use exactly the existing variadic
+polygon kernel. A previously stored list is shared on each call.
 
 ## Constants and palettes
 
@@ -113,17 +112,14 @@ Each generation owns an arena. Immutable allocations are charged once even
 when many handles share them. The 64 MiB arena limit also includes additional
 part canvases.
 Accounting uses fixed conservative 128-byte headers and 64-byte element slots
-on both native and WASM, and four bytes per part pixel. Memory and fuel are
-checked before allocation or rasterization.
+on both native and WASM, and four bytes per part pixel. Memory is checked
+before allocation or rasterization.
 
 List transformations share an unchanged result buffer. A changed result charges
 only its 128-byte header and 64 bytes per retained element; description buffers
-remain shared. Fuel is reserved before comparisons or result allocation:
-base 1 plus `2*N + W*C`, where `N` is the input length, `C` is `N*(N-1)/2`
-for distinct or `N*ceil(log2(N))` for sort (zero for empty/singleton lists),
-and `W` bounds the element comparison width. Scalar numbers use 1, colors 4,
-vectors 2; description widths are specified in [the format contract](../../spec/iprop-v0.8.md#33-list-transformations).
-Repeated transformations remain subject to the generation arena and fuel caps.
+remain shared. Element comparisons are specified in
+[the format contract](../../spec/format.md#33-list-transformations).
+Repeated transformations remain subject to the generation arena.
 
 A list used only to compute a scalar
 asset constant introduces no runtime collection. Lists do not add public C

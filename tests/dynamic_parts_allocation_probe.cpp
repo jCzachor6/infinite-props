@@ -10,7 +10,7 @@ int main(){
         bool success=false;
         for(std::size_t at=0;at<1024;++at){const auto baseline=live;
             {
-                detail::Execution ex(file);ex.fuel=1000000000;ex.target=RenderTarget::create(16,16,{1,1},CompositionMode::SourceOver);
+                detail::Execution ex(file);ex.target=RenderTarget::create(16,16,{1,1},CompositionMode::SourceOver);
                 const Regions2dValue source{geometry_fixture::holes(ex)};
                 const auto surface=[&](bool rgba){const auto bytes=rgba?surfaceBytes(5,4):maskBytes(5,4);ex.allocateResource(bytes);
                     auto b=ex.resources.makeSurface(bytes);b->raster.width=5;b->raster.height=4;

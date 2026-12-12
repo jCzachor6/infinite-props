@@ -17,7 +17,7 @@ struct Canvas {
     f32 scaleY = 1.f;
     std::vector<Color> pixels;
 
-    void resize(u32 w, u32 h, detail::WorkBudget* work = nullptr) {
+    void resize(u32 w, u32 h, detail::WorkMeter* work = nullptr) {
         width = w;
         height = h;
         if (work) {

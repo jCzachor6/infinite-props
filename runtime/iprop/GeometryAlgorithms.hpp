@@ -4,11 +4,10 @@
 #include <bit>
 
 namespace iprop::detail {
-// Sorting of bounded algorithm scratch, with a portable comparison bound and
-// constant automatic workspace. ResourceVector accounts every capacity.
+// Sorting of bounded algorithm scratch with constant automatic workspace.
+// ResourceVector accounts every capacity.
 template<class T,u64 Slot,class Less>
 void geometrySort(Execution& ex,ResourceVector<T,Slot>& values,Less less) {
-    const auto n=static_cast<u64>(values.size());ex.spend(4*n*(1+std::bit_width(n)));
     const auto sift=[&](std::size_t root,std::size_t count) {
         while(root<count/2) {
             ex.work();

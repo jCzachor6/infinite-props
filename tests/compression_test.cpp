@@ -112,16 +112,10 @@ TEST_CASE("uncompressed files retain identity and malformed inner layouts are re
     }
 }
 
-TEST_CASE("compression rejects retired versions in both envelope and payload") {
-    const auto plain=original();
-    // Binaries from before the unversioned format carry 0.x in reserved bytes.
-    for (u16 minor=1;minor<=7;++minor) {
-        auto old=plain; old[6]=static_cast<u8>(minor);
-        CHECK_THROWS_AS(compressFile(old),FormatError);
-        auto outer=envelope(plain); outer[6]=static_cast<u8>(minor);
-        CHECK_THROWS_AS(loadFile(outer),FormatError);
-        // Construct the stream directly: a current envelope cannot conceal
-        // a retired payload, even when its zlib checksum is valid.
-        CHECK_THROWS_AS(loadFile(envelope(old)),FormatError);
-    }
+TEST_CASE("compression rejects a payload whose reserved header bytes are not zero") {
+    auto reserved=original(); reserved[6]=1;
+    CHECK_THROWS_AS(compressFile(reserved),FormatError);
+    // Construct the stream directly: a valid envelope cannot conceal such a
+    // payload, even when its zlib checksum is valid.
+    CHECK_THROWS_AS(loadFile(envelope(reserved)),FormatError);
 }

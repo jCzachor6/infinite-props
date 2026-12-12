@@ -19,6 +19,7 @@
       "part",
       "surfaces",
       "relief",
+      "material-maps",
       "procedural",
       "limits",
       "grammar",
@@ -175,11 +176,11 @@
     },
     {
       "id": "limits",
-      "title": "Execution limits",
+      "title": "Cancellation",
       "chapter": "tooling.md",
       "parts": [
         {
-          "heading": "Execution limits"
+          "heading": "Cancellation"
         }
       ]
     },
@@ -265,15 +266,26 @@
       ]
     },
     {
+      "id": "material-maps",
+      "title": "Material maps",
+      "chapter": "material-maps.md",
+      "parts": [
+        {
+          "heading": "At a glance"
+        }
+      ]
+    },
+    {
       "id": "procedural",
       "title": "Geometry, masks and typed parts",
-      "chapter": "migration-v0.9.md",
+      "chapter": "geometry.md",
       "parts": [
         {
           "heading": "Pick the smallest pipeline"
         },
         {
-          "heading": "Handle ownership and placement"
+          "heading": "Geometry handles",
+          "paragraphs": 4
         },
         {
           "heading": "Programs and generated results"
@@ -371,7 +383,7 @@
       "id": "pixel-loop",
       "title": "Paint rows, not pixels",
       "file": "style/pixel-loop.ips",
-      "explanation": "The per-pixel loop spends about 43,000 fuel; one rect per row draws the same disc for about 2,200.",
+      "explanation": "One rect per row draws the same disc about ten times faster than the per-pixel loop.",
       "replacements": [
         {
           "before": "    for y in 0..32 {\n      for x in 0..32 {\n        dx = float(x) + 0.5 - 16.0\n        dy = float(y) + 0.5 - 16.0\n        if (dx * dx + dy * dy < r * r) { pixel(x, y, #c0a060) }\n      }\n    }",

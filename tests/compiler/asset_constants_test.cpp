@@ -194,15 +194,12 @@ TEST_CASE("each part owns its constants") {
         {"child.ips", "asset c{size 1x1 const i32 n=7 output point p get()->i32{return n} draw{p={get(),0}}}"},
     };
     for (const bool optimize : {false, true}) {
-        SourceCompilationOptions options; options.optimize = optimize;
-        const auto compiled = compileSource("root.ips", [&](std::string_view path) { return files.at(std::string(path)); }, options);
-        REQUIRE(compiled.succeeded());
-        const auto result = execute(compiled.bytes);
+        const auto result = execute(compileFiles(files, optimize, true));
         CHECK(result.outputs[0].points[0].x == 3.f); CHECK(result.outputs[0].points[0].y == 7.f);
     }
 }
 
-TEST_CASE("const palette reads retain legacy fallback and immutable declarations are stack bounded") {
+TEST_CASE("const palette reads fall back on out-of-range indexes and immutable declarations are stack bounded") {
     const auto program = ips::parse(R"(asset t{size 1x1 palette tones=[#123,#456,#789]
       const color last=tones[-1] const color blend=ramp(t=0.5,palette=tones)
       const i32 channels=last.r+blend.r draw{pixel(0,0,blend)}})");
@@ -216,7 +213,7 @@ TEST_CASE("const palette reads retain legacy fallback and immutable declarations
     CHECK(execute(compileChecked(chain, false)).outputs[0].points[0].x == 1500.f);
 }
 
-TEST_CASE("const formatter comments assembly debug stripping and oldest formats roundtrip") {
+TEST_CASE("consts survive formatting with comments, assembly, debug stripping and compression") {
     const std::string source = R"(asset t {
       size 1x1 output point p
       // A forward reference stays a reference after formatting.

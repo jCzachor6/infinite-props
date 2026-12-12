@@ -1,6 +1,5 @@
-// conformance.js — the shared in-browser/Node conformance suite: runs the
-// WASM interpreter over the golden seeds and compares FNV-1a hashes of the
-// RGBA output and the structured outputs against pinned desktop values.
+// conformance.js — the golden seeds and the FNV-1a hashes of their RGBA,
+// pinned by the desktop reference. native-conformance.js checks them.
 //
 
 module.exports = (function () {
@@ -27,34 +26,5 @@ module.exports = (function () {
         return hash >>> 0;
     }
 
-    // Runs the suite against a generated `iprop` handle (see js/api.js).
-    // `fetchBytes` loads an asset file into a Uint8Array. Returns a promise
-    // of { passed, failures: [message...] }.
-    async function run(iprop, fetchBytes) {
-        const failures = [];
-        for (const entry of GOLDEN) {
-            const bytes = new Uint8Array(await fetchBytes(entry.file));
-            const result = iprop.generate(bytes, { seed: entry.seed });
-            const hash = fnv1a(result.data);
-            if (hash !== entry.hash) {
-                failures.push(entry.file + " seed " + entry.seed +
-                              ": hash " + hash.toString(16) +
-                              " != golden " + entry.hash.toString(16));
-            }
-            // The portrait's pupil anchor must be (27, 28).
-            if (entry.file === "portrait.iprop") {
-                const pupil = result.outputs.find(function (o) {
-                    return o.name === "pupilCenter";
-                });
-                if (!pupil || pupil.points.length !== 1 ||
-                    pupil.points[0].x !== 27 || pupil.points[0].y !== 28) {
-                    failures.push(entry.file + " seed " + entry.seed +
-                                  ": pupilCenter mismatch");
-                }
-            }
-        }
-        return { passed: failures.length === 0, failures: failures };
-    }
-
-    return { GOLDEN: GOLDEN, fnv1a: fnv1a, run: run };
+    return { GOLDEN: GOLDEN, fnv1a: fnv1a };
 })();

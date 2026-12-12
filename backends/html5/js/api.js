@@ -9,11 +9,16 @@
 // `uniforms` maps declared input names to numbers (u32, f32) or "#RRGGBB" /
 // "#RRGGBBAA" colour strings, like `ipgen --uniform`; omitted inputs keep
 // their declared defaults.
-// generate() returns { width, height, data (Uint8Array RGBA), outputs, fuel }.
+// generate() returns { width, height, data (Uint8Array RGBA), outputs, ... }.
 // `data` is a copy, so results stay valid across calls.
+// `signal` (an AbortSignal) or `cancelFlag` (an Int32Array in shared memory)
+// cancels a generation while it runs.
 // `images` lists the images published beside the main one and `normal` is the
 // normal map among them, or null. `deriveNormal: true` asks the runtime to
-// derive one for a prop that publishes none.
+// derive one for a prop that publishes none. Material maps follow the normal
+// map in kind order (IMAGE_ROUGHNESS, IMAGE_METALLIC, IMAGE_AO,
+// IMAGE_EMISSION); find one with
+// `result.images.find(image => image.kind === iprop.IMAGE_ROUGHNESS)`.
 
 (function (root, factory) {
     if (typeof module === "object" && module.exports) {
@@ -24,7 +29,9 @@
         root.Iprop = factory(root.createIpropModule);
     }
 })(typeof self !== "undefined" ? self : this, function (createModule) {
-    // Auxiliary image tags of the C API.
+    // Auxiliary image tags of the C API. The image kinds are numbered from 1
+    // in this order and exported as IMAGE_<NAME>.
+    const IMAGE_KINDS = ["NORMAL", "ROUGHNESS", "METALLIC", "AO", "EMISSION", "TRANSMISSION", "SUBSURFACE", "THICKNESS", "CLEARCOAT", "CLEARCOAT_ROUGHNESS", "SPECULAR", "ANISOTROPY"];
     const NORMAL = 1, AUTHORED = 1, DERIVED = 2;
 
     function create(wasmUrl) {
@@ -32,7 +39,7 @@
             .then(function (Module) {
                 function generate(fileBytes, inputs) {
                     inputs = inputs || {};
-                    const allowed = new Set(["seed", "sizeX", "sizeY", "uniforms", "workLimit", "timeoutMs", "signal", "cancelFlag", "deriveNormal"]);
+                    const allowed = new Set(["seed", "sizeX", "sizeY", "uniforms", "signal", "cancelFlag", "deriveNormal"]);
                     for (const name of Object.keys(inputs)) {
                         if (!allowed.has(name)) throw new Error("unknown generation option '" + name + "'");
                     }
@@ -41,7 +48,7 @@
                         inputs.seed >>> 0 || 0,
                         inputs.sizeX >>> 0 || 0,
                         inputs.sizeY >>> 0 || 0];
-                    const controls = ["workLimit", "timeoutMs", "signal", "cancelFlag"];
+                    const controls = ["signal", "cancelFlag"];
                     const controlled = controls.some(name => Object.prototype.hasOwnProperty.call(inputs, name));
                     const derive = inputs.deriveNormal != null && inputs.deriveNormal !== false;
                     if (controlled || derive) {
@@ -63,8 +70,6 @@
                         pixelFormat: result.pixelFormat,
                         alphaMode: result.alphaMode,
                         storageOrigin: result.storageOrigin,
-                        fuel: result.fuel,
-                        work: result.work,
                         images: images,
                         normal: images.find(image => image.kind === NORMAL) || null,
                     };
@@ -80,8 +85,10 @@
                         new ImageData(clamped, result.width, result.height), 0, 0);
                 }
 
-                return { generate: generate, drawToCanvas: drawToCanvas,
-                    IMAGE_NORMAL: NORMAL, SOURCE_AUTHORED: AUTHORED, SOURCE_DERIVED: DERIVED };
+                const api = { generate: generate, drawToCanvas: drawToCanvas,
+                    SOURCE_AUTHORED: AUTHORED, SOURCE_DERIVED: DERIVED };
+                IMAGE_KINDS.forEach(function (name, i) { api["IMAGE_" + name] = i + 1; });
+                return api;
             });
     }
 
