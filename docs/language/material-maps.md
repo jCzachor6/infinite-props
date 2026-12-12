@@ -32,6 +32,7 @@ black. An asset declares at most one map of each kind. Read a part's map as
 | `clearcoat` | 0 without a coat, 255 for a full clear coat, such as varnish or a wet film | 0 |
 | `clearcoat_roughness` | the roughness of the coat: 0 for a mirror, 255 for a matt coat | 255 |
 | `specular` | the strength of reflections on a surface that is not metal: 0 none, 255 the usual | 255 |
+| `anisotropy` | the direction of stretched highlights and their strength | no stretch |
 
 `output roughness name` declares a map; assign it a layer captured as
 colours. A later assignment replaces the earlier one, and an asset that never
@@ -90,6 +91,28 @@ is. `specular` sets how strongly a surface that is not metal reflects: 255 is
 the usual reflection and less is duller. Bevy and glTF read it from alpha too.
 
 <!-- example: ../../examples/language/skin-maps.ips -->
+
+`anisotropy` stretches highlights along a direction, as on brushed metal or
+hair. It stores a direction and a strength, so it takes a direction layer,
+like a normal map, and turns and mirrors with a part. Paint it with
+`color.anisotropy`; where the layer paints nothing nothing stretches.
+
+<!-- example: ../../examples/language/brushed-metal.ips -->
+
+### color.anisotropy
+<!-- builtin: color.anisotropy -->
+
+Returns the colour that stores an anisotropy direction and its strength. `x`
+grows rightward and `y` downward like every other coordinate; the direction
+is normalized for you and stored as `color.normal` stores it, and `strength`,
+from 0 to 1, is stored in blue. `color.anisotropy(1, 0, 1)` stretches fully
+along x. Constant arguments compile to one colour; a constant zero direction
+or a constant strength outside 0 to 1 is rejected. A zero or non-finite
+direction that is only known while running stores no stretch, and a strength
+only known while running is clamped to 0 to 1.
+
+<!-- example: ../../examples/language/errors/anisotropy-direction.ips -->
+<!-- example: ../../examples/language/traps/anisotropy-colour-layer.ips -->
 
 ## Parts
 

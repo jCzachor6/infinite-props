@@ -24,6 +24,7 @@ IMAGES = (
     (ImageKind.CLEARCOAT, "clearcoat", "varnish"),
     (ImageKind.CLEARCOAT_ROUGHNESS, "clearcoat_roughness", "sheen"),
     (ImageKind.SPECULAR, "specular", "shine"),
+    (ImageKind.ANISOTROPY, "anisotropy", "strands"),
 )
 MAPS = IMAGES[1:]  # every kind but the normal map
 

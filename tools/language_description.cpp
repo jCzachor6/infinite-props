@@ -117,6 +117,7 @@ Json materialMaps() {
         kinds.push_back(Json::object({
             {"name", info.name}, {"image_kind", kind},
             {"background_rgba", Json::array({background.r, background.g, background.b, background.a})},
+            {"layer", colour || value ? "colour" : "direction"},
             {"published", value ? "composite_red_in_rgb" : colour ? "composite_rgb" : "composite_direction"},
             {"encoding", colour ? "colour_like_main_image" : "linear"}}));
     }
@@ -130,7 +131,10 @@ Json materialMaps() {
         {"kinds", kinds},
         {"output_syntax", "output <" + syntax + "> <name>"}, {"output_keyword", "contextual"},
         {"output_storage", "layer_resource_export_with_image_kind"}, {"outputs_per_asset", "one_per_kind"},
-        {"output_value", "colour_layer_checked_at_write"}, {"list_outputs", false},
+        {"output_value", "layer_of_the_kind_checked_at_write"}, {"list_outputs", false},
+        {"anisotropy_builtin", "color.anisotropy"}, {"anisotropy_axes", "x_right_y_down_strength_0_to_1"},
+        {"anisotropy_lowering", "existing_f32_instructions"}, {"anisotropy_constants", "fold_to_one_color"},
+        {"anisotropy_fallback_rgba", Json::array({128, 128, 0, 255})},
         {"part_read", "layer_in_caller_coordinates"},
         {"publication", "root_slot_painted_source_over_on_background_after_success"},
         {"publication_order", order}, {"published_alpha", 255}});

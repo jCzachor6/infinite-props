@@ -2785,8 +2785,8 @@
           "properties": {
             "kinds": {
               "type": "array",
-              "minItems": 10,
-              "maxItems": 10,
+              "minItems": 11,
+              "maxItems": 11,
               "description": "The material map kinds in image-kind order.",
               "items": {
                 "type": "object",
@@ -2802,14 +2802,15 @@
                       "thickness",
                       "clearcoat",
                       "clearcoat_roughness",
-                      "specular"
+                      "specular",
+                      "anisotropy"
                     ],
                     "description": "Source spelling of the kind after `output`."
                   },
                   "image_kind": {
                     "type": "integer",
                     "minimum": 2,
-                    "maximum": 11,
+                    "maximum": 12,
                     "description": "Image kind of the record and the C API's IPROP_AUX_IMAGE_* tag."
                   },
                   "background_rgba": {
@@ -2823,25 +2824,34 @@
                     },
                     "description": "What the map holds where its layer paints nothing: the value that changes nothing."
                   },
+                  "layer": {
+                    "enum": [
+                      "colour",
+                      "direction"
+                    ],
+                    "description": "The layer a write takes: colours, or directions as a normal map's."
+                  },
                   "published": {
                     "enum": [
                       "composite_red_in_rgb",
-                      "composite_rgb"
+                      "composite_rgb",
+                      "composite_direction"
                     ],
-                    "description": "Whether the map repeats the composite's red channel in R, G and B or keeps its colour."
+                    "description": "Whether the map repeats the composite's red channel in R, G and B, keeps its colour, or keeps a direction layer's bytes."
                   },
                   "encoding": {
                     "enum": [
                       "linear",
                       "colour_like_main_image"
                     ],
-                    "description": "Linear data for the scalar maps; emission is encoded like the main image's colours."
+                    "description": "Linear data for every map but emission, which is encoded like the main image's colours."
                   }
                 },
                 "required": [
                   "name",
                   "image_kind",
                   "background_rgba",
+                  "layer",
                   "published",
                   "encoding"
                 ],
@@ -2849,7 +2859,7 @@
               }
             },
             "output_syntax": {
-              "const": "output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat|clearcoat_roughness|specular> <name>",
+              "const": "output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat|clearcoat_roughness|specular|anisotropy> <name>",
               "description": "Declaration of a material map output."
             },
             "output_keyword": {
@@ -2865,8 +2875,8 @@
               "description": "An asset declares at most one map of each kind."
             },
             "output_value": {
-              "const": "colour_layer_checked_at_write",
-              "description": "A write requires a colour layer and traps on a direction layer; the check is not static."
+              "const": "layer_of_the_kind_checked_at_write",
+              "description": "A write requires the layer its kind takes (`layer`) and traps on the other; the check is not static."
             },
             "list_outputs": {
               "const": false,
@@ -2882,8 +2892,8 @@
             },
             "publication_order": {
               "type": "array",
-              "minItems": 11,
-              "maxItems": 11,
+              "minItems": 12,
+              "maxItems": 12,
               "items": {
                 "enum": [
                   "normal",
@@ -2896,7 +2906,8 @@
                   "thickness",
                   "clearcoat",
                   "clearcoat_roughness",
-                  "specular"
+                  "specular",
+                  "anisotropy"
                 ]
               },
               "description": "The order of a result's images: the normal map first, then the material maps by kind."
@@ -2904,6 +2915,33 @@
             "published_alpha": {
               "const": 255,
               "description": "Alpha of every pixel of a published material map."
+            },
+            "anisotropy_builtin": {
+              "const": "color.anisotropy",
+              "description": "The builtin that stores an anisotropy direction and strength."
+            },
+            "anisotropy_axes": {
+              "const": "x_right_y_down_strength_0_to_1",
+              "description": "Source axes and the strength range of color.anisotropy."
+            },
+            "anisotropy_lowering": {
+              "const": "existing_f32_instructions",
+              "description": "color.anisotropy expands to existing instructions."
+            },
+            "anisotropy_constants": {
+              "const": "fold_to_one_color",
+              "description": "Constant arguments fold to one colour."
+            },
+            "anisotropy_fallback_rgba": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "description": "The colour of a zero or nonfinite direction known only while running."
             }
           },
           "required": [
@@ -2917,7 +2955,12 @@
             "part_read",
             "publication",
             "publication_order",
-            "published_alpha"
+            "published_alpha",
+            "anisotropy_builtin",
+            "anisotropy_axes",
+            "anisotropy_lowering",
+            "anisotropy_constants",
+            "anisotropy_fallback_rgba"
           ],
           "additionalProperties": false
         },

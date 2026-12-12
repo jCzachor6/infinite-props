@@ -186,6 +186,9 @@
     {"file": "errors/material-map-twice.ips", "expect": "compile-error", "message": "an asset declares at most one roughness map"},
     {"file": "traps/material-map-direction.ips", "expect": "trap", "message": "emission output needs a colour layer, not a direction layer"},
     {"file": "glass-maps.ips", "expect": "pass"},
-    {"file": "skin-maps.ips", "expect": "pass"}
+    {"file": "skin-maps.ips", "expect": "pass"},
+    {"file": "brushed-metal.ips", "expect": "pass"},
+    {"file": "errors/anisotropy-direction.ips", "expect": "compile-error", "message": "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1"},
+    {"file": "traps/anisotropy-colour-layer.ips", "expect": "trap", "message": "anisotropy output needs a direction layer"}
   ]
 }

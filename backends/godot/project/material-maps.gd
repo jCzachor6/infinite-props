@@ -21,6 +21,7 @@ const KINDS := [
 	[IpropAsset.IMAGE_CLEARCOAT, "clearcoat", "varnish"],
 	[IpropAsset.IMAGE_CLEARCOAT_ROUGHNESS, "clearcoat_roughness", "sheen"],
 	[IpropAsset.IMAGE_SPECULAR, "specular", "shine"],
+	[IpropAsset.IMAGE_ANISOTROPY, "anisotropy", "strands"],
 ]
 
 var failures := 0

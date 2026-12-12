@@ -134,6 +134,8 @@ std::map<std::string, BuiltinSpec> makeBuiltinSpecs() {
         {"color.set_a", {V::Color, L::Opcode, {{{{"color", V::Color}, {"alpha", V::I32}}, Opcode::ColorSetA}}}},
         // A direction as a colour (normal maps): lowered to existing instructions.
         {"color.normal", {V::Color, L::NormalColor, {{{{"x", V::F32}, {"y", V::F32}, {"z", V::F32}}, std::nullopt}}}},
+        // A direction and a strength as a colour (anisotropy maps): lowered to existing instructions.
+        {"color.anisotropy", {V::Color, L::AnisotropyColor, {{{{"x", V::F32}, {"y", V::F32}, {"strength", V::F32}}, std::nullopt}}}},
         {"color.mul", {V::Color, L::Opcode, {{{{"a", V::Color}, {"b", V::Color}}, Opcode::ColorMul}}}},
         {"color.scale", {V::Color, L::Opcode, {{{{"color", V::Color}, {"scale", V::F32}}, Opcode::ColorScale}}}},
         {"color.hsv", {V::Color, L::Opcode, {{{{"color", V::Color}, {"hue", V::F32}, {"saturation", V::F32}, {"value", V::F32}}, Opcode::ColorHsv}}}},
@@ -368,6 +370,30 @@ NormalColorValue normalColorValue(f32 x, f32 y, f32 z) {
     return {Color{byte(x, false), byte(y, true), byte(z, false), 255}, false};
 }
 
+AnisotropyColorValue anisotropyColorValue(f32 x, f32 y, f32 strength) {
+    const auto apply = [](Opcode opcode, std::initializer_list<Value> arguments) {
+        const auto result = detail::evaluateConstantOperation(opcode, std::span<const Value>(arguments.begin(), arguments.size()));
+        if (!result) throw std::logic_error("color.anisotropy uses an operation that is not constant");
+        return *result;
+    };
+    const auto number = [&](Opcode opcode, std::initializer_list<Value> arguments) { return std::get<f32>(apply(opcode, arguments)); };
+    const f32 d = number(Opcode::F32Add, {number(Opcode::F32Mul, {x, x}), number(Opcode::F32Mul, {y, y})});
+    // Positive and finite: d - d is zero for every finite d and NaN otherwise.
+    if (!(d > 0.f) || !(number(Opcode::F32Sub, {d, d}) == 0.f)) return {Color{128, 128, 0, 255}, true};
+    const f32 length = number(Opcode::F32Sqrt, {d});
+    const auto byte = [&](f32 axis, bool up) {
+        f32 n = number(Opcode::F32Div, {axis, length});
+        if (up) n = number(Opcode::F32Neg, {n});
+        const f32 scaled = number(Opcode::F32Add, {128.f, number(Opcode::F32Mul, {127.5f, number(Opcode::F32Abs, {n})})});
+        const i32 stored = std::get<i32>(apply(Opcode::F32ToI32, {number(Opcode::F32Floor, {number(Opcode::F32Min, {scaled, 255.f})})}));
+        return static_cast<u8>(n < 0.f ? 255 - stored : stored);
+    };
+    // min(max(strength, 0), 1) by maxNum/minNum, so NaN gives 0; then round half up.
+    const f32 s = number(Opcode::F32Min, {number(Opcode::F32Max, {strength, 0.f}), 1.f});
+    const i32 b = std::get<i32>(apply(Opcode::F32ToI32, {number(Opcode::F32Floor, {number(Opcode::F32Add, {number(Opcode::F32Mul, {s, 255.f}), 0.5f})})}));
+    return {Color{byte(x, false), byte(y, true), static_cast<u8>(b), 255}, false};
+}
+
 bool parameterAccepts(const BuiltinParameter& parameter, ValueType argument) {
     return argFits(parameter.type, argument) ||
         (parameter.role == ParameterRole::Seed && argument == ValueType::Seed);
@@ -451,6 +477,7 @@ OperationEffects builtinEffects(const BuiltinSpec& spec, const BuiltinOverload* 
     case BuiltinLowering::SurfacePaint: return findOpcode(Opcode::SurfacePaint)->effects;
     case BuiltinLowering::Round:
     case BuiltinLowering::NormalColor:
+    case BuiltinLowering::AnisotropyColor:
     case BuiltinLowering::ColorConstructor: return {};
     case BuiltinLowering::Beta: return findOpcode(Opcode::DistributionBeta)->effects;
     }

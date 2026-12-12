@@ -1,0 +1,7 @@
+// A known direction must have a length: anisotropy needs a way to stretch.
+asset still {
+  size 1x1
+  draw {
+    flat = color.anisotropy(0.0, 0.0, 1.0)
+  }
+}

@@ -40,6 +40,8 @@ schema **8**.
     for a matt coat.
   - `specular` (11): the strength of reflections on a surface that is not
     metal: 0 none, 255 the usual.
+  - `anisotropy` (12): the direction of stretched highlights and their
+    strength.
 
 ### Removed
 

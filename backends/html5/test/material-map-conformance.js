@@ -24,9 +24,12 @@ const KINDS = [
     [9, "clearcoat", "varnish"],
     [10, "clearcoat_roughness", "sheen"],
     [11, "specular", "shine"],
+    [12, "anisotropy", "strands", "direction"],
 ];
-// The material maps: every kind but the normal map.
+// The material maps: every kind but the normal map. A fourth field marks a
+// kind that takes a direction layer, as a normal map does.
 const MAPS = KINDS.slice(1);
+const layerOf = entry => entry[3] === "direction" ? "y" : "x";
 const NAMES = new Map(KINDS.map(([kind, name]) => [kind, name])), SOURCE = ["", "authored", "derived"];
 
 function run(iprop, tool, directory) {
@@ -152,7 +155,8 @@ function run(iprop, tool, directory) {
         const flags = [...(optimize ? [] : ["--no-opt"]), "--no-compress"];
         // An empty layer publishes each map's background, the value that changes nothing.
         const empty = generate(compile(`asset t{size 2x1 ${MAPS.map(([, name], i) => `output ${name} m${i}`).join(" ")}
-            draw{rect(0,0,2,1,#336699) layer x(alpha=surface.source_over){} ${MAPS.map((_, i) => `m${i}=x`).join(" ")}}}`, flags));
+            draw{rect(0,0,2,1,#336699) layer x(alpha=surface.source_over){} layer y(encoding=surface.normal){}
+            ${MAPS.map((entry, i) => `m${i}=${layerOf(entry)}`).join(" ")}}}`, flags));
         assert.deepEqual(empty.images.map(image => image.kind), MAPS.map(([, name]) => name), "every material map of an empty layer");
         for (const [, name] of MAPS) assert(empty.byKind[name].subarray(0, 4).equals(empty.byKind[name].subarray(4)), "a uniform " + name + " background");
         pinned(["roughness", "metallic", "ao", "emission"].map(kind => empty.byKind[kind].toString("hex")),
@@ -173,10 +177,16 @@ function run(iprop, tool, directory) {
             path.join(directory, "material-map-caller")));
         const lit = greys(placed.byKind.metallic).flatMap((value, i) => value ? [[i % 8, Math.floor(i / 8)]] : []);
         pinned(lit, [[5, 1]], "a mirrored part's metallic pixel");
-        // A direction layer cannot be a material map; the trap names the kind.
-        for (const [, name] of MAPS)
-            trap(compile(`asset t{size 2x2 output ${name} x draw{layer n(encoding=surface.normal){pixel(0,0,color.normal(0.0,0.0,1.0))} x=n}}`, flags),
-                new RegExp(name + " output needs a colour layer"));
+        // A map takes the layer of its kind; the trap names the kind.
+        for (const entry of MAPS) {
+            const name = entry[1];
+            if (layerOf(entry) === "y")
+                trap(compile(`asset t{size 2x2 output ${name} x draw{layer c(alpha=surface.source_over){pixel(0,0,#fff)} x=c}}`, flags),
+                    new RegExp(name + " output needs a direction layer"));
+            else
+                trap(compile(`asset t{size 2x2 output ${name} x draw{layer n(encoding=surface.normal){pixel(0,0,color.normal(0.0,0.0,1.0))} x=n}}`, flags),
+                    new RegExp(name + " output needs a colour layer"));
+        }
     }
 
     // The compiler: one map of each kind, never a list, always a layer.

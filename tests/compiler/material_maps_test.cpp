@@ -8,12 +8,16 @@
 #include "iprop/NormalMap.hpp"
 #include "iprop/VM.hpp"
 #include "iprop/Validator.hpp"
+#include "ips/BuiltinSpec.hpp"
 #include "ips/Parser.hpp"
 #include "ips/Printer.hpp"
 #include "ipa.hpp"
 #include "ipdis.hpp"
 #include "support/compiler_support.hpp"
 
+#include <array>
+#include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -74,7 +78,8 @@ TEST_CASE("material map kinds have fixed tags, names, channels and backgrounds",
     CHECK(static_cast<u32>(AuxImageKind::Clearcoat) == 9);
     CHECK(static_cast<u32>(AuxImageKind::ClearcoatRoughness) == 10);
     CHECK(static_cast<u32>(AuxImageKind::Specular) == 11);
-    CHECK(kAuxImageKinds == 11);
+    CHECK(static_cast<u32>(AuxImageKind::Anisotropy) == 12);
+    CHECK(kAuxImageKinds == 12);
     CHECK(std::string(auxImageKindName(1)) == "normal");
     for (const u32 kind : {2u, 3u, 4u}) CHECK(auxImageKindInfo(kind)->holds == AuxImageHolds::Value);
     CHECK(auxImageKindInfo(1)->holds == AuxImageHolds::Direction);
@@ -84,7 +89,7 @@ TEST_CASE("material map kinds have fixed tags, names, channels and backgrounds",
     CHECK(std::string(auxImageKindName(2)) == "roughness");
     CHECK(std::string(auxImageKindName(4)) == "ao");
     CHECK(auxImageKindName(0) == nullptr);
-    CHECK(auxImageKindName(12) == nullptr);
+    CHECK(auxImageKindName(13) == nullptr);
     CHECK(auxImageKindInfo(2)->background == Color{255, 255, 255, 255});
     CHECK(auxImageKindInfo(3)->background == Color{0, 0, 0, 255});
     CHECK(auxImageKindInfo(4)->background == Color{255, 255, 255, 255});
@@ -282,4 +287,94 @@ TEST_CASE("material map sources survive formatting, tools, debug stripping and c
     same(compressFile(bytes));
     CHECK_THROWS(assemble("meta: size=1x1\ntypes: layer\nexport: glossy a root\n"));
     CHECK_THROWS(assemble("meta: size=1x1\ntypes: mask\nexport: roughness a root\n"));
+}
+
+namespace {
+
+GenerationResult produceWith(const std::vector<u8>& bytes, const std::map<std::string, f32>& inputs) {
+    const auto file = loadFile(bytes); validate(file);
+    GenerationInputs request; request.seed = 5;
+    for (const auto& [name, value] : inputs) {
+        UniformValue uniform; uniform.type = InputType::F32; uniform.f = value;
+        request.uniforms.emplace(name, uniform);
+    }
+    VM vm(file, request); vm.run();
+    return vm.takeResult();
+}
+
+// An independent reference of color.anisotropy (spec/material-maps.md):
+// binary32 in the written order, maxNum/minNum for the clamp.
+Color anisotropyColour(f32 x, f32 y, f32 strength) {
+    const f32 d = x * x + y * y;
+    if (!(d > 0.f) || !(d - d == 0.f)) return Color{128, 128, 0, 255};
+    const f32 length = std::sqrt(d);
+    const auto stored = [](f32 n) {
+        const i32 b = static_cast<i32>(std::floor(std::fmin(128.f + 127.5f * std::fabs(n), 255.f)));
+        return static_cast<u8>(n < 0.f ? 255 - b : b);
+    };
+    const f32 s = std::fmin(std::fmax(strength, 0.f), 1.f);
+    const i32 b = static_cast<i32>(std::floor(s * 255.f + 0.5f));
+    return Color{stored(x / length), stored(-(y / length)), static_cast<u8>(b), 255};
+}
+
+} // namespace
+
+TEST_CASE("color.anisotropy stores a direction and a strength, folds constants and never traps", "[material-maps]") {
+    const std::string dynamic = "asset t{size 1x1 input f32 x=1 input f32 y=0 input f32 s=1 output anisotropy a draw{"
+        "layer n(encoding=surface.normal){pixel(0,0,color.anisotropy(x,y,s))}a=n}}";
+    const auto infinity = std::numeric_limits<f32>::infinity(), nan = std::numeric_limits<f32>::quiet_NaN();
+    const std::vector<std::array<f32, 3>> vectors{
+        {1,0,1}, {-1,0,1}, {0,1,1}, {0,-1,1}, {1,1,0.5f}, {-0.6f,0.3f,0.75f}, {3,-4,0.2f}, {1e-20f,0,1}, {1e20f,1,1},
+        {0,0,1}, {-0.f,0,0.5f}, {infinity,0,1}, {nan,0,1}, {1,0,-0.5f}, {1,0,1.5f}, {1,0,nan}, {1,0,infinity},
+        {1,0,0.0019f}, {1,0,0.998f}, {7,-11,0.5f}};
+    for (const bool optimize : {false, true}) {
+        const auto bytes = compileChecked(dynamic, optimize);
+        for (const auto& v : vectors) {
+            CAPTURE(optimize, v[0], v[1], v[2]);
+            const auto expected = anisotropyColour(v[0], v[1], v[2]);
+            const auto result = produceWith(bytes, {{"x", v[0]}, {"y", v[1]}, {"s", v[2]}});
+            REQUIRE(result.images.size() == 1);
+            CHECK(result.images[0].kind == AuxImageKind::Anisotropy);
+            CHECK(result.images[0].image.at(0, 0) == expected);
+            CHECK(ips::anisotropyColorValue(v[0], v[1], v[2]).color == expected);
+        }
+    }
+    // Hand-computed bytes: stored y is upward, strength in blue, no direction stores no stretch.
+    CHECK(anisotropyColour(1, 0, 1) == Color{255, 128, 255, 255});
+    CHECK(anisotropyColour(0, 1, 0.5f) == Color{128, 0, 128, 255});
+    CHECK(anisotropyColour(0, 0, 1) == Color{128, 128, 0, 255});
+    CHECK(anisotropyColour(1, 0, nan) == Color{255, 128, 0, 255});
+    CHECK(ips::anisotropyColorValue(0, 0, 1).none);
+    CHECK_FALSE(ips::anisotropyColorValue(1, 0, 1).none);
+
+    // Constant arguments fold to one colour constant with the same bytes.
+    for (const bool optimize : {false, true}) {
+        const auto folded = compileChecked("asset t{size 1x1 const f32 tilt=-0.6 const color stored=color.anisotropy(1,1,1) "
+            "output anisotropy a draw{layer n(encoding=surface.normal){pixel(0,0,color.anisotropy(tilt,0.3,0.75))}a=n}}", optimize);
+        const auto text = disassemble(stripDebug(folded));
+        CHECK(text.find("f32.sqrt") == std::string::npos);
+        CHECK(produce(folded).result.images[0].image.at(0, 0) == anisotropyColour(-0.6f, 0.3f, 0.75f));
+    }
+    // Known arguments that cannot be stored are compile errors.
+    rejectSource("asset t{size 1x1 draw{x=color.anisotropy(0,0,1)}}", "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1");
+    rejectSource("asset t{size 1x1 draw{x=color.anisotropy(1,0,1.5)}}", "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1");
+    rejectSource("asset t{size 1x1 draw{x=color.anisotropy(1,0,-0.1)}}", "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1");
+    rejectSource("asset t{size 1x1 const color c=color.anisotropy(0,0,1) draw{}}", "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1");
+}
+
+TEST_CASE("an anisotropy map takes a direction layer and turns with its part", "[material-maps]") {
+    const auto colour = compileChecked("asset t{size 2x2 output anisotropy a draw{layer c(alpha=surface.source_over){pixel(0,0,#fff)}a=c}}", false);
+    CHECK(trapOf(colour) == "anisotropy output needs a direction layer");
+    // A part's directions are re-oriented by its placement; the strength stays.
+    const Sources sources{
+        {"root.ips", "import piece from \"piece.ips\" asset t{size 4x2 output anisotropy a draw{"
+                     "piece.draw(seed, at={0,0}, mirror_x=1) a=piece.outputs.s}}"},
+        {"piece.ips", "asset piece{size 4x2 output anisotropy s draw{layer n(encoding=surface.normal){"
+                      "pixel(0,0,color.anisotropy(1,0,0.5))}s=n}}"}};
+    const auto mirrored = produce(compileFiles(sources));
+    REQUIRE(mirrored.result.images.size() == 1);
+    const Canvas& image = mirrored.result.images[0].image;
+    // The pixel moves to the mirrored column; x is complemented, y and the strength are kept.
+    CHECK(image.at(3, 0) == Color{0, 128, 128, 255});
+    CHECK(image.at(0, 0) == Color{128, 128, 0, 255});
 }

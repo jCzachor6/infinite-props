@@ -88,6 +88,7 @@ use the main image's alpha for coverage.
 | `IPROP_AUX_IMAGE_CLEARCOAT` | 9 | one value in R, G and B: 0 no coat, 255 a full coat | 0 | red (`KHR_materials_clearcoat`; Bevy `clearcoat_texture`) |
 | `IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS` | 10 | one value in R, G and B: 0 a mirror coat, 255 a matt coat | 255 | green (`KHR_materials_clearcoat`; Bevy `clearcoat_roughness_texture`) |
 | `IPROP_AUX_IMAGE_SPECULAR` | 11 | one value in R, G and B: 0 no reflection, 255 the usual reflection | 255 | alpha (`KHR_materials_specular`; Bevy `specular_texture`): copy red there |
+| `IPROP_AUX_IMAGE_ANISOTROPY` | 12 | a direction in R and G, as a normal map's, and the strength in B | strength 0 | R, G and B as published (`KHR_materials_anisotropy`; Bevy `anisotropy_texture`) |
 
 Every map but emission is linear data: upload it like a normal map, without
 an sRGB transfer. A map that holds one value keeps it in R, G and B, so any

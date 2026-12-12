@@ -130,6 +130,20 @@ ValueType Typer::typeBuiltinCall(const Identifier& name, const Call& call,
         if (allKnown && (normalColorValue(axes[0], axes[1], axes[2]).flat || !(axes[2] > 0.f)))
             valueError(call.location, "color.normal needs a finite nonzero direction with z > 0");
     }
+    if (signature.lowering == BuiltinLowering::AnisotropyColor && args.size() == 3) {
+        // Known arguments that cannot be stored are an error where they are
+        // written; unknown ones fall back or clamp at run time.
+        std::array<f32, 3> values{};
+        bool allKnown = true;
+        for (std::size_t i = 0; i < 3 && allKnown; ++i) {
+            if (!isNumeric(typeOf(*args[i]->value, ValueType::F32))) { allKnown = false; break; }
+            const auto constant = known(*args[i]->value);
+            if (!constant) allKnown = false;
+            else values[i] = std::holds_alternative<i32>(*constant) ? static_cast<f32>(std::get<i32>(*constant)) : std::get<f32>(*constant);
+        }
+        if (allKnown && (anisotropyColorValue(values[0], values[1], values[2]).none || !(values[2] >= 0.f && values[2] <= 1.f)))
+            valueError(call.location, "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1");
+    }
     if (signature.lowering == BuiltinLowering::SurfacePaint &&
         bound.signature.parameters.back().name == "blend") {
         if (!surfaceMode(*args.back()->value))

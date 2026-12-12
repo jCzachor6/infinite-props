@@ -22,6 +22,7 @@ section is added for them.
 | clearcoat | 9 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
 | clearcoat_roughness | 10 | `(255, 255, 255, 255)` | red of the composite in R, G and B |
 | specular | 11 | `(255, 255, 255, 255)` | red of the composite in R, G and B |
+| anisotropy | 12 | `(128, 128, 0, 255)` | the composite's R, G and B: a direction and a strength |
 
 The background of a map is the value that changes nothing: fully rough, not
 metal, unoccluded, dark. Roughness, metallic and AO are linear values from 0
@@ -76,7 +77,41 @@ A part's map is read as `alias.outputs.NAME`, as any layer output. Whether a
 layer holds directions is not part of its static type, so the check on map
 outputs is a runtime trap.
 
-## 5. Host results
+## 5. Anisotropy
+
+An anisotropy map (kind 12) holds the direction along which highlights
+stretch and their strength, the texture of glTF's `KHR_materials_anisotropy`:
+R and G a direction in the stored axes of the
+[direction encoding](normal-maps.md#direction-encoding) (x rightward, y
+upward) and B the strength from 0 to 255. Its output takes a direction
+layer, so a part's map turns and mirrors with the part as a normal map does:
+[painting a direction layer](normal-maps.md#painting-a-direction-layer)
+re-orients R and G and keeps B. Writing a colour layer to it traps with
+`InvalidOutput` (`anisotropy output needs a direction layer`). The image
+starts as `(128, 128, 0, 255)`, no stretch; the slot's layer is painted onto
+it as a normal image's is, and the composite is published unchanged.
+
+`color.anisotropy(x, y, strength)` takes three f32 arguments, a direction in
+asset coordinates (y downward) and a strength from 0 to 1. It is a
+source-level expansion into ordinary instructions:
+
+```
+d = x*x + y*y                                 // f32
+if d > 0 and d - d == 0:                      // positive and finite
+    len = sqrt(d)
+    s = min(max(strength, 0), 1)              // maxNum and minNum: NaN gives 0
+    result = rgb(stored(x/len), stored(-(y/len)), i32(floor(s*255 + 0.5)))
+else:
+    result = rgb(128, 128, 0)
+```
+
+with binary32 operations in the written order and `stored` as for
+[`color.normal`](normal-maps.md#source-language). Arguments evaluate once, in
+order. Constant arguments fold to the same bytes; constant arguments with `d`
+zero or not finite, or a strength that is not finite or outside 0 to 1, are
+compile errors.
+
+## 6. Host results
 
 A generation result lists its auxiliary images in kind order. A material map
 has its kind, source authored, the name of its record and tight top-left

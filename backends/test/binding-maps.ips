@@ -15,6 +15,7 @@ asset bindingMaps {
   output clearcoat varnish
   output clearcoat_roughness sheen
   output specular shine
+  output anisotropy strands
   draw {
     rect(0, 0, 8, 4, #806040)
     layer g(alpha = surface.source_over) {
@@ -48,5 +49,7 @@ asset bindingMaps {
     sheen = h
     layer p(alpha = surface.source_over) { rect(0, 3, 8, 1, #606060) pixel(2, 1, #00000080) }
     shine = p
+    layer w(encoding = surface.normal) { rect(0, 0, 4, 2, color.anisotropy(1.0, 0.0, 0.75)) pixel(6, 2, color.anisotropy(0.0, 1.0, 1.0)) }
+    strands = w
   }
 }

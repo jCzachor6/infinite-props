@@ -106,7 +106,7 @@ def prepare_normal(tools, output):
         assert (output / (name + ".normal.rgba")).read_bytes() != bytes([128, 128, 255, 255]) * 32
 
 
-MAP_KINDS = ("normal", "roughness", "metallic", "ao", "emission", "transmission", "subsurface", "thickness", "clearcoat", "clearcoat_roughness", "specular")
+MAP_KINDS = ("normal", "roughness", "metallic", "ao", "emission", "transmission", "subsurface", "thickness", "clearcoat", "clearcoat_roughness", "specular", "anisotropy")
 
 
 def prepare_maps(tools, output):
@@ -121,7 +121,7 @@ def prepare_maps(tools, output):
     result = subprocess.run([tools / ("ipgen" + suffix), output / "binding-maps.iprop", "--seed", "5",
                              "-o", output / "binding-maps.png", *flags], check=True, capture_output=True)
     images = json.loads(result.stdout)["images"]
-    assert [(image["kind"], image["name"]) for image in images] == list(zip(MAP_KINDS, ("relief", "gloss", "metal", "shade", "glow", "pane", "flesh", "depth", "varnish", "sheen", "shine")))
+    assert [(image["kind"], image["name"]) for image in images] == list(zip(MAP_KINDS, ("relief", "gloss", "metal", "shade", "glow", "pane", "flesh", "depth", "varnish", "sheen", "shine", "strands")))
     (output / "binding-maps.rgba").write_bytes(rgba_png(output / "binding-maps.png"))
     for kind in MAP_KINDS:
         (output / ("binding-maps." + kind + ".rgba")).write_bytes(rgba_png(paths[kind]))

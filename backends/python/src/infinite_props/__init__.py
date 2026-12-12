@@ -230,6 +230,7 @@ class ImageKind(IntEnum):
     CLEARCOAT = 9
     CLEARCOAT_ROUGHNESS = 10
     SPECULAR = 11
+    ANISOTROPY = 12
 
 
 class ImageSource(IntEnum):

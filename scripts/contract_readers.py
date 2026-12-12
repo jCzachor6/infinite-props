@@ -184,34 +184,39 @@ def read_named_seeds(value, rules):
 
 
 MATERIAL_MAPS = {
-    'output_syntax': 'output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat|clearcoat_roughness|specular> <name>', 'output_keyword': 'contextual',
+    'output_syntax': 'output <roughness|metallic|ao|emission|transmission|subsurface|thickness|clearcoat|clearcoat_roughness|specular|anisotropy> <name>', 'output_keyword': 'contextual',
     'output_storage': 'layer_resource_export_with_image_kind', 'outputs_per_asset': 'one_per_kind',
-    'output_value': 'colour_layer_checked_at_write', 'list_outputs': False,
+    'output_value': 'layer_of_the_kind_checked_at_write', 'list_outputs': False,
+    'anisotropy_builtin': 'color.anisotropy', 'anisotropy_axes': 'x_right_y_down_strength_0_to_1',
+    'anisotropy_lowering': 'existing_f32_instructions', 'anisotropy_constants': 'fold_to_one_color',
+    'anisotropy_fallback_rgba': [128, 128, 0, 255],
     'part_read': 'layer_in_caller_coordinates',
     'publication': 'root_slot_painted_source_over_on_background_after_success',
-    'publication_order': ['normal', 'roughness', 'metallic', 'ao', 'emission', 'transmission', 'subsurface', 'thickness', 'clearcoat', 'clearcoat_roughness', 'specular'],
+    'publication_order': ['normal', 'roughness', 'metallic', 'ao', 'emission', 'transmission', 'subsurface', 'thickness', 'clearcoat', 'clearcoat_roughness', 'specular', 'anisotropy'],
     'published_alpha': 255,
     'kinds': [
-        {'name': 'roughness', 'image_kind': 2, 'background_rgba': [255, 255, 255, 255],
+        {'name': 'roughness', 'image_kind': 2, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'metallic', 'image_kind': 3, 'background_rgba': [0, 0, 0, 255],
+        {'name': 'metallic', 'image_kind': 3, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'ao', 'image_kind': 4, 'background_rgba': [255, 255, 255, 255],
+        {'name': 'ao', 'image_kind': 4, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'emission', 'image_kind': 5, 'background_rgba': [0, 0, 0, 255],
+        {'name': 'emission', 'image_kind': 5, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
          'published': 'composite_rgb', 'encoding': 'colour_like_main_image'},
-        {'name': 'transmission', 'image_kind': 6, 'background_rgba': [0, 0, 0, 255],
+        {'name': 'transmission', 'image_kind': 6, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'subsurface', 'image_kind': 7, 'background_rgba': [0, 0, 0, 255],
+        {'name': 'subsurface', 'image_kind': 7, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'thickness', 'image_kind': 8, 'background_rgba': [255, 255, 255, 255],
+        {'name': 'thickness', 'image_kind': 8, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'clearcoat', 'image_kind': 9, 'background_rgba': [0, 0, 0, 255],
+        {'name': 'clearcoat', 'image_kind': 9, 'background_rgba': [0, 0, 0, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'clearcoat_roughness', 'image_kind': 10, 'background_rgba': [255, 255, 255, 255],
+        {'name': 'clearcoat_roughness', 'image_kind': 10, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
          'published': 'composite_red_in_rgb', 'encoding': 'linear'},
-        {'name': 'specular', 'image_kind': 11, 'background_rgba': [255, 255, 255, 255],
-         'published': 'composite_red_in_rgb', 'encoding': 'linear'}]}
+        {'name': 'specular', 'image_kind': 11, 'background_rgba': [255, 255, 255, 255], 'layer': 'colour',
+         'published': 'composite_red_in_rgb', 'encoding': 'linear'},
+        {'name': 'anisotropy', 'image_kind': 12, 'background_rgba': [128, 128, 0, 255], 'layer': 'direction',
+         'published': 'composite_direction', 'encoding': 'linear'}]}
 
 
 def read_material_maps(rules):
