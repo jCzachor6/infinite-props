@@ -36,9 +36,7 @@ project. Static consumers enable C and C++ in `project(... LANGUAGES C CXX)`
 and use the C++ linker (`LINKER_LANGUAGE CXX`) for the C++ runtime.
 The installed DLL/import library and static archive have distinct names.
 The shared library uses ABI line / SONAME `0.6`, with product compatibility
-floor `2.0.0`. This is an intentional break: metadata, result statistics and
-execution controls no longer contain fuel, work or deadline fields. Rebuild
-every C client with the current header. Windows uses `ipropc-0.6.dll`; ELF and
+floor `2.0.0`. Build every C client with the current header. Windows uses `ipropc-0.6.dll`; ELF and
 macOS use the 0.6 loader identity. Product, source, file, API and ABI versions
 are independent. Requests below product 2.0 are rejected by the installed
 CMake package. See the
@@ -51,17 +49,17 @@ Linux graphics/font libraries and the Godot engine/export templates are
 system dependencies. Godot's installed preset has empty template paths;
 set them locally before exporting, following its README.
 
-Current documentation uses manifest schema 2 with separate product, source
-language, emitted format, C API and C ABI versions. The generated handbook is
-`share/iprop/docs/language-v2.0.md`, named after the source language. See
+The documentation manifest records separate product, source language, C API
+and C ABI versions. The generated handbook is
+`share/iprop/docs/language-v2.0.0.md`, named after the source language. See
 [current export contracts](../../docs/export-contracts.md).
 
 The file format is unversioned, in plain or compressed form: the header bytes
 after the magic are reserved zeros in the compressed envelope and in the
-expanded payload, so files from before product 0.7 must be recompiled. Loading validates
+expanded payload. Loading validates
 the complete file before generation and the program owns the expanded bytes.
-The existing untyped and checked entry points use the new API 0.4 layouts;
-there is no adapter for earlier ABI layouts. CMake consumers
+Untyped and checked entry points share the current layouts; there is no
+adapter for other ABI layouts. CMake consumers
 also need zlib 1.2.9 or newer; Windows CI
 links static zlib with the shared MSVC runtime (`x64-windows-static-md`).
 When using this vcpkg triplet, set `ZLIB_USE_STATIC_LIBS=ON` and include its
@@ -169,7 +167,6 @@ message.
    threads (no global state, so independent handles may run concurrently).
 5. **Current layouts.** API 0.8 layouts belong to ABI 0.6. Field offsets and
    array strides are checked by C99 clients against shared and static libraries.
-   Older public layouts remain archived and are outside this ABI contract.
 6. **Ownership is explicit.** Success hands exactly one handle to the
    caller to free; failure hands none.
 
@@ -204,7 +201,7 @@ The initializer also writes only complete known fields in that allocation.
 Use `iprop_generate_options_ex_init(&options, sizeof(options))` to initialize
 seed and dimensions to zero (source dimensions), with
 no requested flags. The common options reader supplies these defaults for
-absent fields and rejects unknown flag bits. API 0.5 requires
+absent fields and rejects unknown flag bits. It requires
 `IPROP_GENERATE_PART_OUTPUTS` (after negotiating `IPROP_CAP_PART_OUTPUTS`)
 for any part output declaration, including empty and uncalled slots. Without
 that opt-in, checked generation returns `E_UNSUPPORTED` before execution or
@@ -219,10 +216,10 @@ fields. `iprop_error_ex_init(&error, sizeof(error))` initializes success with
 absent locations. Container and expanded offsets have explicit coordinate
 spaces; function/PC and a usable debug line have presence bits. No filename
 or column is invented. See the [error contract](../../docs/runtime-errors.md).
-The descriptor now accepts a caller-owned `message_buffer`/`message_capacity`
+The descriptor accepts a caller-owned `message_buffer`/`message_capacity`
 and reports full `message_required_bytes` (excluding NUL) and truncation.
 The common error sink clears success and renders argument/OOM/runtime messages
-without allocating. Checked load/program/library queries now consume this
+without allocating. Checked load/program/library queries use this
 policy, as does `iprop_generate_ex`. See the
 [implemented checked operations](../../docs/c-api-checked.md).
 
