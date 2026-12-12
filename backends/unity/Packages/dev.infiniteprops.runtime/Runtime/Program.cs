@@ -62,7 +62,7 @@ namespace InfiniteProps
         public ulong OutputElementCount { get; internal set; }
     }
     /// <summary>What an auxiliary image holds: a normal map or a material map.</summary>
-    public enum ImageKind : uint { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9, ClearcoatRoughness = 10 }
+    public enum ImageKind : uint { Normal = 1, Roughness = 2, Metallic = 3, Ao = 4, Emission = 5, Transmission = 6, Subsurface = 7, Thickness = 8, Clearcoat = 9, ClearcoatRoughness = 10, Specular = 11 }
     public enum ImageSource : uint { Authored = 1, Derived = 2 }
 
     /// <summary>An auxiliary image a program can publish: an image output of its root.</summary>

@@ -22,7 +22,7 @@ data class Output @JvmOverloads constructor(val index: UInt, val owner: UInt, va
 data class Statistics(val imageByteCount: ULong, val outputElementCount: ULong)
 /** What an auxiliary image holds: a normal map or a material map. The C tag
  * of each constant is its ordinal + 1. */
-enum class ImageKind { NORMAL, ROUGHNESS, METALLIC, AO, EMISSION, TRANSMISSION, SUBSURFACE, THICKNESS, CLEARCOAT, CLEARCOAT_ROUGHNESS }
+enum class ImageKind { NORMAL, ROUGHNESS, METALLIC, AO, EMISSION, TRANSMISSION, SUBSURFACE, THICKNESS, CLEARCOAT, CLEARCOAT_ROUGHNESS, SPECULAR }
 enum class ImageSource { AUTHORED, DERIVED }
 
 /** An auxiliary image a program can publish: an image output of its root. */

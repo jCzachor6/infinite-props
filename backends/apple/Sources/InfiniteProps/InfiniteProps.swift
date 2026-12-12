@@ -76,7 +76,7 @@ public struct Output: Sendable {
 }
 
 /// What an auxiliary image holds: a normal map or a material map.
-public enum ImageKind: UInt32, Sendable { case normal = 1, roughness = 2, metallic = 3, ao = 4, emission = 5, transmission = 6, subsurface = 7, thickness = 8, clearcoat = 9, clearcoatRoughness = 10 }
+public enum ImageKind: UInt32, Sendable { case normal = 1, roughness = 2, metallic = 3, ao = 4, emission = 5, transmission = 6, subsurface = 7, thickness = 8, clearcoat = 9, clearcoatRoughness = 10, specular = 11 }
 public enum ImageSource: UInt32, Sendable { case authored = 1, derived = 2 }
 
 /// An auxiliary image a program can publish: an image output of its root.

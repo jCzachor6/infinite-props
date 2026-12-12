@@ -20,6 +20,7 @@ const KINDS := [
 	[IpropAsset.IMAGE_THICKNESS, "thickness", "depth"],
 	[IpropAsset.IMAGE_CLEARCOAT, "clearcoat", "varnish"],
 	[IpropAsset.IMAGE_CLEARCOAT_ROUGHNESS, "clearcoat_roughness", "sheen"],
+	[IpropAsset.IMAGE_SPECULAR, "specular", "shine"],
 ]
 
 var failures := 0

@@ -23,6 +23,7 @@ IMAGES = (
     (ImageKind.THICKNESS, "thickness", "depth"),
     (ImageKind.CLEARCOAT, "clearcoat", "varnish"),
     (ImageKind.CLEARCOAT_ROUGHNESS, "clearcoat_roughness", "sheen"),
+    (ImageKind.SPECULAR, "specular", "shine"),
 )
 MAPS = IMAGES[1:]  # every kind but the normal map
 

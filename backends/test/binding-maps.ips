@@ -14,6 +14,7 @@ asset bindingMaps {
   output thickness depth
   output clearcoat varnish
   output clearcoat_roughness sheen
+  output specular shine
   draw {
     rect(0, 0, 8, 4, #806040)
     layer g(alpha = surface.source_over) {
@@ -45,5 +46,7 @@ asset bindingMaps {
     varnish = v
     layer h(alpha = surface.source_over) { rect(5, 0, 3, 3, #202020) }
     sheen = h
+    layer p(alpha = surface.source_over) { rect(0, 3, 8, 1, #606060) pixel(2, 1, #00000080) }
+    shine = p
   }
 }

@@ -31,6 +31,7 @@ black. An asset declares at most one map of each kind. Read a part's map as
 | `thickness` | 0 for a thin film, 255 for the full thickness of the volume | 255 |
 | `clearcoat` | 0 without a coat, 255 for a full clear coat, such as varnish or a wet film | 0 |
 | `clearcoat_roughness` | the roughness of the coat: 0 for a mirror, 255 for a matt coat | 255 |
+| `specular` | the strength of reflections on a surface that is not metal: 0 none, 255 the usual | 255 |
 
 `output roughness name` declares a map; assign it a layer captured as
 colours. A later assignment replaces the earlier one, and an asset that never
@@ -85,7 +86,8 @@ as in skin, an ear or a leaf against the light. Bevy and glTF call it diffuse
 transmission and read it from alpha, so a host copies the red channel there.
 `clearcoat` adds a thin clear layer over the surface, such as varnish or the
 wet film on lips and eyes, and `clearcoat_roughness` says how rough that layer
-is.
+is. `specular` sets how strongly a surface that is not metal reflects: 255 is
+the usual reflection and less is duller. Bevy and glTF read it from alpha too.
 
 <!-- example: ../../examples/language/skin-maps.ips -->
 

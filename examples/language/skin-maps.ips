@@ -1,13 +1,15 @@
 // Lips for a game that lights its characters. Light scatters inside skin,
 // so the lips glow a little where light comes from behind them, and a wet
-// film coats them, smooth in the middle and drier at the edges. Where its
-// layer paints nothing, a map keeps the value that changes nothing: no
-// scattering, no coat and a matt coat.
+// film coats them, smooth in the middle and drier at the edges. Skin
+// reflects a little less than the usual surface. Where its layer paints
+// nothing, a map keeps the value that changes nothing: no scattering, no
+// coat, a matt coat and the usual reflection.
 asset lips {
   size 32x16
   output subsurface flesh
   output clearcoat wet
   output clearcoat_roughness dry
+  output specular shine
 
   draw {
     oval(16, 8, 14, 6, #c45a5a)
@@ -33,5 +35,12 @@ asset lips {
       oval(16, 8, 10, 4, #303030)
     }
     dry = finish
+
+    // Reflections: dull skin, the usual strength on the wet middle.
+    layer gloss(alpha = surface.source_over) {
+      oval(16, 8, 14, 6, #b4b4b4)
+      oval(16, 8, 10, 4, #ffffff)
+    }
+    shine = gloss
   }
 }

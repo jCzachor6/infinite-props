@@ -38,6 +38,8 @@ schema **8**.
     varnish or a wet film.
   - `clearcoat_roughness` (10): the roughness of the coat: 0 for a mirror, 255
     for a matt coat.
+  - `specular` (11): the strength of reflections on a surface that is not
+    metal: 0 none, 255 the usual.
 
 ### Removed
 
