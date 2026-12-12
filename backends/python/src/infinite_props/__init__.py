@@ -224,6 +224,7 @@ class ImageKind(IntEnum):
     METALLIC = 3
     AO = 4
     EMISSION = 5
+    TRANSMISSION = 6
 
 
 class ImageSource(IntEnum):

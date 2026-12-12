@@ -2,7 +2,8 @@
 
 A prop can publish **material maps** beside its image, for engines that
 light it: how rough each pixel is, how metallic, how much ambient light
-reaches it and what glows. They come from the same seed and inputs as the
+reaches it, what glows, and for skin, glass and hair how light passes through
+and reflects. They come from the same seed and inputs as the
 image and are as reproducible, like the [normal map](relief.md). An asset that
 declares none publishes none.
 
@@ -10,11 +11,11 @@ declares none publishes none.
 
 ## At a glance
 
-`output roughness name`, `output metallic name`, `output ao name` and
-`output emission name` each declare one map; assign each a colour layer.
-Roughness, metallic and AO read the red of what the layer paints, over 255,
-0 and 255 where it paints nothing; emission keeps the colour, over black. An
-asset declares at most one map of each kind. Read a part's map as
+`output roughness name` declares a roughness map, and every kind of the
+table below has its own `output <kind> name`; assign each a colour layer.
+A map that holds a value reads the red of what the layer paints, over the
+value of the table where it paints nothing; emission keeps the colour, over
+black. An asset declares at most one map of each kind. Read a part's map as
 `alias.outputs.name`; only the root asset's maps reach the host.
 
 ## The maps
@@ -25,6 +26,7 @@ asset declares at most one map of each kind. Read a part's map as
 | `metallic` | 0 for paint, wood or stone, 255 for bare metal | 0 |
 | `ao` | 0 where no ambient light reaches, 255 where all of it does | 255 |
 | `emission` | the colour of the glow | black |
+| `transmission` | 0 for an opaque surface, 255 where all light passes through, as through clear glass | 0 |
 
 `output roughness name` declares a map; assign it a layer captured as
 colours. A later assignment replaces the earlier one, and an asset that never
@@ -63,6 +65,14 @@ and [compiler tools](tooling.md) for writing the maps to files.
 
 <!-- example: ../../examples/language/errors/material-map-twice.ips -->
 <!-- example: ../../examples/language/traps/material-map-direction.ips -->
+
+## Glass, skin and hair
+
+The later maps of the table serve props that let light through or that
+shine in a particular way. `transmission` lets light pass through, as through
+clear glass: paint it where the prop is clear, and the rest stays opaque.
+
+<!-- example: ../../examples/language/glass-maps.ips -->
 
 ## Parts
 

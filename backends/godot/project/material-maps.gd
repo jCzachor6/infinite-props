@@ -15,6 +15,7 @@ const KINDS := [
 	[IpropAsset.IMAGE_METALLIC, "metallic", "metal"],
 	[IpropAsset.IMAGE_AO, "ao", "shade"],
 	[IpropAsset.IMAGE_EMISSION, "emission", "glow"],
+	[IpropAsset.IMAGE_TRANSMISSION, "transmission", "pane"],
 ]
 
 var failures := 0

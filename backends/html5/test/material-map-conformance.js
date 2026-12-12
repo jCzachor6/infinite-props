@@ -18,6 +18,7 @@ const KINDS = [
     [3, "metallic", "metal"],
     [4, "ao", "shade"],
     [5, "emission", "glow"],
+    [6, "transmission", "pane"],
 ];
 // The material maps: every kind but the normal map.
 const MAPS = KINDS.slice(1);
@@ -49,7 +50,7 @@ function run(iprop, tool, directory) {
         const png = base + ".png", flags = [...nativeArguments(options), "--float-bits"];
         const plain = JSON.parse(execFileSync(tool("ipgen"), [base + ".iprop", ...flags, "-o", png], {encoding: "utf8"}));
         const listed = (plain.images || []).map(({kind, source, name}) => ({kind, source, name}));
-        const written = listed.flatMap(image => ["--" + image.kind + "-output", base + "-" + image.kind + ".png"]);
+        const written = listed.flatMap(image => ["--" + image.kind.replace(/_/g, "-") + "-output", base + "-" + image.kind + ".png"]);
         const native = JSON.parse(execFileSync(tool("ipgen"), [base + ".iprop", ...flags, ...written, "-o", png], {encoding: "utf8"}));
         for (const image of native.images || []) delete image.path;
         assert.deepEqual(native, plain, "writing the images changes nothing else");

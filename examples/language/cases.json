@@ -184,6 +184,7 @@
     {"file": "traps/normal-smoothing.ips", "expect": "trap", "message": "normal smoothing must be finite and in 0..64"},
     {"file": "material-maps.ips", "expect": "pass"},
     {"file": "errors/material-map-twice.ips", "expect": "compile-error", "message": "an asset declares at most one roughness map"},
-    {"file": "traps/material-map-direction.ips", "expect": "trap", "message": "emission output needs a colour layer, not a direction layer"}
+    {"file": "traps/material-map-direction.ips", "expect": "trap", "message": "emission output needs a colour layer, not a direction layer"},
+    {"file": "glass-maps.ips", "expect": "pass"}
   ]
 }

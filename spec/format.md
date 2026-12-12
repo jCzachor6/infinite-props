@@ -3100,7 +3100,7 @@ repeat export_count:
   u32 owner                         // part index, or 0xffffffff for root
   u32 name_string_index
   u16 type_descriptor_index         // mask (13) or layer (12)
-  u16 image_kind                    // 0: none; 1: normal; 2-5: material maps
+  u16 image_kind                    // 0: none; 1: normal; 2 and up: material maps
 u32 function_count                  // exactly the Code function count
 repeat function_count:
   u32 function_owner                // same owner encoding
@@ -3109,11 +3109,11 @@ repeat function_count:
 A zero `export_count` is valid only in a program that declares part outputs
 (kind 3), which need the function-owner table ([parts](parts.md)). A nonzero
 image kind marks an image output: 1 a normal output
-([normal maps](normal-maps.md#normal-outputs)), 2–5 a roughness, metallic,
-ambient occlusion or emission map ([material maps](material-maps.md)). Its
+([normal maps](normal-maps.md#normal-outputs)), 2 and up a material map
+([material maps](material-maps.md#1-kinds) lists them). Its
 descriptor must be `layer` and each owner has at most one record of each
-kind. Only a direction layer may be written to a normal output and only a
-colour layer to a material map. Any other image kind fails loading.
+kind. Only a layer of the encoding its kind takes may be written to it. Any
+other image kind fails loading.
 
 Owners and string/type indices must be in range. Resource and geometry names
 must be unique within each owner. Type descriptors are retained for unused
@@ -3157,8 +3157,8 @@ resources or seed-dependent cache. The 64 MiB data cap and the combined
 32 scope limit apply.
 
 IPA represents records in table order as
-`export: mask|layer|normal|roughness|metallic|ao|emission name root|index`, where
-an image kind names a layer record with that image kind, and function ownership as
+`export: mask|layer|<image kind> name root|index`, where an image kind's name
+(`normal`, `roughness`, ...) names a layer record with that image kind, and function ownership as
 `owner: function_name root|index`. IPDIS preserves
 these declarations, including part/helper owners; numeric opcode operands
 retain resource-table indices through assembly, debug stripping and compression.

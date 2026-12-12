@@ -1003,6 +1003,7 @@ typedef uint32_t iprop_aux_image_kind;
 #define IPROP_AUX_IMAGE_METALLIC UINT32_C(3) /* value: 0 not metal, 255 metal */
 #define IPROP_AUX_IMAGE_AO UINT32_C(4) /* value: 0 no ambient light, 255 all of it */
 #define IPROP_AUX_IMAGE_EMISSION UINT32_C(5) /* colour of the glow, sRGB like the main image */
+#define IPROP_AUX_IMAGE_TRANSMISSION UINT32_C(6) /* one value in R, G and B: 0 opaque, 255 all light passes through */
 typedef uint32_t iprop_aux_image_source;
 #define IPROP_AUX_IMAGE_AUTHORED UINT32_C(1)
 #define IPROP_AUX_IMAGE_DERIVED UINT32_C(2)

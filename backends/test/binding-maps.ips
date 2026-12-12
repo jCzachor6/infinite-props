@@ -9,6 +9,7 @@ asset bindingMaps {
   output roughness gloss
   output normal relief
   output metallic metal
+  output transmission pane
   draw {
     rect(0, 0, 8, 4, #806040)
     layer g(alpha = surface.source_over) {
@@ -30,5 +31,7 @@ asset bindingMaps {
     glow = e
     layer n(encoding = surface.normal) { rect(0, 0, 4, 4, color.normal(0.0, 0.5, 0.8)) }
     relief = n
+    layer t(alpha = surface.source_over) { rect(4, 2, 4, 2, #e0e0e0) pixel(0, 0, #ffffff80) }
+    pane = t
   }
 }

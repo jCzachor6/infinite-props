@@ -68,8 +68,8 @@ The bindings follow the C API:
 [Cancellation](../execution-limits.md) lists each host's entry point.
 
 A result's auxiliary images can now include [material maps](material-maps.md),
-image kinds 2–5, after the normal map. Select images by kind and skip kinds
-you do not know.
+image kinds 2 and up, after the normal map. Select images by kind and skip
+kinds you do not know.
 
 ## Tools
 

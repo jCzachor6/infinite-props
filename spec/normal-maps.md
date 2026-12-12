@@ -138,7 +138,7 @@ re-orients them as above.
 
 The `u16` at offset 10 of a resource-export record is its **image kind**
 ([format](format.md#32-internal-resource-exports)). Kind 1 marks a normal
-output; kinds 2–5 are the [material maps](material-maps.md). A normal record's
+output; kinds 2 and up are the [material maps](material-maps.md). A normal record's
 type descriptor must be `layer`, and an owner has at most one. Violations
 fail loading with `InvalidMetadata`.
 

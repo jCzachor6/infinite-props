@@ -21,6 +21,7 @@ final class MaterialMapTests: XCTestCase {
         (.metallic, "metallic", "metal"),
         (.ao, "ao", "shade"),
         (.emission, "emission", "glow"),
+        (.transmission, "transmission", "pane"),
     ]
 
     func testEveryMapMatchesTheCLIInKindOrder() throws {

@@ -1,8 +1,8 @@
 # Auxiliary images, normal and material maps (C API 0.8, ABI 0.6)
 
 A generation can publish images beside the main one: the **normal map** of a
-prop whose root asset declares `output normal`, then its **material maps**,
-roughness, metallic, AO and emission. See
+prop whose root asset declares `output normal`, then its **material maps**
+([the kinds](#reading-a-material-map)). See
 [relief and normal maps](language/relief.md) and
 [material maps](language/material-maps.md) for authoring, and the
 [normal map](../spec/normal-maps.md) and [material map](../spec/material-maps.md)
@@ -44,7 +44,7 @@ publishes none, so use the result queries to index a result.
 | Field | Meaning |
 | --- | --- |
 | `image_index` | Position in the result's list |
-| `kind` | `IPROP_AUX_IMAGE_NORMAL` (1), `_ROUGHNESS` (2), `_METALLIC` (3), `_AO` (4) or `_EMISSION` (5); a result lists them in this order |
+| `kind` | `IPROP_AUX_IMAGE_NORMAL` (1) or a [material map](#reading-a-material-map) (2 and up); a result lists them in kind order |
 | `source` | `IPROP_AUX_IMAGE_AUTHORED` (1): painted by the program. `IPROP_AUX_IMAGE_DERIVED` (2): made by the runtime on request |
 | `name` | The output's name, or `normal` for a derived image; byte-counted UTF-8 without a terminator |
 | `width`, `height` | Those of the main image, including size overrides |
@@ -76,17 +76,19 @@ use the main image's alpha for coverage.
 
 ## Reading a material map
 
-| Kind | Holds | Where the prop painted nothing |
-| --- | --- | --- |
-| `IPROP_AUX_IMAGE_ROUGHNESS` | one value in R, G and B: 0 a mirror, 255 matt | 255 |
-| `IPROP_AUX_IMAGE_METALLIC` | one value in R, G and B: 0 not metal, 255 metal | 0 |
-| `IPROP_AUX_IMAGE_AO` | one value in R, G and B: 0 no ambient light, 255 all of it | 255 |
-| `IPROP_AUX_IMAGE_EMISSION` | the colour of the glow | black |
+| Kind | Value | Holds | Where the prop painted nothing | glTF and Bevy read |
+| --- | --- | --- | --- | --- |
+| `IPROP_AUX_IMAGE_ROUGHNESS` | 2 | one value in R, G and B: 0 a mirror, 255 matt | 255 | green of the metallic-roughness texture |
+| `IPROP_AUX_IMAGE_METALLIC` | 3 | one value in R, G and B: 0 not metal, 255 metal | 0 | blue of the metallic-roughness texture |
+| `IPROP_AUX_IMAGE_AO` | 4 | one value in R, G and B: 0 no ambient light, 255 all of it | 255 | red of the occlusion texture |
+| `IPROP_AUX_IMAGE_EMISSION` | 5 | the colour of the glow | black | the emissive texture (sRGB) |
+| `IPROP_AUX_IMAGE_TRANSMISSION` | 6 | one value in R, G and B: 0 opaque, 255 all light passes through | 0 | red (`KHR_materials_transmission`; Bevy `specular_transmission_texture`) |
 
-Roughness, metallic and AO are linear data: upload them like a normal map,
-without an sRGB transfer, and read any one channel. Emission is a colour
-encoded like the main image's, so upload it as sRGB. Alpha is 255 in every
-pixel. A renderer that packs maps, such as glTF's occlusion (R), roughness
+Every map but emission is linear data: upload it like a normal map, without
+an sRGB transfer. A map that holds one value keeps it in R, G and B, so any
+channel reads it. Emission is a colour encoded like the main image's, so
+upload it as sRGB. Alpha is 255 in every pixel. A renderer that reads a value
+from another channel, or packs maps, such as glTF's occlusion (R), roughness
 (G) and metallic (B), copies the red channel of each into its slot. A host
 that does not know a kind skips it.
 

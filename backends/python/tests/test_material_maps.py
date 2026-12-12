@@ -18,6 +18,7 @@ IMAGES = (
     (ImageKind.METALLIC, "metallic", "metal"),
     (ImageKind.AO, "ao", "shade"),
     (ImageKind.EMISSION, "emission", "glow"),
+    (ImageKind.TRANSMISSION, "transmission", "pane"),
 )
 MAPS = IMAGES[1:]  # every kind but the normal map
 
@@ -32,7 +33,7 @@ def saved(prefix, name):
 
 def flags(prefix, entries):
     """CLI options that save the image of each entry to saved(prefix, name)."""
-    return [value for _, name, _ in entries for value in ("--" + name + "-output", saved(prefix, name))]
+    return [value for _, name, _ in entries for value in ("--" + name.replace("_", "-") + "-output", saved(prefix, name))]
 
 
 class MaterialMapTests(unittest.TestCase):

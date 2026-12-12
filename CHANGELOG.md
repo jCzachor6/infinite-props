@@ -26,6 +26,10 @@ schema **8**.
   entry point changes. Every binding names the kinds and finds an image by
   kind, and `ipgen --roughness-output` (and the option of every other map),
   `ipsheet --image roughness`, `ipa` and `ipdis` handle them.
+- **Maps for skin, glass and hair**, each with its image kind, for engines
+  such as Bevy that read them:
+  - `transmission` (6): 0 for an opaque surface, 255 where all light passes
+    through, as through clear glass.
 
 ### Removed
 

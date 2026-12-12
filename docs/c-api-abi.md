@@ -42,6 +42,5 @@ reported only for auxiliary images. Programs that declare a normal output use
 the [normal map extension](../spec/normal-maps.md) of the unversioned file
 format; a runtime without it rejects them at load.
 `IPROP_CAP_MATERIAL_MAPS` advertises the
-[material maps](c-api-aux-images.md#reading-a-material-map), image kinds 2–5
-(roughness, metallic, AO and emission), in the same queries. A client that
-does not know a kind skips it.
+[material maps](c-api-aux-images.md#reading-a-material-map), image kinds 2
+and up, in the same queries. A client that does not know a kind skips it.

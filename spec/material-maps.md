@@ -1,7 +1,8 @@
 # Material maps
 
-A draw asset can publish material maps beside its image: roughness, metallic,
-ambient occlusion and emission. Each is a layer output whose record in the
+A draw asset can publish material maps beside its image, the textures an
+engine needs to light it: roughness, metallic, ambient occlusion, emission and
+the others of the table below. Each is a layer output whose record in the
 [resource-export table](format.md#32-internal-resource-exports) names an
 **image kind**; the [normal map](normal-maps.md) is kind 1. No opcode or
 section is added for them.
@@ -15,6 +16,7 @@ section is added for them.
 | metallic | 3 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
 | ao | 4 | `(255, 255, 255, 255)` | red of the composite in R, G and B |
 | emission | 5 | `(0, 0, 0, 255)` | the composite's R, G and B |
+| transmission | 6 | `(0, 0, 0, 255)` | red of the composite in R, G and B |
 
 The background of a map is the value that changes nothing: fully rough, not
 metal, unoccluded, dark. Roughness, metallic and AO are linear values from 0
@@ -74,7 +76,7 @@ outputs is a runtime trap.
 A generation result lists its auxiliary images in kind order. A material map
 has its kind, source authored, the name of its record and tight top-left
 RGBA8 pixels with alpha 255. The C API (`IPROP_CAP_MATERIAL_MAPS`, bit 23)
-names the kinds `IPROP_AUX_IMAGE_ROUGHNESS`, `_METALLIC`, `_AO` and
-`_EMISSION`, with the numbers of the table above. A host that does not know a
+names each kind `IPROP_AUX_IMAGE_<KIND>`, with the numbers of the table above
+(`IPROP_AUX_IMAGE_CLEARCOAT_ROUGHNESS` for `clearcoat_roughness`). A host that does not know a
 kind skips it. The C interface is described in
 [auxiliary images](../docs/c-api-aux-images.md).

@@ -2781,12 +2781,12 @@
         },
         "material_maps": {
           "type": "object",
-          "description": "Optional material-map rules: roughness, metallic, ambient occlusion and emission outputs published beside the image.",
+          "description": "Optional material-map rules: the material map outputs published beside the image.",
           "properties": {
             "kinds": {
               "type": "array",
-              "minItems": 4,
-              "maxItems": 4,
+              "minItems": 5,
+              "maxItems": 5,
               "description": "The material map kinds in image-kind order.",
               "items": {
                 "type": "object",
@@ -2796,14 +2796,15 @@
                       "roughness",
                       "metallic",
                       "ao",
-                      "emission"
+                      "emission",
+                      "transmission"
                     ],
                     "description": "Source spelling of the kind after `output`."
                   },
                   "image_kind": {
                     "type": "integer",
                     "minimum": 2,
-                    "maximum": 5,
+                    "maximum": 6,
                     "description": "Image kind of the record and the C API's IPROP_AUX_IMAGE_* tag."
                   },
                   "background_rgba": {
@@ -2843,7 +2844,7 @@
               }
             },
             "output_syntax": {
-              "const": "output <roughness|metallic|ao|emission> <name>",
+              "const": "output <roughness|metallic|ao|emission|transmission> <name>",
               "description": "Declaration of a material map output."
             },
             "output_keyword": {
@@ -2876,15 +2877,16 @@
             },
             "publication_order": {
               "type": "array",
-              "minItems": 5,
-              "maxItems": 5,
+              "minItems": 6,
+              "maxItems": 6,
               "items": {
                 "enum": [
                   "normal",
                   "roughness",
                   "metallic",
                   "ao",
-                  "emission"
+                  "emission",
+                  "transmission"
                 ]
               },
               "description": "The order of a result's images: the normal map first, then the material maps by kind."

@@ -272,7 +272,7 @@ therefore absent from `types`.
 
 The optional `source_rules.material_maps` policy describes the
 [material map contract](../spec/material-maps.md): the contextual
-`output roughness|metallic|ao|emission` declarations, the image kind of each
+`output <kind> name` declarations of the maps, the image kind of each
 record and of each host image, one record of a kind per owner, the colour
 layer checked at write, each kind's background and encoding, publication in
 kind order and alpha 255. `normal_maps.image_kind` is the normal map's image

@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--normal-output", metavar="PATH", help="also save the normal map")
     for kind in MAPS:
         name = kind.name.lower()
-        parser.add_argument("--" + name + "-output", metavar="PATH", help="also save the " + name + " map")
+        parser.add_argument("--" + name.replace("_", "-") + "-output", metavar="PATH", help="also save the " + name + " map")
     parser.add_argument("--derive-normal", action="store_true",
                         help="derive a normal map when the program publishes none")
     args = parser.parse_args()

@@ -69,7 +69,7 @@ protected:
 public:
     // The C tags found in image dictionaries: the image kinds in kind order,
     // each also bound in _bind_methods, then the sources.
-    enum { IMAGE_NORMAL = 1, IMAGE_ROUGHNESS = 2, IMAGE_METALLIC = 3, IMAGE_AO = 4, IMAGE_EMISSION = 5,
+    enum { IMAGE_NORMAL = 1, IMAGE_ROUGHNESS = 2, IMAGE_METALLIC = 3, IMAGE_AO = 4, IMAGE_EMISSION = 5, IMAGE_TRANSMISSION = 6,
            SOURCE_AUTHORED = 1, SOURCE_DERIVED = 2 };
 
     IpropAsset();

@@ -31,7 +31,7 @@
 })(typeof self !== "undefined" ? self : this, function (createModule) {
     // Auxiliary image tags of the C API. The image kinds are numbered from 1
     // in this order and exported as IMAGE_<NAME>.
-    const IMAGE_KINDS = ["NORMAL", "ROUGHNESS", "METALLIC", "AO", "EMISSION"];
+    const IMAGE_KINDS = ["NORMAL", "ROUGHNESS", "METALLIC", "AO", "EMISSION", "TRANSMISSION"];
     const NORMAL = 1, AUTHORED = 1, DERIVED = 2;
 
     function create(wasmUrl) {
