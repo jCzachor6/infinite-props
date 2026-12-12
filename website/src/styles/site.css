@@ -270,7 +270,6 @@ code, kbd, pre { font-family: var(--font-mono); }
 .btn svg { width: 1.05rem; height: 1.05rem; }
 .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn--primary:hover { background: #ffe94d; border-color: #ffe94d; color: var(--accent-ink); }
-.btn--primary .pill { background: rgba(28, 21, 0, 0.14); color: var(--accent-ink); }
 
 .pill {
   display: inline-block;
