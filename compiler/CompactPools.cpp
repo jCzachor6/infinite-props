@@ -35,6 +35,11 @@ void compactPools(Plan& plan) {
     metadata(*plan.entry);
     for (const auto* p : plan.parts) metadata(*p);
     for (const auto& instance : plan.instances) names.insert(instance.path);
+    for (const auto& asset : plan.meshAssets) {
+        names.insert(asset.path);
+        for (const auto& region : asset.regions) names.insert(region.name);
+        for (const auto& draw : asset.draws) names.insert(draw.region);
+    }
     std::array<std::vector<bool>, PoolCount> used;
     used[Ints].resize(old.intsValue().size());
     used[Floats].resize(old.floatsValue().size());

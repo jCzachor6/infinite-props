@@ -159,6 +159,7 @@ Immediately after the header: `section count` entries of 12 bytes each:
 | 9 | distributions | Weighted/density point pools (§27–§28) |
 | 10 | resource exports | Internal mask/layer slots, their image kinds and function owners (§32) |
 | 11 | steppers | Captured stepper constants (§34) |
+| 12 | mesh | Region contracts and regional draw sizes (§37) |
 
 - `meta`, `const`, `code` are REQUIRED, in any order.
 - `debug` is OPTIONAL (flag bit 0).
@@ -3383,3 +3384,41 @@ See the [C API contract](../docs/c-api-contracts.md),
 [auxiliary images](../docs/c-api-aux-images.md),
 [cancellation API](../docs/execution-limits.md) and
 [source migration](../docs/language/migration.md).
+
+## 37. Mesh region contracts
+
+Section id 12 (`mesh`) is optional. A writer emits it when at least one asset in
+the program opted in with the file-local source directive `enable mesh_regions`.
+A program that did not opt in has no `mesh` section and no mesh capability.
+The capability is this section. Writers MUST NOT record it only in the eight
+reserved `meta` bytes at offset 16, which readers ignore. The section carries
+no mesh, indices, UVs or drawing instructions.
+
+| Size | Field |
+| ---- | ----- |
+| 4 | capability id. Writers write `1` (`mesh_regions`). Any other id is unregistered and validation MUST fail |
+| 4 | `assetCount` — at least 1 |
+| — | asset records, in order: the root first when it opted in, then each opted-in part in part-table order |
+
+An asset record:
+
+| Size | Field |
+| ---- | ----- |
+| 4 | asset path — string index. The empty string is the root. Any other path MUST name a part instance |
+| 4 | `regionCount` |
+| 4 | `drawCount` |
+| — | region records, in source order |
+| — | draw records, in source order |
+
+Paths MUST be unique. A region record is a string index and a `u32` flag:
+`0` required, `1` optional. Any other flag MUST be rejected. Names MUST be
+non-empty and unique within the asset. A draw record is a string index plus
+`u32` width and `u32` height. Width and height are both `0` when the source
+omitted the size, or both in `1`…`16384`. The draw's region MUST be one of
+that asset's regions. String indices MUST lie in the const pool. Trailing
+bytes MUST be rejected.
+
+A part that opted in is its own asset record and sets the program capability
+even when the root did not opt in. An asset that did not opt in has no record
+and contributes no regions. The same region may have more than one draw
+record. This section does not execute those draws.

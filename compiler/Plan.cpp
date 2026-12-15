@@ -246,28 +246,34 @@ void Planner::planFunctions() {
     for (std::size_t i = 0; i < plan_->parts.size(); ++i)
         rejectBuiltinNames(*plan_->parts[i], plan_->instances[i].source);
     // Table order: draw first, then the entry's other functions in
-    // declaration order, then each part's functions.
+    // declaration order, then each part's functions. A regional-only asset
+    // still gets an empty draw so the file has an entry function; that body
+    // is not the regional draw.
     std::vector<std::string> planned;
-    for (const auto& function : entry_.asset.functions) {
-        if (function.name == "draw") {
-            planned.push_back("draw");
-            registry_.emplace("draw", &function);
-            registryDrawLike_.emplace("draw", true);
-        }
-    }
-    for (const auto& function : entry_.asset.functions) {
-        if (function.name != "draw") {
-            planned.push_back(function.name);
-            registry_.emplace(function.name, &function);
-            registryDrawLike_.emplace(function.name, false);
-        }
-    }
+    const auto add = [&](const std::string& name, const ips::Function* ast, bool drawLike) {
+        planned.push_back(name);
+        registry_.emplace(name, ast);
+        registryDrawLike_.emplace(name, drawLike);
+    };
+    const ips::Function* entryDraw = nullptr;
+    for (const auto& function : entry_.asset.functions)
+        if (function.name == "draw") entryDraw = &function;
+    if (entryDraw == nullptr) entryDraw = meshDrawShell(entry_);
+    if (entryDraw != nullptr) add("draw", entryDraw, true);
+    for (const auto& function : entry_.asset.functions)
+        if (function.name != "draw") add(function.name, &function, false);
     for (std::size_t i = 0; i < plan_->parts.size(); ++i) {
-        for (const auto& function : plan_->parts[i]->asset.functions) {
+        const ips::Program& part = *plan_->parts[i];
+        const ips::Function* draw = nullptr;
+        for (const auto& function : part.asset.functions)
+            if (function.name == "draw") draw = &function;
+        const bool synthetic = draw == nullptr;
+        if (synthetic) draw = meshDrawShell(part);
+        if (synthetic && draw != nullptr)
+            add(plan_->instances[i].path + ".draw", draw, true);
+        for (const auto& function : part.asset.functions) {
             const std::string name = plan_->instances[i].path + "." + function.name;
-            planned.push_back(name);
-            registry_.emplace(name, &function);
-            registryDrawLike_.emplace(name, function.name == "draw");
+            add(name, &function, function.name == "draw");
         }
     }
     // The function table holds the entry asset's functions and every part's.
@@ -323,6 +329,37 @@ void Planner::registerNames() {
     for (const auto& instance : plan_->instances) {
         plan_->pools.addString(instance.path);
     }
+    recordMesh();
+}
+
+const ips::Function* Planner::meshDrawShell(const ips::Program& owner) {
+    if (owner.asset.meshDraws.empty()) return nullptr;
+    auto shell = std::make_shared<ips::Function>();
+    shell->name = "draw";
+    shell->location = owner.asset.location;
+    plan_->meshShells.push_back(std::move(shell));
+    return plan_->meshShells.back().get();
+}
+
+void Planner::recordMesh() {
+    const auto add = [&](const ips::Program& program, const std::string& path) {
+        if (!program.meshRegions) return;
+        PlannedMeshAsset asset;
+        asset.path = path;
+        plan_->pools.addString(path);
+        for (const auto& region : program.asset.meshRegions) {
+            plan_->pools.addString(region.name);
+            asset.regions.push_back({region.name, region.optional});
+        }
+        for (const auto& draw : program.asset.meshDraws) {
+            plan_->pools.addString(draw.region);
+            asset.draws.push_back({draw.region, draw.width, draw.height});
+        }
+        plan_->meshAssets.push_back(std::move(asset));
+    };
+    add(entry_, "");
+    for (std::size_t i = 0; i < plan_->parts.size(); ++i)
+        add(*plan_->parts[i], plan_->instances[i].path);
 }
 
 // Prepares one function: fills its params, discovers locals in

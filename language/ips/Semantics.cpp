@@ -49,18 +49,23 @@ public:
 
     void run() {
         if (!recover([&] { checkImports(); }) || !checkAssetDecls()) return;
+        checkMeshContract();
         const Function* draw = findFunction("draw");
         recover([&] {
-            if (draw == nullptr)
+            if (draw == nullptr && program_.asset.meshDraws.empty())
                 error(program_.asset.location, "missing 'draw { ... }' entry block");
-            if (!draw->params.empty())
+            if (draw != nullptr && !draw->params.empty())
                 error(draw->location, "'draw' takes no declared parameters; use 'draw { ... }'");
-            if (draw->returnType.has_value())
+            if (draw != nullptr && draw->returnType.has_value())
                 error(draw->location, "'draw' cannot return a value");
         });
         for (const auto& function : program_.asset.functions) {
             if (atLimit()) break;
             recover([&] { checkedFunctionSurface(function.name, function.location); });
+        }
+        for (const auto& drawTarget : program_.asset.meshDraws) {
+            if (atLimit()) break;
+            recover([&] { checkMeshDraw(drawTarget); });
         }
     }
 
@@ -307,6 +312,49 @@ private:
         catch (...) { inProgress_.erase(name); throw; }
         inProgress_.erase(name);
         return FunctionSurface{declaredParamTypes(*function), returnTypes_[name], declaredParamNames(*function)};
+    }
+
+    void checkMeshContract() {
+        std::set<std::string> names;
+        for (const auto& region : program_.asset.meshRegions) {
+            if (atLimit()) return;
+            recover([&] {
+                if (!names.insert(region.name).second)
+                    error(region.location, "duplicate region '" + region.name + "'");
+            });
+        }
+    }
+
+    void checkMeshDraw(const MeshDraw& draw) {
+        bool known = false;
+        for (const auto& region : program_.asset.meshRegions)
+            if (region.name == draw.region) known = true;
+        if (!known)
+            error(draw.location, "region '" + draw.region + "' is not declared in 'input mesh'");
+        // Same rules as a global draw: inputs are visible, and the body returns nothing.
+        Function shell{"draw", {}, std::nullopt, {}, draw.location};
+        const Function* savedCurrent = current_;
+        Typer::Scope savedScope = typer_.saveScope();
+        const std::uint32_t savedLoopDepth = std::exchange(loopDepth_, 0);
+        const std::uint32_t savedSurfaceDepth = std::exchange(surfaceDepth_, 0);
+        current_ = &shell;
+        try {
+            typer_.enterFunction(program_, shell, true);
+            for (const auto& stmt : draw.body) {
+                if (atLimit()) break;
+                checkRecoveringStmt(stmt);
+            }
+        } catch (...) {
+            current_ = savedCurrent;
+            loopDepth_ = savedLoopDepth;
+            surfaceDepth_ = savedSurfaceDepth;
+            typer_.restoreScope(std::move(savedScope));
+            throw;
+        }
+        current_ = savedCurrent;
+        loopDepth_ = savedLoopDepth;
+        surfaceDepth_ = savedSurfaceDepth;
+        typer_.restoreScope(std::move(savedScope));
     }
 
     void checkFunction(const Function& function) {

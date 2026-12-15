@@ -129,8 +129,13 @@ public:
     Import parseImport();
     MaterialDef parseMaterialDef();
     bool atMaterialType() const;
+    bool atFeatureDirective() const;
+    void parseFeatureDirective(Program& program);
     Asset parseAsset();
     void parseDeclaration(Asset& asset);
+    bool atMeshInput() const;
+    void parseMeshInput(Asset& asset);
+    MeshDraw parseMeshDraw();
     void parseSize(Asset& asset);
     void parseOrigin(Asset& asset);
     InputDecl parseInput();
@@ -204,6 +209,7 @@ private:
     bool listTypeClosed_ = false;
     ParseResult* recovery_ = nullptr;
     std::size_t diagnosticLimit_ = kMaxParseDiagnostics;
+    bool meshEnabled_ = false;
 };
 
 } // namespace detail

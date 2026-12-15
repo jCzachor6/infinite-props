@@ -73,6 +73,24 @@ struct SlotInfo {
     std::string name;
 };
 
+struct PlannedMeshRegion {
+    std::string name;
+    bool optional = false;
+};
+
+struct PlannedMeshDraw {
+    std::string region;
+    std::optional<u32> width;
+    std::optional<u32> height;
+};
+
+// One opted-in asset. `path` is empty for the entry and the alias path for a part.
+struct PlannedMeshAsset {
+    std::string path;
+    std::vector<PlannedMeshRegion> regions;
+    std::vector<PlannedMeshDraw> draws;
+};
+
 struct PlannedResourceExport {
     u32 owner = kRootParent;
     std::string name;
@@ -115,6 +133,10 @@ struct Plan {
 
     std::vector<PlannedFunction> functions;
     std::map<std::string, u32> functionIndex;
+    // Empty draw shells for assets whose only draws are regional. Shared across
+    // plan copies so the entry function still has a stable AST.
+    std::vector<std::shared_ptr<ips::Function>> meshShells;
+    std::vector<PlannedMeshAsset> meshAssets;
 
     // The emitter adds literal constants during emission; the assembler
     // writes the pools. Names were registered during planning.
@@ -170,6 +192,8 @@ private:
     void planParts();
     void planFunctions();
     void registerNames();
+    const ips::Function* meshDrawShell(const ips::Program& owner);
+    void recordMesh();
     void prepareFunction(const std::string& name);
     void prepareFunctionBody(const std::string& name);
 

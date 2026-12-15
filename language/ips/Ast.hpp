@@ -353,6 +353,25 @@ struct InputDecl {
     TokenRange sourceRange{};
 };
 
+// `region head` or `region beard optional` inside `input mesh`.
+struct MeshRegion {
+    std::string name;
+    bool optional = false;
+    SourceLocation location;
+    TokenRange sourceRange{};
+};
+
+// `draw(head)` or `draw(head, width = 32, height = 16)`. The body is checked
+// like `draw` and is not part of the asset's function table.
+struct MeshDraw {
+    std::string region;
+    std::optional<std::uint32_t> width;
+    std::optional<std::uint32_t> height;
+    std::vector<Stmt> body;
+    SourceLocation location;
+    TokenRange sourceRange{};
+};
+
 // `output rect collider` or `output list point pts`
 struct OutputDecl {
     OutputKind kind = OutputKind::Point;
@@ -446,6 +465,10 @@ struct Asset {
     };
     std::vector<Constant> constants;
     std::vector<Function> functions;
+    // Set when this asset contains `input mesh`, even if it declares no regions.
+    bool hasMeshInput = false;
+    std::vector<MeshRegion> meshRegions;
+    std::vector<MeshDraw> meshDraws;
     // Material definitions merged from imported material files.
     std::vector<MaterialDef> materials;
 
@@ -461,6 +484,9 @@ struct Program {
     std::vector<PaletteDecl> materialPalettes;
     std::vector<Asset::Constant> materialConstants;
     bool isMaterialFile = false;
+    // File-local `enable mesh_regions`. It does not apply to imports or importers.
+    bool meshRegions = false;
+    SourceLocation meshDirective{};
     // Import aliases that resolve to material files (not parts).
     std::vector<std::string> materialImportAliases;
     // Owning token/trivia snapshot; compiler and debug printers ignore it.

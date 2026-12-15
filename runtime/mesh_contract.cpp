@@ -1,0 +1,100 @@
+#include "iprop/Validator.hpp"
+
+#include "iprop/Binary.hpp"
+#include "iprop/Constants.hpp"
+
+#include <set>
+#include <string>
+#include <string_view>
+
+namespace iprop {
+namespace {
+
+[[noreturn]] void bad(const Reader& reader, std::string message) {
+    throw FormatError(std::move(message), reader.position(), ErrorReason::InvalidMetadata, ErrorStage::Load);
+}
+
+bool knownAssetPath(const LoadedFile& file, std::string_view path) {
+    if (path.empty()) return true;
+    for (const auto& part : file.code.parts) {
+        if (!part.nameIndex || *part.nameIndex >= file.pool.strings.size()) continue;
+        if (file.pool.strings[*part.nameIndex] == path) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFile& file) {
+    if (section.id != SectionId::Mesh)
+        throw FormatError("not a mesh section", section.offset, ErrorReason::InvalidMetadata);
+    Reader reader = sectionReader(data, section);
+    MeshContract contract;
+    contract.present = true;
+    if (reader.remaining() < 8) bad(reader, "mesh section is truncated");
+    contract.capability = reader.readU32();
+    const u32 assetCount = reader.readU32();
+    if (assetCount == 0) bad(reader, "mesh section names no asset");
+    std::set<std::string> assets;
+    contract.assets.reserve(assetCount);
+    for (u32 i = 0; i < assetCount; ++i) {
+        if (reader.remaining() < 12) bad(reader, "mesh asset record is truncated");
+        const u32 pathIndex = reader.readU32();
+        const u32 regionCount = reader.readU32();
+        const u32 drawCount = reader.readU32();
+        if (pathIndex >= file.pool.strings.size()) bad(reader, "mesh asset path is outside the string pool");
+        MeshAssetContract asset;
+        asset.path = file.pool.strings[pathIndex];
+        if (!knownAssetPath(file, asset.path)) bad(reader, "mesh asset path is not the root or a part");
+        if (!assets.insert(asset.path).second) bad(reader, "duplicate mesh asset");
+        std::set<std::string> regions;
+        asset.regions.reserve(regionCount);
+        for (u32 r = 0; r < regionCount; ++r) {
+            if (reader.remaining() < 8) bad(reader, "mesh region record is truncated");
+            const u32 nameIndex = reader.readU32();
+            const u32 flags = reader.readU32();
+            if (nameIndex >= file.pool.strings.size()) bad(reader, "mesh region name is outside the string pool");
+            if (flags > 1) bad(reader, "mesh region flags must be 0 or 1");
+            const std::string& name = file.pool.strings[nameIndex];
+            if (name.empty()) bad(reader, "mesh region name is empty");
+            if (!regions.insert(name).second) bad(reader, "duplicate mesh region");
+            asset.regions.push_back({name, flags == 1});
+        }
+        asset.draws.reserve(drawCount);
+        for (u32 d = 0; d < drawCount; ++d) {
+            if (reader.remaining() < 12) bad(reader, "mesh draw record is truncated");
+            const u32 nameIndex = reader.readU32();
+            const u32 width = reader.readU32();
+            const u32 height = reader.readU32();
+            if (nameIndex >= file.pool.strings.size()) bad(reader, "mesh draw region is outside the string pool");
+            const std::string& region = file.pool.strings[nameIndex];
+            if (!regions.contains(region)) bad(reader, "mesh draw names a region that was not declared");
+            const bool sized = width != 0 || height != 0;
+            if (sized && (width < 1 || height < 1 || width > kMaxCanvasSide || height > kMaxCanvasSide))
+                bad(reader, "mesh draw size must be from 1 through 16384");
+            MeshDrawContract draw;
+            draw.region = region;
+            if (sized) {
+                draw.width = width;
+                draw.height = height;
+            }
+            asset.draws.push_back(std::move(draw));
+        }
+        contract.assets.push_back(std::move(asset));
+    }
+    if (!reader.empty()) bad(reader, "trailing bytes in mesh section");
+    file.mesh = std::move(contract);
+}
+
+void validateMeshContract(const LoadedFile& file) {
+    const bool section = file.layout.find(SectionId::Mesh) != nullptr;
+    if (section != file.mesh.present)
+        throw FormatError("mesh capability does not match the mesh section", ErrorReason::InvalidMetadata,
+                          ErrorStage::Validate);
+    if (!file.mesh.present) return;
+    if (file.mesh.capability != kMeshRegionsCapability)
+        throw FormatError("unregistered mesh capability id " + std::to_string(file.mesh.capability),
+                          ErrorReason::InvalidMetadata, ErrorStage::Validate);
+}
+
+} // namespace iprop
