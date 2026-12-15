@@ -35,6 +35,8 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
     contract.capability = reader.readU32();
     const u32 assetCount = reader.readU32();
     if (assetCount == 0) bad(reader, "mesh section names no asset");
+    // Counts come from the file: each must fit the bytes left before anything is reserved.
+    if (u64{assetCount} * 12 > reader.remaining()) bad(reader, "mesh asset count exceeds the section");
     std::set<std::string> assets;
     contract.assets.reserve(assetCount);
     for (u32 i = 0; i < assetCount; ++i) {
@@ -42,6 +44,8 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
         const u32 pathIndex = reader.readU32();
         const u32 regionCount = reader.readU32();
         const u32 drawCount = reader.readU32();
+        if (u64{regionCount} * 8 + u64{drawCount} * 12 > reader.remaining())
+            bad(reader, "mesh region or draw count exceeds the section");
         if (pathIndex >= file.pool.strings.size()) bad(reader, "mesh asset path is outside the string pool");
         MeshAssetContract asset;
         asset.path = file.pool.strings[pathIndex];

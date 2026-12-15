@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace iprop;
@@ -333,5 +334,33 @@ TEST_CASE("mesh capability is a registered section and mesh-free files omit it",
         FAIL("unregistered mesh capability was accepted");
     } catch (const FormatError& error) {
         CHECK(std::string(error.what()).find("unregistered") != std::string::npos);
+    }
+}
+
+TEST_CASE("mesh section counts larger than the section are rejected before any reserve", "[mesh-stage2]") {
+    const auto result = compile({{"root.ips", R"(
+        enable mesh_regions;
+        asset t { size 4x4 input mesh { region face; } draw(face) {} draw {} }
+    )"}});
+    REQUIRE(result.succeeded());
+    const auto file = loadFile(result.bytes);
+    const auto* mesh = file.layout.find(SectionId::Mesh);
+    REQUIRE(mesh);
+    const auto clean = expandedBytes(file);
+    // capability, asset count, then the root record: path, region count, draw count.
+    const std::pair<std::size_t, std::string_view> fields[]{
+        {4, "mesh asset count exceeds the section"},
+        {12, "mesh region or draw count exceeds the section"},
+        {16, "mesh region or draw count exceeds the section"},
+    };
+    for (const auto& [field, expected] : fields) {
+        auto bytes = clean;
+        for (std::size_t i = 0; i < 4; ++i) bytes[mesh->offset + field + i] = 0xFF;
+        try {
+            (void)loadFile(bytes);
+            FAIL("a mesh count of 0xFFFFFFFF was accepted");
+        } catch (const FormatError& error) {
+            CHECK(std::string(error.what()).find(expected) != std::string::npos);
+        }
     }
 }
