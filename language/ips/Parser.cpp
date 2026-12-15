@@ -207,6 +207,7 @@ bool ParserImpl::atFeatureDirective() const {
 }
 
 void ParserImpl::parseFeatureDirective(Program& program) {
+    const auto start = pos_;
     const Token enable = advance();
     if (program.meshRegions)
         throw SourceError{enable.location, "duplicate 'enable mesh_regions;' directive"};
@@ -216,6 +217,7 @@ void ParserImpl::parseFeatureDirective(Program& program) {
         throw SourceError{feature.location, "unknown feature '" + feature.text + "'"};
     program.meshRegions = true;
     program.meshDirective = enable.location;
+    program.meshDirectiveRange = {start, pos_};
     meshEnabled_ = true;
 }
 
@@ -292,8 +294,10 @@ void ParserImpl::parseDeclaration(Asset& asset) {
     const auto start = pos_;
     switch (kind()) {
     case TokenKind::KeywordInput:
-        if (atMeshInput()) parseMeshInput(asset);
-        else {
+        if (atMeshInput()) {
+            parseMeshInput(asset);
+            asset.meshInputRange = {start, pos_};
+        } else {
             asset.inputs.push_back(parseInput());
             asset.inputs.back().sourceRange = {start, pos_};
         }
@@ -414,6 +418,7 @@ void ParserImpl::parseMeshInput(Asset& asset) {
         const Token name = expectName("a region name");
         const bool optional = kind() == TokenKind::Identifier && peek().text == "optional";
         if (optional) advance();
+        match(TokenKind::Semi);
         asset.meshRegions.push_back(MeshRegion{name.text, optional, name.location, {regionStart, pos_}});
     }
     advance(); // '}'

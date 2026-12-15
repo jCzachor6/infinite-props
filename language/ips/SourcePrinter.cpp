@@ -491,11 +491,20 @@ public:
     std::string print(const Program& program) {
         program_ = &program;
         out_.source(program.sourceTokens);
+        // The directive keeps its place among the imports.
+        bool directive = program.meshRegions;
+        const auto enable = [&] {
+            SourceOutput::Scope range(out_, program.meshDirectiveRange, false);
+            out_ << "enable mesh_regions"; out_.finishRange(); out_ << '\n'; range.close();
+            directive = false;
+        };
         for (const auto& import : program.imports) {
+            if (directive && program.meshDirectiveRange.begin < import.sourceRange.begin) enable();
             SourceOutput::Scope range(out_, import.sourceRange, false);
             out_ << "import " << import.alias << " from " << quoteSource(import.path); out_.finishRange(); out_ << '\n'; range.close();
         }
-        if (!program.imports.empty()) out_ << '\n';
+        if (directive) enable();
+        if (!program.imports.empty() || program.meshRegions) out_ << '\n';
         if (program.isMaterialFile) {
             materialFile(program);
             return out_.str();
@@ -522,6 +531,17 @@ public:
             out_ << "  input " << (input.type == InputType::U32 ? "u32" : typeName(valueTypeOf(input.type)))
                  << ' ' << input.name << " = "; expression(*input.defaultValue); out_.finishRange(); out_ << '\n'; range.close();
         }
+        if (asset.hasMeshInput) {
+            indent(1); SourceOutput::Scope range(out_, asset.meshInputRange, false);
+            out_ << "input mesh {\n";
+            for (const auto& region : asset.meshRegions) {
+                indent(2); SourceOutput::Scope regionRange(out_, region.sourceRange, true);
+                out_ << "region " << region.name << (region.optional ? " optional" : "");
+                out_.finishRange(); out_ << '\n'; regionRange.close();
+            }
+            indent(2); out_.prepare(TokenKind::RBrace);
+            indent(1); out_ << '}'; out_.finishRange(); out_ << '\n'; range.close();
+        }
         for (const auto& output : asset.outputs) {
             indent(1); SourceOutput::Scope range(out_, output.sourceRange, false);
             const char* kinds[] = {"point", "rect", "circle", "mask", "layer", "part"};
@@ -546,7 +566,22 @@ public:
             }
             out_ << ']'; out_.finishRange(); out_ << '\n'; range.close();
         }
+        // Regional draws stay in source order among the functions.
+        std::size_t regional = 0;
+        const auto regionalDraw = [&] {
+            const auto& draw = asset.meshDraws[regional++];
+            out_ << '\n';
+            indent(1); SourceOutput::Scope range(out_, draw.sourceRange, false);
+            out_ << "draw(" << draw.region;
+            if (draw.width && draw.height)
+                out_ << ", width = " << *draw.width << ", height = " << *draw.height;
+            out_ << ')';
+            block(draw.body, 1); out_.finishRange(); out_ << '\n'; range.close();
+        };
         for (const auto& function : asset.functions) {
+            while (regional < asset.meshDraws.size() &&
+                   asset.meshDraws[regional].sourceRange.begin < function.sourceRange.begin)
+                regionalDraw();
             out_ << '\n';
             indent(1); SourceOutput::Scope range(out_, function.sourceRange, false);
             if (function.name == "draw" && (!function.params.empty() || function.returnType))
@@ -566,6 +601,7 @@ public:
             }
             block(function.body, 1); out_.finishRange(); out_ << '\n'; range.close();
         }
+        while (regional < asset.meshDraws.size()) regionalDraw();
         indent(1); out_.prepare(TokenKind::RBrace);
         indent(0); out_ << "}\n";
         assetRange.close();

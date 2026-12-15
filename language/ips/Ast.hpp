@@ -467,6 +467,7 @@ struct Asset {
     std::vector<Function> functions;
     // Set when this asset contains `input mesh`, even if it declares no regions.
     bool hasMeshInput = false;
+    TokenRange meshInputRange{};
     std::vector<MeshRegion> meshRegions;
     std::vector<MeshDraw> meshDraws;
     // Material definitions merged from imported material files.
@@ -487,6 +488,7 @@ struct Program {
     // File-local `enable mesh_regions`. It does not apply to imports or importers.
     bool meshRegions = false;
     SourceLocation meshDirective{};
+    TokenRange meshDirectiveRange{};
     // Import aliases that resolve to material files (not parts).
     std::vector<std::string> materialImportAliases;
     // Owning token/trivia snapshot; compiler and debug printers ignore it.

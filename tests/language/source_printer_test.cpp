@@ -474,3 +474,64 @@ TEST_CASE("long trailing comments survive reordered nested named calls") {
     CHECK(ips::formatProgram(ips::parse(ips::formatProgram(roundtrip))) == formatted);
     CHECK(stripDebug(compileProgram(original, {})) == stripDebug(compileProgram(roundtrip, {})));
 }
+
+TEST_CASE("formatting keeps the mesh directive, the mesh contract and regional draws", "[format]") {
+    const auto program = ips::parse(R"(// lead
+enable mesh_regions // why
+asset t { size 4x4
+  draw(face, height=8, width=16) { pixel(0,0,#fff) }
+  input mesh { region face; // the face
+    region beard optional }
+  draw { pixel(1,1,#000) }
+  draw(beard) { /* short */ pixel(2,2,#f00) }
+  helper() { return; }
+})");
+    const std::string expected = "// lead\n"
+                                 "enable mesh_regions // why\n"
+                                 "\n"
+                                 "asset t {\n"
+                                 "  size 4x4\n"
+                                 "  input mesh {\n"
+                                 "    region face; // the face\n"
+                                 "    region beard optional\n"
+                                 "  }\n"
+                                 "\n"
+                                 "  draw(face, width = 16, height = 8) {\n"
+                                 "    pixel(0, 0, #ffffff)\n"
+                                 "  }\n"
+                                 "\n"
+                                 "  draw {\n"
+                                 "    pixel(1, 1, #000000)\n"
+                                 "  }\n"
+                                 "\n"
+                                 "  draw(beard) { /* short */ \n"
+                                 "    pixel(2, 2, #ff0000)\n"
+                                 "  }\n"
+                                 "\n"
+                                 "  helper() {\n"
+                                 "    return;\n"
+                                 "  }\n"
+                                 "}\n";
+    const auto formatted = ips::formatProgram(program);
+    CHECK(formatted == expected);
+    const auto reparsed = ips::parse(formatted);
+    CHECK(ips::formatProgram(reparsed) == formatted);
+    ips::checkAsset(program, {});
+    ips::checkAsset(reparsed, {});
+    CHECK(stripDebug(compileProgram(program, {})) == stripDebug(compileProgram(reparsed, {})));
+}
+
+TEST_CASE("the mesh directive keeps its place among the imports", "[format]") {
+    for (const std::string_view source : {"import p from \"p.ips\"\nenable mesh_regions\nasset t { size 4x4 draw {} }",
+                                          "enable mesh_regions\nimport p from \"p.ips\"\nasset t { size 4x4 draw {} }"}) {
+        INFO(source);
+        const auto formatted = ips::formatProgram(ips::parse(source));
+        const auto directive = formatted.find("enable mesh_regions\n");
+        const auto import = formatted.find("import p from \"p.ips\"\n");
+        REQUIRE(directive != std::string::npos);
+        REQUIRE(import != std::string::npos);
+        CHECK((directive < import) == source.starts_with("enable"));
+        CHECK(formatted.find("\n\nasset t {") != std::string::npos);
+        CHECK(ips::formatProgram(ips::parse(formatted)) == formatted);
+    }
+}

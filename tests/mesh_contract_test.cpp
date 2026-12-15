@@ -364,3 +364,26 @@ TEST_CASE("mesh section counts larger than the section are rejected before any r
         }
     }
 }
+
+TEST_CASE("a regional draw uses materials like draw", "[mesh-stage2]") {
+    const char* bark = R"(material Bark { base = #5a4230; edge = color.mix(base, #000000, 0.5) })";
+    const char* body = R"({
+            m = bark.Bark()
+            trim(m)
+            pixel(1, 1, m.edge)
+        })";
+    const auto source = [&](const std::string& target) {
+        return std::string(R"(enable mesh_regions;
+        import bark from "bark.ips";
+        asset t { size 4x4
+          input mesh { region head; }
+          )") + target + body + R"(
+          draw {}
+          trim(m: bark.Bark) { pixel(0, 0, m.base) }
+        })";
+    };
+    for (const std::string target : {"draw(head) ", "draw(head, width = 8, height = 8) "}) {
+        INFO(target);
+        accepted({{"root.ips", source(target)}, {"bark.ips", bark}});
+    }
+}

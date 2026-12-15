@@ -621,6 +621,13 @@ void expandMaterials(Program& program) {
         fn.params = std::move(params);
         fn.body = expander.transformStmts(fn.body);
     }
+    // A regional draw body is expanded like `draw`: no parameters, its own locals.
+    for (auto& draw : program.asset.meshDraws) {
+        expander.vars.clear();
+        expander.parameters.clear();
+        expander.nextTemporary = 0;
+        draw.body = expander.transformStmts(draw.body);
+    }
     program.asset.materials.clear();
 }
 
