@@ -35,3 +35,6 @@ format; a runtime without it rejects them at load.
 `IPROP_CAP_MATERIAL_MAPS` advertises the
 [material maps](c-api-aux-images.md#reading-a-material-map), image kinds 2
 and up, in the same queries. A client that does not know a kind skips it.
+`IPROP_CAP_MESH_REGIONS` advertises [mesh regions](c-api-mesh.md): the
+`iprop_program_mesh_*` contract queries and `iprop_generate_mesh` with the
+sized `iprop_mesh_ex` descriptor.

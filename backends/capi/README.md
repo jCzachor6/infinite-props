@@ -16,7 +16,9 @@ normal map of a prop that declares `output normal`;
 does not. `IPROP_CAP_MATERIAL_MAPS` adds the
 [material maps](../../docs/c-api-aux-images.md#reading-a-material-map) of a
 prop (kinds 2 and up), after its normal map; a client that does not know a
-kind skips it.
+kind skips it. `IPROP_CAP_MESH_REGIONS` advertises
+[mesh regions](../../docs/c-api-mesh.md): `iprop_generate_mesh` paints the
+named regions of a host mesh into the image.
 On Windows the static archive is named `ipropc_static` to avoid colliding
 with the DLL's import library. Shared consumers use the header's DLL import
 annotations; static consumers define `IPROP_CAPI_STATIC` (the CMake target
@@ -137,6 +139,10 @@ C++ linker, while its source is still compiled as C99.
   `iprop_program_aux_image_count/get` list what a program declares, and
   `iprop_generate_derived_normal` adds an opt-in derived normal image. See
   [auxiliary images](../../docs/c-api-aux-images.md).
+- `iprop_program_mesh_contract`, `iprop_program_mesh_region_get` and
+  `iprop_program_mesh_draw_get` — the root's mesh regions and draws under
+  `IPROP_CAP_MESH_REGIONS`; `iprop_generate_mesh` generates through a host
+  mesh. See [mesh regions](../../docs/c-api-mesh.md).
 
 - `iprop_result_output_count/get/find` — every generated slot in original
   global order, exact owner/name lookup and sized views of legacy pointers.

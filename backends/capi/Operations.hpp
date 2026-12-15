@@ -5,6 +5,7 @@
 #include "Options.hpp"
 
 #include <span>
+#include <vector>
 
 namespace iprop::capi {
 
@@ -39,5 +40,15 @@ void generateProgram(const iprop_program& program, const GenerationInputs& input
 iprop_program_info_ex programInfo(const iprop_program& program) noexcept;
 iprop_meta legacyMeta(const iprop_program& program) noexcept;
 iprop_image resultImage(const iprop_result& result) noexcept;
+
+// A host mesh copied out of the caller's descriptor before generation; the
+// indices and region names stay borrowed for the call.
+struct MeshCopy {
+    std::vector<Vec2> uvs;
+    std::vector<std::vector<mesh::RegionTriangle>> triangles;
+    std::vector<mesh::Region> regions;
+    mesh::Input input;
+};
+CallOutcome readMesh(const iprop_mesh_ex* mesh, MeshCopy& copy);
 
 } // namespace iprop::capi

@@ -1,0 +1,52 @@
+# Mesh regions
+
+A prop whose root asset declares `input mesh` paints named regions of a host
+mesh: each `draw(region)` draws on a canvas of its own, and the runtime maps
+that canvas into the image through the region's triangles. The image is the
+atlas the mesh's global UVs address. See the
+[mesh contract](../spec/format.md#37-mesh-region-contracts) for the exact
+rules. `IPROP_CAP_MESH_REGIONS` (bit 24) advertises everything below.
+
+## What a program declares
+
+`iprop_program_mesh_contract` tells whether the root has a contract and how
+many regions and draws it has. `iprop_program_mesh_region_get` reports a
+region's name and whether it is optional, and `iprop_program_mesh_draw_get` a
+draw's region index and canvas size, both in source order. A width and height
+of zero mean the draw takes the image's size. Names are byte-counted UTF-8
+borrowed from the program.
+
+## Generating through a mesh
+
+```c
+iprop_mesh_triangle face[] = {{0, {0, 0, 1, 0, 1, 1}}, {1, {0, 0, 1, 1, 0, 1}}};
+iprop_mesh_region regions[] = {{{"face", 4}, face, 2}};
+iprop_mesh_ex mesh;
+iprop_mesh_ex_init(&mesh, sizeof(mesh));
+mesh.indices = indices;       /* three vertex indices per triangle */
+mesh.index_count = 6;
+mesh.global_uvs = uvs;        /* one (u, v) per index, in index order */
+mesh.regions = regions;
+mesh.region_count = 1;
+iprop_generate_mesh(program, &options, NULL, NULL, NULL, &mesh, &result, &error);
+```
+
+A region names its triangles by their place in the index buffer, each with
+the (u, v) of its three corners on the region's canvas. UV (0, 0) is the
+top-left corner and v grows downward. The two leaf records,
+`iprop_mesh_triangle` and `iprop_mesh_region`, are frozen; `iprop_mesh_ex` is
+a sized descriptor. Every buffer is borrowed for the call and never written.
+
+Before any program code runs, a required region must be supplied with
+triangles, an optional one that is missing or empty skips its draws, a
+supplied region the program does not declare is ignored, and two different
+triangles of drawn regions must not cover one texel. A malformed mesh, a
+missing required region, an overlap, or a mesh given to a program without a
+contract fails as `IPROP_EX_E_ARGUMENT` at the `IPROP_STAGE_ARGUMENTS` stage.
+A NULL mesh behaves as `iprop_generate_derived_normal`, and every other
+generation entry generates a mesh program as if the host supplied no region,
+so a required region fails there.
+
+The result is that of any generation. A regional draw can paint the value and
+colour [material maps](language/material-maps.md#regions) over its region; a
+derived normal map is derived from the finished image.
