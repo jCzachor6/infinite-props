@@ -39,7 +39,7 @@ output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
 palette       = "palette", name, "=", "[", [ expressions ], "]", [ ";" ] ;
 asset_constant = "const", value_type, name, "=", expression, [ ";" ] ;  (* reserved "const" *)
 draw          = "draw", block ;
-regional_draw = "draw", "(", name, [ ",", draw_size ], ")", block ;  (* entry asset only; name is one of its regions; body matches draw but writes no output *)
+regional_draw = "draw", "(", name, [ ",", draw_size ], ")", block ;  (* entry asset only; name is one of its regions; body matches draw; of its outputs it assigns only value and colour maps *)
 draw_size     = draw_axis, "=", integer, ",", draw_axis, "=", integer, [ "," ] ;  (* width and height, either order, each 1..16384 *)
 draw_axis     = "width" | "height" ;
 helper        = name, "(", [ parameters ], ")", [ "->", (value_type | "seed") ], block ;

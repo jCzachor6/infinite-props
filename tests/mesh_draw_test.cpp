@@ -498,11 +498,13 @@ TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]")
 
 namespace {
 
-GenerationResult generateAll(const std::vector<u8>& bytes, const mesh::Input* input, u32 seed = 7) {
+GenerationResult generateAll(const std::vector<u8>& bytes, const mesh::Input* input, u32 seed = 7, u32 size = 0) {
     const auto file = loadFile(bytes);
     validate(file);
     GenerationInputs inputs;
     inputs.seed = seed;
+    inputs.sizeX = size;
+    inputs.sizeY = size;
     inputs.mesh = input;
     VM vm(file, inputs);
     vm.run();
@@ -534,15 +536,21 @@ TEST_CASE("a regional draw paints maps as draw does through an identity mapping"
     host.side = 16.f;
     host.quad({"all"}, 0, 0, 16, 16);
     const auto input = host.input();
-    const auto mapped = generateAll(regional, &input);
-    const auto drawn = generateAll(global, nullptr);
-    REQUIRE(mapped.images.size() == 3);
-    REQUIRE(drawn.images.size() == 3);
-    for (std::size_t i = 0; i < drawn.images.size(); ++i) {
-        INFO("image " << i);
-        CHECK(mapped.images[i].kind == drawn.images[i].kind);
-        CHECK(mapped.images[i].name == drawn.images[i].name);
-        CHECK(mapped.images[i].image.pixels == drawn.images[i].image.pixels);
+    // At the asset's size and scaled up by a size override.
+    for (const u32 size : {0u, 32u, 24u}) {
+        INFO("size " << size);
+        const auto mapped = generateAll(regional, &input, 7, size);
+        const auto drawn = generateAll(global, nullptr, 7, size);
+        REQUIRE(mapped.images.size() == 3);
+        REQUIRE(drawn.images.size() == 3);
+        CHECK(mapped.image.pixels == drawn.image.pixels);
+        for (std::size_t i = 0; i < drawn.images.size(); ++i) {
+            INFO("image " << i);
+            CHECK(mapped.images[i].kind == drawn.images[i].kind);
+            CHECK(mapped.images[i].name == drawn.images[i].name);
+            CHECK(mapped.images[i].image.width == drawn.images[i].image.width);
+            CHECK(mapped.images[i].image.pixels == drawn.images[i].image.pixels);
+        }
     }
 }
 

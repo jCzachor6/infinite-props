@@ -20,15 +20,45 @@ static int load(const char* path, iprop_program** program) {
  * carrying the matching corner of the region's whole canvas. */
 static void quad(iprop_mesh_triangle* out, uint32_t first, float* uvs, float x0, float x1) {
     static const float local[2][6] = {{0, 0, 1, 0, 1, 1}, {0, 0, 1, 1, 0, 1}};
-    const float global[2][6] = {{x0, 0, x1, 0, x1, 1}, {x0, 0, x1, 1, x0, 1}};
+    /* Global u per corner: 0 is x0 and 1 is x1; v is the local v. */
+    static const int right[2][3] = {{0, 1, 1}, {0, 1, 0}};
     int t, c;
     for (t = 0; t < 2; ++t) {
         out[t].triangle_index = first + (uint32_t)t;
-        for (c = 0; c < 6; ++c) {
-            out[t].local_uv[c] = local[t][c];
-            uvs[(first + (uint32_t)t) * 6 + (uint32_t)c] = global[t][c];
+        for (c = 0; c < 6; ++c) out[t].local_uv[c] = local[t][c];
+        for (c = 0; c < 3; ++c) {
+            uvs[(first + (uint32_t)t) * 6 + (uint32_t)c * 2] = right[t][c] ? x1 : x0;
+            uvs[(first + (uint32_t)t) * 6 + (uint32_t)c * 2 + 1] = local[t][c * 2 + 1];
         }
     }
+}
+
+/* A mesh section with a capability this runtime does not know (spec format
+ * §37) fails validation as a format error, as an unknown section does. The
+ * fixture is uncompressed; its capability is the first field of section 12. */
+static int unregistered(const char* path) {
+    uint8_t* bytes; size_t length;
+    uint32_t sections, s, patched = 0;
+    char message[200];
+    iprop_error_ex error;
+    iprop_program* program = NULL;
+    CHECK(read_fixture(path, &bytes, &length) == 0);
+    CHECK((read_u32(bytes + 8) & 2) == 0);
+    sections = read_u32(bytes + 12);
+    for (s = 0; s < sections; ++s)
+        if (read_u32(bytes + 20 + s * 12) == 12) {
+            CHECK(read_u32(bytes + read_u32(bytes + 24 + s * 12)) == 1);
+            write_u32(bytes + read_u32(bytes + 24 + s * 12), 2);
+            patched = 1;
+        }
+    CHECK(patched);
+    CHECK(iprop_error_ex_init(&error, sizeof(error)) == IPROP_EX_OK);
+    error.message_buffer = message; error.message_capacity = sizeof(message);
+    CHECK(iprop_program_load_ex(bytes, (uint64_t)length, &program, &error) == IPROP_EX_E_FORMAT && program == NULL);
+    CHECK(error.reason == IPROP_REASON_INVALID_METADATA && error.stage == IPROP_STAGE_VALIDATE);
+    CHECK(strstr(message, "unregistered mesh capability id 2") != NULL);
+    free(bytes);
+    return 0;
 }
 
 /* Runs generate_mesh and expects an argument error whose message holds `text`. */
@@ -69,6 +99,7 @@ int main(int argc, char** argv) {
     char message[200];
     CHECK(argc == 3);
     CHECK(IPROP_CAP_MESH_REGIONS == (UINT64_C(1) << 24) && sizeof(iprop_mesh_triangle) == 28);
+    CHECK(unregistered(argv[1]) == 0);
     CHECK(iprop_library_info_ex_init(&library, sizeof(library)) == IPROP_EX_OK);
     CHECK(iprop_library_query(&library) == IPROP_EX_OK && (library.capabilities & IPROP_CAP_MESH_REGIONS) != 0);
     CHECK(load(argv[1], &panel) == 0 && load(argv[2], &plain) == 0);

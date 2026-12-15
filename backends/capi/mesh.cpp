@@ -165,8 +165,10 @@ iprop_status_ex iprop_program_mesh_draw_get(const iprop_program* program, uint32
         if (contract == nullptr || draw_index >= contract->draws.size())
             return CallOutcome::argument("mesh draw index is out of range");
         const auto& draw = contract->draws[draw_index];
+        // Validation rejects a draw of an undeclared region; stay in bounds anyway.
         uint32_t region = 0;
-        while (contract->regions[region].name != draw.region) ++region; // validation names a declared region
+        while (region < contract->regions.size() && contract->regions[region].name != draw.region) ++region;
+        if (region == contract->regions.size()) return CallOutcome::argument("mesh draw names an undeclared region");
         writeField(out, capacity, offsetof(iprop_mesh_draw_info_ex, draw_index), draw_index);
         writeField(out, capacity, offsetof(iprop_mesh_draw_info_ex, region_index), region);
         writeField(out, capacity, offsetof(iprop_mesh_draw_info_ex, width), draw.width.value_or(0));

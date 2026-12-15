@@ -119,7 +119,7 @@ add_dependencies(capi_golden capi_maps_fixture)
 
 set(mesh_fixture ${golden}/mesh-regions.iprop)
 add_custom_command(OUTPUT ${mesh_fixture}
-    COMMAND $<TARGET_FILE:ipc> ${CMAKE_SOURCE_DIR}/backends/test/binding-mesh.ips -o ${mesh_fixture}
+    COMMAND $<TARGET_FILE:ipc> ${CMAKE_SOURCE_DIR}/backends/test/binding-mesh.ips --no-compress -o ${mesh_fixture}
     DEPENDS ipc ${CMAKE_SOURCE_DIR}/backends/test/binding-mesh.ips)
 add_custom_target(capi_mesh_fixture DEPENDS ${mesh_fixture})
 add_dependencies(capi_golden capi_mesh_fixture)

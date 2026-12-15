@@ -507,7 +507,8 @@ Ref<Image> IpropAsset::generate(int64_t seed, int64_t width, int64_t height, con
                 region.get("triangles", Variant()).get_type() != Variant::PACKED_INT32_ARRAY ||
                 region.get("uvs", Variant()).get_type() != Variant::PACKED_FLOAT32_ARRAY)
                 return invalid("a mesh region needs name (String), triangles (PackedInt32Array) and uvs (PackedFloat32Array)");
-            const CharString name = String(region["name"]).utf8();
+            const String regionName = region["name"];
+            const CharString name = regionName.utf8();
             const PackedInt32Array triangles = region["triangles"];
             const PackedFloat32Array local = region["uvs"];
             iprop::backend::HostMeshRegion copied{std::string(name.get_data(), static_cast<std::size_t>(name.length())), {}, {}};
