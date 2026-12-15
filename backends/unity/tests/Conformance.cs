@@ -16,6 +16,7 @@ static class Conformance
         ExecutionControls(path);
         NormalMaps(path);
         MaterialMaps(path);
+        MeshRegions(path);
         if (args.Length > 1) InfiniteProps.Tests.PixelCorpus.Run(args[1]);
         var program = new Program(File.ReadAllBytes(Path.Combine(path, "bindings.iprop")));
         Require(program.Metadata.Width == 8 && program.Metadata.Height == 4 && program.Metadata.OriginX == 2, "metadata");
@@ -134,6 +135,50 @@ static class Conformance
         (ImageKind.Anisotropy, "anisotropy", "strands"),
     };
     // Material maps (spec/maps.md) against the CLI-rendered shared fixture.
+    // Mesh regions (spec format §37) on the shared binding-mesh fixture: the
+    // contract, pinned pixels through two half-image quads and the argument errors.
+    static void MeshRegions(string path)
+    {
+        Func<string, byte[]> load = name => File.ReadAllBytes(Path.Combine(path, name));
+        float[] canvas = { 0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1 };
+        Func<float, float, float[]> quad = (x0, x1) => new[] { x0, 0, x1, 0, x1, 1, x0, 0, x1, 1, x0, 1 };
+        Func<float, HostMesh> hostMesh = rightFrom => new HostMesh(Enumerable.Range(0, 12).Select(i => (uint)i).ToArray(),
+            quad(0, 0.5f).Concat(quad(rightFrom, rightFrom + 0.5f)).ToArray(),
+            new[] { new HostMeshRegion("left", new uint[] { 0, 1 }, canvas), new HostMeshRegion("right", new uint[] { 2, 3 }, canvas) });
+        Action<Program, HostMesh, string> refused = (program, mesh, text) =>
+        {
+            try { program.Generate(mesh: mesh); throw new Exception("expected a failure: " + text); }
+            catch (IpropException failure)
+            {
+                Require(failure.Status == 4 && failure.Stage == 3 && failure.Message.Contains(text), text + ": " + failure.Message);
+            }
+        };
+        using (var program = new Program(load("binding-mesh.iprop")))
+        {
+            var contract = program.Mesh;
+            Require(contract != null && contract.Regions.Select(r => (r.Name, r.Optional)).SequenceEqual(new[] { ("left", false), ("right", true) }), "the regions");
+            Require(contract.Draws.Select(d => (d.Region, d.Width, d.Height)).SequenceEqual(new[] { (0u, 0u, 0u), (1u, 2u, 2u) }), "the draws");
+            var result = program.Generate(3, mesh: hostMesh(0.5f));
+            var rough = result.Image(ImageKind.Roughness);
+            Require(result.Width == 8 && result.Height == 4 && rough != null, "the image and its roughness map");
+            for (var y = 0; y < 4; ++y)
+                for (var x = 0; x < 8; ++x)
+                {
+                    var at = (y * 8 + x) * 4;
+                    Require(result.Rgba.Skip(at).Take(4).SequenceEqual(x < 4 ? new byte[] { 255, 0, 0, 255 } : new byte[] { 0, 255, 0, 255 }), $"pixel {x},{y}");
+                    Require(rough.Rgba.Skip(at).Take(4).SequenceEqual(x < 4 ? new byte[] { 0x40, 0x40, 0x40, 255 } : new byte[] { 255, 255, 255, 255 }), $"roughness {x},{y}");
+                }
+            refused(program, null, "mesh region 'left' is required but was not supplied");
+            refused(program, hostMesh(0), "cover the same atlas texel");
+        }
+        using (var program = new Program(load("bindings.iprop")))
+        {
+            Require(program.Mesh == null, "no contract");
+            refused(program, hostMesh(0.5f), "input mesh");
+        }
+        Console.WriteLine("C# mesh regions: PASS contract, pinned pixels and roughness, argument errors");
+    }
+
     static void MaterialMaps(string path)
     {
         Func<string, byte[]> load = name => File.ReadAllBytes(Path.Combine(path, name));

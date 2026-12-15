@@ -5,6 +5,7 @@ from enum import IntEnum
 from pathlib import Path
 import struct
 from threading import RLock
+from typing import Sequence
 import weakref
 
 from . import _native as n
@@ -12,7 +13,8 @@ from ._native import IpropError
 
 __all__ = ["Program", "Color", "F32", "U32", "I32", "Input", "Metadata", "Output", "OutputKind", "Statistics", "GeneratedImage", "IpropError",
     "Point", "PartSnapshot", "Resource", "Ring", "Region", "CancellationToken",
-    "AuxiliaryImage", "DeclaredImage", "DerivedNormal", "ImageKind", "ImageSource"]
+    "AuxiliaryImage", "DeclaredImage", "DerivedNormal", "ImageKind", "ImageSource",
+    "HostMesh", "HostMeshRegion", "MeshContract", "MeshRegionInfo", "MeshDraw"]
 
 
 def _integer(value, minimum, maximum):
@@ -264,6 +266,72 @@ class DerivedNormal:
 
 
 @dataclass(frozen=True)
+class HostMeshRegion:
+    """A named region of a host mesh: its triangles' places in the index
+    buffer and, six per triangle, the (u, v) of their corners on the region's
+    canvas. UV (0, 0) is the top-left corner and v grows downward."""
+    name: str
+    triangles: Sequence[int]
+    uvs: Sequence[float]
+
+
+@dataclass(frozen=True)
+class HostMesh:
+    """A host mesh: three vertex indices per triangle and one global (u, v)
+    per index, in index order, addressing the generated image."""
+    indices: Sequence[int]
+    uvs: Sequence[float]
+    regions: Sequence[HostMeshRegion] = ()
+
+
+@dataclass(frozen=True)
+class MeshRegionInfo:
+    name: str
+    optional: bool
+
+
+@dataclass(frozen=True)
+class MeshDraw:
+    """A regional draw: its region's index and canvas size (0 x 0: the image's)."""
+    region: int
+    width: int
+    height: int
+
+
+@dataclass(frozen=True)
+class MeshContract:
+    """The regions a program paints and its regional draws, in source order."""
+    regions: tuple[MeshRegionInfo, ...]
+    draws: tuple[MeshDraw, ...]
+
+
+def _mesh(mesh):
+    """The C descriptor of a HostMesh and the ctypes storage it borrows."""
+    if len(mesh.uvs) != 2 * len(mesh.indices):
+        raise ValueError("A mesh needs two UVs per index")
+    keep = []
+    records = (n.MeshRegion * len(mesh.regions))()
+    for record, region in zip(records, mesh.regions):
+        if len(region.uvs) != 6 * len(region.triangles):
+            raise ValueError("A mesh region needs six UVs per triangle")
+        triangles = (n.MeshTriangle * len(region.triangles))()
+        for t, triangle in enumerate(triangles):
+            triangle.triangle_index = _integer(region.triangles[t], 0, 0xffffffff)
+            triangle.local_uv[:] = region.uvs[6 * t:6 * t + 6]
+        name = region.name.encode("utf-8")
+        buffer = c.create_string_buffer(name)
+        keep += [triangles, buffer]
+        record.name = n.View(c.addressof(buffer), len(name))
+        record.triangles, record.triangle_count = triangles, len(triangles)
+    indices = (c.c_uint32 * len(mesh.indices))(*(_integer(index, 0, 0xffffffff) for index in mesh.indices))
+    uvs = (c.c_float * len(mesh.uvs))(*mesh.uvs)
+    descriptor = n.sized(n.Mesh)
+    descriptor.indices, descriptor.index_count, descriptor.global_uvs = indices, len(mesh.indices), uvs
+    descriptor.regions, descriptor.region_count = records, len(records)
+    return descriptor, (keep, records, indices, uvs)
+
+
+@dataclass(frozen=True)
 class AuxiliaryImage:
     """An image published beside the main one, owned by this result.
 
@@ -380,6 +448,20 @@ class Program:
                 if declared.kind in _IMAGE_KINDS:
                     images.append(DeclaredImage(declared.image_index, ImageKind(declared.kind), n.text(declared.name)))
             self.images = tuple(images)
+            contract = n.sized(n.MeshContract)
+            self._native.call("program_mesh_contract", self._handle, c.byref(contract))
+            self.mesh = None
+            if contract.has_contract:
+                regions, draws = [], []
+                for index in range(contract.region_count):
+                    region = n.sized(n.MeshRegionInfo)
+                    self._native.call("program_mesh_region_get", self._handle, index, c.byref(region))
+                    regions.append(MeshRegionInfo(n.text(region.name), bool(region.optional)))
+                for index in range(contract.draw_count):
+                    draw = n.sized(n.MeshDrawInfo)
+                    self._native.call("program_mesh_draw_get", self._handle, index, c.byref(draw))
+                    draws.append(MeshDraw(draw.region_index, draw.width, draw.height))
+                self.mesh = MeshContract(tuple(regions), tuple(draws))
         except BaseException:
             self.close()
             raise
@@ -399,9 +481,10 @@ class Program:
     def cancellation_token(self):
         return CancellationToken(_native=self._native)
 
-    def generate(self, seed=0, *, inputs=None, width=0, height=0, cancellation=None, derive_normal=None):
+    def generate(self, seed=0, *, inputs=None, width=0, height=0, cancellation=None, derive_normal=None, mesh=None):
         """Generate one image. derive_normal=True (or a DerivedNormal) asks the
-        runtime for a normal map when the program publishes none of its own."""
+        runtime for a normal map when the program publishes none of its own.
+        mesh (a HostMesh) paints the regions of a program whose mesh is not None."""
         for number in (seed, width, height):
             _integer(number, 0, 0xffffffff)
         if derive_normal is True:
@@ -410,6 +493,9 @@ class Program:
             derive_normal = None
         if derive_normal is not None and not isinstance(derive_normal, DerivedNormal):
             raise TypeError("derive_normal must be a bool or a DerivedNormal")
+        if mesh is not None and not isinstance(mesh, HostMesh):
+            raise TypeError("mesh must be a HostMesh")
+        descriptor, _storage = _mesh(mesh) if mesh is not None else (None, None)
         if cancellation is not None and (not isinstance(cancellation, CancellationToken) or
                 cancellation._native.library._handle != self._native.library._handle):
             raise ValueError("Cancellation token must use this runtime library")
@@ -449,8 +535,9 @@ class Program:
                     request.depth, request.rounding, request.detail = (
                         derive_normal.depth, derive_normal.rounding, derive_normal.detail)
                 result = c.c_void_p()
-                self._native.call("generate_derived_normal", self._handle, c.byref(options), parameters, c.byref(limits),
-                                  c.byref(request) if request is not None else None, c.byref(result))
+                self._native.call("generate_mesh", self._handle, c.byref(options), parameters, c.byref(limits),
+                                  c.byref(request) if request is not None else None,
+                                  c.byref(descriptor) if descriptor is not None else None, c.byref(result))
                 try:
                     return self._read_result(result)
                 finally:

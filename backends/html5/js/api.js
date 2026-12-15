@@ -19,6 +19,12 @@
 // map in kind order (IMAGE_ROUGHNESS, IMAGE_METALLIC, IMAGE_AO,
 // IMAGE_EMISSION); find one with
 // `result.images.find(image => image.kind === iprop.IMAGE_ROUGHNESS)`.
+// `mesh` paints the regions of a program that declares `input mesh`:
+// { indices, uvs, regions: [{ name, triangles, uvs }] } with three indices per
+// triangle, one (u, v) per index, and per region its triangles' places in the
+// index buffer with six local UVs each. meshContract(bytes) lists what the
+// program declares: { regions: [{name, optional}], draws: [{region, width,
+// height}] }, or null.
 
 (function (root, factory) {
     if (typeof module === "object" && module.exports) {
@@ -39,7 +45,7 @@
             .then(function (Module) {
                 function generate(fileBytes, inputs) {
                     inputs = inputs || {};
-                    const allowed = new Set(["seed", "sizeX", "sizeY", "uniforms", "signal", "cancelFlag", "deriveNormal"]);
+                    const allowed = new Set(["seed", "sizeX", "sizeY", "uniforms", "signal", "cancelFlag", "deriveNormal", "mesh"]);
                     for (const name of Object.keys(inputs)) {
                         if (!allowed.has(name)) throw new Error("unknown generation option '" + name + "'");
                     }
@@ -51,12 +57,14 @@
                     const controls = ["signal", "cancelFlag"];
                     const controlled = controls.some(name => Object.prototype.hasOwnProperty.call(inputs, name));
                     const derive = inputs.deriveNormal != null && inputs.deriveNormal !== false;
-                    if (controlled || derive) {
+                    const meshed = inputs.mesh != null;
+                    if (controlled || derive || meshed) {
                         args.push(inputs.uniforms);
                         const execution = {};
                         for (const name of controls) if (inputs[name] !== undefined) execution[name] = inputs[name];
                         args.push(controlled ? execution : undefined);
-                        if (derive) args.push(inputs.deriveNormal);
+                        if (derive || meshed) args.push(derive ? inputs.deriveNormal : null);
+                        if (meshed) args.push(inputs.mesh);
                     } else if (inputs.uniforms) args.push(inputs.uniforms);
                     const result = Module.generate.apply(Module, args);
                     const images = result.images || [];
@@ -85,7 +93,9 @@
                         new ImageData(clamped, result.width, result.height), 0, 0);
                 }
 
-                const api = { generate: generate, drawToCanvas: drawToCanvas,
+                function meshContract(fileBytes) { return Module.meshContract(fileBytes); }
+
+                const api = { generate: generate, drawToCanvas: drawToCanvas, meshContract: meshContract,
                     SOURCE_AUTHORED: AUTHORED, SOURCE_DERIVED: DERIVED };
                 IMAGE_KINDS.forEach(function (name, i) { api["IMAGE_" + name] = i + 1; });
                 return api;

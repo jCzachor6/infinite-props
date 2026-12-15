@@ -83,7 +83,7 @@ set_target_properties(iprop_godot PROPERTIES
 # library), ready for the Godot editor or the headless runs.
 set(IPROP_GODOT_PROJECT ${CMAKE_BINARY_DIR}/godot-project)
 file(MAKE_DIRECTORY ${IPROP_GODOT_PROJECT}/assets)
-foreach(file project.godot demo.tscn demo.gd conformance.gd pixel-corpus.gd part-outputs.gd normal-maps.gd material-maps.gd)
+foreach(file project.godot demo.tscn demo.gd conformance.gd pixel-corpus.gd part-outputs.gd normal-maps.gd material-maps.gd mesh-regions.gd)
     configure_file(${CMAKE_CURRENT_SOURCE_DIR}/project/${file}
                    ${IPROP_GODOT_PROJECT}/${file} COPYONLY)
 endforeach()
@@ -154,6 +154,12 @@ if(IPROP_BUILD_TESTS)
             -- ${CMAKE_BINARY_DIR}/binding-fixtures)
         set_tests_properties(godot_material_maps PROPERTIES TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Godot material maps: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
+        add_test(NAME godot_mesh_regions COMMAND ${IPROP_GODOT_BINARY}
+            --headless --log-file ${CMAKE_BINARY_DIR}/godot-mesh-regions.log
+            --path ${IPROP_GODOT_PROJECT} --script res://mesh-regions.gd
+            -- ${CMAKE_BINARY_DIR}/binding-fixtures)
+        set_tests_properties(godot_mesh_regions PROPERTIES TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "Godot mesh regions: PASS" FAIL_REGULAR_EXPRESSION "FAIL ;SCRIPT ERROR")
     else()
         if(IPROP_GODOT STREQUAL "ON")
             message(FATAL_ERROR "Required Godot engine for conformance was not found")

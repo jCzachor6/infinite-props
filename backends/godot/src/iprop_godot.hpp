@@ -62,6 +62,7 @@ class IpropAsset : public godot::Resource {
     godot::Ref<godot::Image> normal_{}; // its normal map, or null
     bool derive_normal_ = false;
     double normal_depth_ = 0.0, normal_rounding_ = 0.0, normal_detail_ = 0.0;
+    godot::Dictionary mesh_{};
 
 protected:
     static void _bind_methods();
@@ -141,6 +142,18 @@ public:
     double get_normal_rounding() const { return normal_rounding_; }
     void set_normal_detail(double value);
     double get_normal_detail() const { return normal_detail_; }
+    // The regions the program paints through a host mesh, or an empty
+    // dictionary when its root declares no `input mesh`: {regions: [{name,
+    // optional}], draws: [{region, width, height}]} in source order, where a
+    // zero width and height mean the image's size.
+    godot::Dictionary get_mesh_contract() const;
+    // The host mesh the next generations paint through, or empty for none:
+    // {indices: PackedInt32Array (three per triangle), uvs: PackedFloat32Array
+    // (one global (u, v) per index), regions: [{name, triangles:
+    // PackedInt32Array, uvs: PackedFloat32Array (six per triangle)}]}. A
+    // malformed mesh fails the next generate with an argument error.
+    void set_mesh(const godot::Dictionary& mesh);
+    godot::Dictionary get_mesh() const { return mesh_; }
 };
 
 class IpropSprite2D : public godot::Sprite2D {

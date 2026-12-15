@@ -151,9 +151,66 @@ val auxImages(const iprop_result* result, Checked& check) {
     }
     return list;
 }
+// A JS array or typed array of numbers, copied.
+template<class T> std::vector<T> numbers(val source, const char* name) {
+    if (source.isUndefined() || source.isNull() || source["length"].isUndefined())
+        throw std::invalid_argument(std::string("mesh.") + name + " must be an array");
+    const auto length = source["length"].as<std::size_t>();
+    std::vector<T> values(length);
+    for (std::size_t i = 0; i < length; ++i) {
+        const auto value = source[i];
+        if (!value.isNumber()) throw std::invalid_argument(std::string("mesh.") + name + " must hold numbers");
+        values[i] = static_cast<T>(value.as<double>());
+    }
+    return values;
+}
+// module_api.js passes null or {indices, uvs, regions: [{name, triangles, uvs}]}.
+void readMesh(val source, iprop::backend::HostMesh& mesh) {
+    mesh.indices = numbers<u32>(source["indices"], "indices");
+    mesh.uvs = numbers<float>(source["uvs"], "uvs");
+    const auto regions = source["regions"];
+    if (regions.isUndefined() || regions["length"].isUndefined())
+        throw std::invalid_argument("mesh.regions must be an array");
+    for (std::size_t r = 0, count = regions["length"].as<std::size_t>(); r < count; ++r) {
+        const auto region = regions[r];
+        if (!region["name"].isString()) throw std::invalid_argument("mesh region name must be a string");
+        mesh.regions.push_back({region["name"].as<std::string>(), numbers<u32>(region["triangles"], "regions[].triangles"),
+                                numbers<float>(region["uvs"], "regions[].uvs")});
+    }
+}
 } // namespace
 
-val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution, val derived) {
+// The root's mesh-region contract, or null when it declares no `input mesh`.
+val meshContract(val fileBytes) {
+    try {
+        const auto length = fileBytes["byteLength"].as<std::size_t>();
+        std::vector<std::uint8_t> bytes(length ? length : 1);
+        val(emscripten::typed_memory_view(length, bytes.data())).call<void>("set", fileBytes);
+        Checked check;
+        iprop_program* raw = nullptr; check(iprop_program_load_ex(bytes.data(), length, &raw, &check.error));
+        const std::unique_ptr<iprop_program, decltype(&iprop_program_free)> program(raw, iprop_program_free);
+        iprop::backend::MeshContract contract;
+        check(iprop::backend::copyMeshContract(program.get(), contract, &check.error));
+        if (!contract.present) return val::null();
+        auto regions = val::array(), draws = val::array();
+        for (const auto& region : contract.regions) {
+            auto entry = val::object();
+            entry.set("name", region.name); entry.set("optional", region.optional);
+            regions.call<void>("push", entry);
+        }
+        for (const auto& draw : contract.draws) {
+            auto entry = val::object();
+            entry.set("region", draw.region); entry.set("width", draw.width); entry.set("height", draw.height);
+            draws.call<void>("push", entry);
+        }
+        auto object = val::object();
+        object.set("regions", regions); object.set("draws", draws);
+        return object;
+    } catch (const ApiError& error) { return errorResult(error.what(), &error.detail); }
+      catch (const std::exception& error) { return errorResult(error.what()); }
+}
+
+val generateMesh(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution, val derived, val meshSource) {
     try {
         const auto length = fileBytes["byteLength"].as<std::size_t>();
         std::vector<std::uint8_t> bytes(length ? length : 1);
@@ -185,9 +242,17 @@ val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms,
             };
             request.depth = field("depth"); request.rounding = field("rounding"); request.detail = field("detail");
         }
+        iprop::backend::HostMesh hostMesh;
+        iprop_mesh_ex mesh{};
+        const bool meshed = !meshSource.isUndefined() && !meshSource.isNull();
+        if (meshed) {
+            readMesh(meshSource, hostMesh);
+            if (!hostMesh.descriptor(mesh))
+                throw std::invalid_argument("mesh.uvs must hold two numbers per index and a region's uvs six per triangle");
+        }
         iprop_result* rawResult = nullptr;
-        check(iprop_generate_derived_normal(program.get(), &options, parameters.get(), &limits,
-                                            derive ? &request : nullptr, &rawResult, &check.error));
+        check(iprop_generate_mesh(program.get(), &options, parameters.get(), &limits,
+                                  derive ? &request : nullptr, meshed ? &mesh : nullptr, &rawResult, &check.error));
         const std::unique_ptr<iprop_result, decltype(&iprop_result_free)> result(rawResult, iprop_result_free);
         iprop_image_view_ex image{}; check(iprop::backend::queryImage(result.get(), image, &check.error));
         g_rgba.assign(image.pixels, image.pixels + image.byte_count);
@@ -206,6 +271,9 @@ val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms,
     } catch (const ApiError& error) { return errorResult(error.what(), &error.detail); }
       catch (const std::exception& error) { return errorResult(error.what()); }
 }
+val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution, val derived) {
+    return generateMesh(fileBytes, seed, sizeX, sizeY, uniforms, execution, derived, val::undefined());
+}
 val generateControlled(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution) {
     return generateDerived(fileBytes, seed, sizeX, sizeY, uniforms, execution, val::undefined());
 }
@@ -220,4 +288,6 @@ EMSCRIPTEN_BINDINGS(iprop) {
     emscripten::function("_generate", &generateWith);
     emscripten::function("_generate", &generateControlled);
     emscripten::function("_generate", &generateDerived);
+    emscripten::function("_generate", &generateMesh);
+    emscripten::function("_meshContract", &meshContract);
 }

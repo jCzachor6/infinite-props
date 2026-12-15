@@ -136,6 +136,29 @@ pixels, and `detail` (0.5), the share of brightness in the height. It leaves
 the main image and outputs untouched. Values out of
 range are argument errors before execution.
 
+## Mesh regions
+
+A prop that declares `input mesh` paints named regions of a host mesh
+([C API](c-api-mesh.md)). Every binding reports the program's contract, its
+regions and regional draws in source order, and takes a mesh for a
+generation: three vertex indices per triangle, one global (u, v) per index,
+and per region its name, its triangles' places in the index buffer and six
+local UVs per triangle.
+
+| Host | Contract | Generate through a mesh |
+| --- | --- | --- |
+| Python | `program.mesh` | `generate(mesh=HostMesh(indices, uvs, [HostMeshRegion(name, triangles, uvs)]))` |
+| Swift | `program.mesh` | `generate(mesh: HostMesh(indices:uvs:regions:))` |
+| C#/Unity | `program.Mesh` | `Generate(mesh: new HostMesh(indices, uvs, regions))` |
+| Kotlin/Android | `program.mesh` | `generate(mesh = HostMesh(indices, uvs, regions))` |
+| HTML5/WASM | `meshContract(bytes)` | `generate(bytes, {mesh: {indices, uvs, regions: [{name, triangles, uvs}]}})` |
+| Godot | `asset.mesh_contract` | `asset.mesh = {indices, uvs, regions}` with packed arrays |
+| SFML | `meshContract(program)` | `generate(..., &mesh)` with `iprop::backend::HostMesh` |
+
+A program without a contract reports none (null, nil or empty) and refuses a
+mesh; a program with one generates without a mesh only when every region is
+optional. Mesh errors are argument errors before execution.
+
 ## Pixels and presentation
 
 Raw images preserve the runtime's **legacy destination** alpha tag (1).

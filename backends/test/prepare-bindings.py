@@ -127,6 +127,15 @@ def prepare_maps(tools, output):
         (output / ("binding-maps." + kind + ".rgba")).write_bytes(rgba_png(paths[kind]))
 
 
+def prepare_mesh(tools, output):
+    """The mesh fixture. The CLI takes no host mesh, so each binding pins its
+    pixels: through two half-image quads the left half is red with a
+    roughness of 0x40, the right half green with the roughness background."""
+    suffix = ".exe" if __import__("os").name == "nt" else ""
+    here = Path(__file__).resolve().parent
+    subprocess.run([tools / ("ipc" + suffix), here / "binding-mesh.ips", "-o", output / "binding-mesh.iprop"], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tools", type=Path)
@@ -141,6 +150,7 @@ def main():
         subprocess.run([args.tools / ("ipc" + suffix), here / "bindings.ips", "-o", args.output / "bindings.iprop"], check=True)
         prepare_normal(args.tools, args.output)
         prepare_maps(args.tools, args.output)
+        prepare_mesh(args.tools, args.output)
         return
     prepare_execution(args.tools, args.output)
     if args.execution_only:
@@ -159,6 +169,7 @@ def main():
     (args.output / "bindings.rgba").write_bytes(rgba_png(args.output / "bindings.png"))
     prepare_normal(args.tools, args.output)
     prepare_maps(args.tools, args.output)
+    prepare_mesh(args.tools, args.output)
     spec = importlib.util.spec_from_file_location("result_fixture", here / "result_fixture.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

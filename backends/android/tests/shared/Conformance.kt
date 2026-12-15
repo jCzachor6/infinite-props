@@ -73,6 +73,7 @@ fun verifyBindings(load: (String) -> ByteArray) {
     println("Kotlin/JNI cancellation: PASS active cancellation, deferred token close and recovery")
     verifyNormalMaps(load)
     verifyMaterialMaps(load)
+    verifyMeshRegions(load)
 
 }
 
@@ -128,6 +129,43 @@ fun verifyMaterialMaps(load: (String) -> ByteArray) {
         check(program.images.isEmpty() && plain.images.isEmpty() && kinds.all { plain.image(it) == null })
     }
     println("Kotlin/JNI material maps: PASS every map against the CLI in kind order and declarations")
+}
+
+/** Mesh regions (spec format §37) on the shared binding-mesh fixture: the
+ * contract, pinned pixels through two half-image quads and the argument errors. */
+fun verifyMeshRegions(load: (String) -> ByteArray) {
+    val canvas = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 0f, 1f, 1f, 0f, 1f)
+    fun quad(x0: Float, x1: Float) = floatArrayOf(x0, 0f, x1, 0f, x1, 1f, x0, 0f, x1, 1f, x0, 1f)
+    fun hostMesh(rightFrom: Float = 0.5f) = HostMesh(IntArray(12) { it }, quad(0f, 0.5f) + quad(rightFrom, rightFrom + 0.5f),
+        listOf(HostMeshRegion("left", intArrayOf(0, 1), canvas), HostMeshRegion("right", intArrayOf(2, 3), canvas)))
+    fun refused(program: Program, mesh: HostMesh?, text: String) {
+        try { program.generate(mesh = mesh); error("expected a failure: $text") }
+        catch (failure: IpropException) {
+            check(failure.status == 4 && failure.stage == 3 && failure.message!!.contains(text)) { "$text: ${failure.message}" }
+        }
+    }
+    Program(load("binding-mesh.iprop")).use { program ->
+        check(program.mesh == MeshContract(
+            listOf(MeshContract.Region("left", false), MeshContract.Region("right", true)),
+            listOf(MeshContract.Draw(0u, 0u, 0u), MeshContract.Draw(1u, 2u, 2u)))) { "the contract" }
+        val result = program.generate(3u, mesh = hostMesh())
+        val rough = result.image(ImageKind.ROUGHNESS)!!
+        check(result.width == 8u && result.height == 4u)
+        for (y in 0 until 4) for (x in 0 until 8) {
+            val at = (y * 8 + x) * 4
+            val pixel = result.rgba.copyOfRange(at, at + 4).map { it.toInt() and 255 }
+            val value = rough.rgba.copyOfRange(at, at + 4).map { it.toInt() and 255 }
+            check(pixel == if (x < 4) listOf(255, 0, 0, 255) else listOf(0, 255, 0, 255)) { "pixel $x,$y" }
+            check(value == if (x < 4) listOf(0x40, 0x40, 0x40, 255) else listOf(255, 255, 255, 255)) { "roughness $x,$y" }
+        }
+        refused(program, null, "mesh region 'left' is required but was not supplied")
+        refused(program, hostMesh(rightFrom = 0f), "cover the same atlas texel")
+    }
+    Program(load("bindings.iprop")).use { program ->
+        check(program.mesh == null)
+        refused(program, hostMesh(), "input mesh")
+    }
+    println("Kotlin/JNI mesh regions: PASS contract, pinned pixels and roughness, argument errors")
 }
 
 /** Auxiliary images against the CLI-rendered shared fixtures. */

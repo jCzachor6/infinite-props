@@ -87,6 +87,48 @@ namespace InfiniteProps
         { Depth = depth; Rounding = rounding; Detail = detail; }
     }
 
+    /// <summary>A named region of a host mesh: its triangles' places in the
+    /// index buffer and, six per triangle, the (u, v) of their corners on the
+    /// region's canvas. UV (0, 0) is the top-left corner and v grows downward.</summary>
+    public sealed class HostMeshRegion
+    {
+        public string Name { get; }
+        public uint[] Triangles { get; }
+        public float[] Uvs { get; }
+        public HostMeshRegion(string name, uint[] triangles, float[] uvs)
+        {
+            Name = name ?? throw new ArgumentNullException(nameof(name));
+            Triangles = triangles ?? throw new ArgumentNullException(nameof(triangles));
+            Uvs = uvs ?? throw new ArgumentNullException(nameof(uvs));
+        }
+    }
+
+    /// <summary>A host mesh: three vertex indices per triangle and one global
+    /// (u, v) per index, in index order, addressing the generated image.</summary>
+    public sealed class HostMesh
+    {
+        public uint[] Indices { get; }
+        public float[] Uvs { get; }
+        public IReadOnlyList<HostMeshRegion> Regions { get; }
+        public HostMesh(uint[] indices, float[] uvs, IReadOnlyList<HostMeshRegion> regions)
+        {
+            Indices = indices ?? throw new ArgumentNullException(nameof(indices));
+            Uvs = uvs ?? throw new ArgumentNullException(nameof(uvs));
+            Regions = regions ?? throw new ArgumentNullException(nameof(regions));
+        }
+    }
+
+    /// <summary>The regions a program paints through a host mesh and its
+    /// regional draws, in source order. A draw's width and height are zero
+    /// when it takes the image's size.</summary>
+    public sealed class MeshContract
+    {
+        public struct Region { public string Name; public bool Optional; }
+        public struct Draw { public uint Region, Width, Height; }
+        public IReadOnlyList<Region> Regions { get; internal set; }
+        public IReadOnlyList<Draw> Draws { get; internal set; }
+    }
+
     /// <summary>An image published beside the main one, owned by its result. A
     /// normal map stores one direction per pixel: R is x rightward, G is y
     /// upward and B is z toward the viewer, each byte b decoding as
@@ -169,6 +211,9 @@ namespace InfiniteProps
         public IReadOnlyList<Input> Inputs { get; }
         /// <summary>The auxiliary images this program can publish; empty for most programs.</summary>
         public IReadOnlyList<DeclaredImage> Images { get; }
+        /// <summary>The regions this program paints through a host mesh, or null
+        /// when it declares no <c>input mesh</c>.</summary>
+        public MeshContract Mesh { get; }
         public Program(byte[] bytes)
         {
             if (bytes == null) throw new ArgumentNullException(nameof(bytes));
@@ -177,10 +222,11 @@ namespace InfiniteProps
                 var library = Native.Sized<Native.Library>();
                 error.Check(Native.iprop_library_query_ex(ref library, ref error.Value));
                 // Bits 18-22: part outputs, result resources, execution limits
-                // (cancellation), auxiliary images and the derived normal image.
+                // (cancellation), auxiliary images and the derived normal image;
+                // bit 24: mesh regions.
                 if (library.ApiMajor != 0 || library.ApiMinor < 8 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
-                    (library.Capabilities & (31UL << 18)) != (31UL << 18))
-                    throw new NotSupportedException("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images");
+                    (library.Capabilities & (31UL << 18)) != (31UL << 18) || (library.Capabilities & (1UL << 24)) == 0)
+                    throw new NotSupportedException("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions");
                 IntPtr pointer;
                 error.Check(Native.iprop_program_load_ex(bytes.Length == 0 ? new byte[1] : bytes,
                     (ulong)bytes.LongLength, out pointer, ref error.Value));
@@ -218,6 +264,26 @@ namespace InfiniteProps
                         images.Add(new DeclaredImage { Index = info.Index, Kind = (ImageKind)info.Kind, Name = Native.ReadString(info.Name) });
                     }
                     Images = images.AsReadOnly();
+                    var contract = Native.Sized<Native.MeshContractInfo>();
+                    error.Check(Native.iprop_program_mesh_contract(handle, ref contract, ref error.Value));
+                    if (contract.HasContract != 0)
+                    {
+                        var regions = new List<MeshContract.Region>();
+                        for (uint i = 0; i < contract.RegionCount; ++i)
+                        {
+                            var region = Native.Sized<Native.MeshRegionInfo>();
+                            error.Check(Native.iprop_program_mesh_region_get(handle, i, ref region, ref error.Value));
+                            regions.Add(new MeshContract.Region { Name = Native.ReadString(region.Name), Optional = region.Optional != 0 });
+                        }
+                        var draws = new List<MeshContract.Draw>();
+                        for (uint i = 0; i < contract.DrawCount; ++i)
+                        {
+                            var draw = Native.Sized<Native.MeshDrawInfo>();
+                            error.Check(Native.iprop_program_mesh_draw_get(handle, i, ref draw, ref error.Value));
+                            draws.Add(new MeshContract.Draw { Region = draw.Region, Width = draw.Width, Height = draw.Height });
+                        }
+                        Mesh = new MeshContract { Regions = regions.AsReadOnly(), Draws = draws.AsReadOnly() };
+                    }
                 }
                 catch { handle.Dispose(); throw; }
             }
@@ -225,10 +291,11 @@ namespace InfiniteProps
 
         /// <summary>Generates one image. A non-null <paramref name="deriveNormal"/>
         /// asks the runtime for a normal map when the program publishes none of
-        /// its own; an authored one always wins.</summary>
+        /// its own; an authored one always wins. A non-null <paramref name="mesh"/>
+        /// paints the regions of a program whose <see cref="Program.Mesh"/> is not null.</summary>
         public GeneratedImage Generate(uint seed = 0, IReadOnlyDictionary<string, InputValue> inputs = null,
                                        uint width = 0, uint height = 0, ExecutionLimits limits = null,
-                                       DerivedNormal deriveNormal = null)
+                                       DerivedNormal deriveNormal = null, HostMesh mesh = null)
         {
             lock (gate)
             {
@@ -259,21 +326,23 @@ namespace InfiniteProps
                         options.Seed = seed; options.Width = width; options.Height = height;
                         IntPtr result;
                         using (var execution = new Native.ExecutionScope(limits, error))
+                        using (var meshScope = new Native.MeshScope(mesh))
                         {
-                            uint status;
-                            if (deriveNormal == null)
+                            // Null requests behave exactly as iprop_generate_controlled.
+                            var request = Native.Sized<Native.DerivedRequest>();
+                            if (deriveNormal != null)
                             {
-                                // A null request behaves exactly as iprop_generate_controlled.
-                                status = Native.iprop_generate_derived_normal(handle, ref options, parameters, ref execution.Value,
-                                    IntPtr.Zero, out result, ref error.Value);
-                            }
-                            else
-                            {
-                                var request = Native.Sized<Native.DerivedRequest>();
                                 request.Depth = deriveNormal.Depth; request.Rounding = deriveNormal.Rounding; request.Detail = deriveNormal.Detail;
-                                status = Native.iprop_generate_derived_normal(handle, ref options, parameters, ref execution.Value,
-                                    ref request, out result, ref error.Value);
                             }
+                            var pinnedRequest = GCHandle.Alloc(request, GCHandleType.Pinned);
+                            uint status;
+                            try
+                            {
+                                status = Native.iprop_generate_mesh(handle, ref options, parameters, ref execution.Value,
+                                    deriveNormal == null ? IntPtr.Zero : pinnedRequest.AddrOfPinnedObject(), meshScope.Pointer,
+                                    out result, ref error.Value);
+                            }
+                            finally { pinnedRequest.Free(); }
                             error.Check(status);
                             try { return ReadResult(result, error); }
                             finally { Native.iprop_result_free(result); }
@@ -409,8 +478,74 @@ namespace InfiniteProps
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_program_aux_image_get(ProgramHandle program, uint index, ref AuxInfo info, ref Error error);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_result_aux_image_count(IntPtr result, out uint count, ref Error error);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_result_aux_image_get(IntPtr result, uint index, ref AuxImage image, ref Error error);
-        // One C entry, two managed signatures: a request by reference, or a null pointer.
-        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_generate_derived_normal(ProgramHandle program, ref Options options, IntPtr parameters, ref Limits limits, ref DerivedRequest derived, out IntPtr result, ref Error error);
-        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_generate_derived_normal(ProgramHandle program, ref Options options, IntPtr parameters, ref Limits limits, IntPtr derived, out IntPtr result, ref Error error);
+        [StructLayout(LayoutKind.Sequential)] internal struct MeshContractInfo { internal uint Size, Flags, HasContract, RegionCount, DrawCount; }
+        [StructLayout(LayoutKind.Sequential)] internal struct MeshRegionInfo { internal uint Size, Flags, Index, Optional; internal Utf8View Name; }
+        [StructLayout(LayoutKind.Sequential)] internal struct MeshDrawInfo { internal uint Size, Flags, Index, Region, Width, Height; }
+        [StructLayout(LayoutKind.Sequential)] internal struct MeshRegionRecord { internal Utf8View Name; internal IntPtr Triangles; internal ulong TriangleCount; }
+        [StructLayout(LayoutKind.Sequential)] internal struct MeshDescriptor { internal uint Size, Flags; internal IntPtr Indices; internal ulong IndexCount; internal IntPtr GlobalUvs, Regions; internal uint RegionCount; }
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_program_mesh_contract(ProgramHandle program, ref MeshContractInfo info, ref Error error);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_program_mesh_region_get(ProgramHandle program, uint index, ref MeshRegionInfo info, ref Error error);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_program_mesh_draw_get(ProgramHandle program, uint index, ref MeshDrawInfo info, ref Error error);
+        // The derived request and the mesh are pointers: null asks for neither.
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] internal static extern uint iprop_generate_mesh(ProgramHandle program, ref Options options, IntPtr parameters, ref Limits limits, IntPtr derived, IntPtr mesh, out IntPtr result, ref Error error);
+
+        /// <summary>The C descriptor of a mesh in unmanaged memory, freed on
+        /// disposal; Pointer is zero for no mesh.</summary>
+        internal sealed class MeshScope : IDisposable
+        {
+            private const int TriangleBytes = 28; // uint32 triangle_index, float local_uv[6]
+            private readonly List<IntPtr> blocks = new List<IntPtr>();
+            internal IntPtr Pointer { get; }
+            internal MeshScope(HostMesh mesh)
+            {
+                if (mesh == null) return;
+                try
+                {
+                    if (mesh.Uvs.Length != 2 * mesh.Indices.Length)
+                        throw new ArgumentException("A mesh needs two UVs per index", nameof(mesh));
+                    var indices = Copy(mesh.Indices.Length * 4);
+                    for (var i = 0; i < mesh.Indices.Length; ++i) Marshal.WriteInt32(indices + 4 * i, unchecked((int)mesh.Indices[i]));
+                    var uvs = Copy(mesh.Uvs.Length * 4);
+                    Marshal.Copy(mesh.Uvs, 0, uvs, mesh.Uvs.Length);
+                    var recordSize = Marshal.SizeOf<MeshRegionRecord>();
+                    var records = Copy(mesh.Regions.Count * recordSize);
+                    for (var r = 0; r < mesh.Regions.Count; ++r)
+                    {
+                        var region = mesh.Regions[r];
+                        if (region.Uvs.Length != 6 * region.Triangles.Length)
+                            throw new ArgumentException("A mesh region needs six UVs per triangle", nameof(mesh));
+                        var triangles = Copy(region.Triangles.Length * TriangleBytes);
+                        for (var t = 0; t < region.Triangles.Length; ++t)
+                        {
+                            var at = triangles + t * TriangleBytes;
+                            Marshal.WriteInt32(at, unchecked((int)region.Triangles[t]));
+                            Marshal.Copy(region.Uvs, 6 * t, at + 4, 6);
+                        }
+                        var name = Utf8.GetBytes(region.Name);
+                        var text = Copy(name.Length);
+                        Marshal.Copy(name, 0, text, name.Length);
+                        Marshal.StructureToPtr(new MeshRegionRecord { Name = new Utf8View { Data = text, Length = checked((uint)name.Length) },
+                            Triangles = triangles, TriangleCount = (ulong)region.Triangles.Length }, records + r * recordSize, false);
+                    }
+                    var descriptor = Sized<MeshDescriptor>();
+                    descriptor.Indices = indices; descriptor.IndexCount = (ulong)mesh.Indices.Length;
+                    descriptor.GlobalUvs = uvs; descriptor.Regions = records; descriptor.RegionCount = checked((uint)mesh.Regions.Count);
+                    Pointer = Copy(Marshal.SizeOf<MeshDescriptor>());
+                    Marshal.StructureToPtr(descriptor, Pointer, false);
+                }
+                catch { Dispose(); throw; }
+            }
+            private IntPtr Copy(int bytes)
+            {
+                var block = Marshal.AllocHGlobal(Math.Max(bytes, 1));
+                blocks.Add(block);
+                return block;
+            }
+            public void Dispose()
+            {
+                foreach (var block in blocks) Marshal.FreeHGlobal(block);
+                blocks.Clear();
+            }
+        }
     }
 }

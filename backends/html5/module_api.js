@@ -37,8 +37,16 @@ Module["onRuntimeInitialized"] = function () {
                 args[6] = request;
             }
         }
+        if (args.length > 7 && args[7] != null && (typeof args[7] !== "object" || Array.isArray(args[7])))
+            throw new TypeError("mesh must be an object with indices, uvs and regions");
         var result = invoke.apply(Module, args);
         if (result.__ipropError) throw result.__ipropError;
+        return result;
+    };
+    var contract = Module["_meshContract"];
+    Module["meshContract"] = function (bytes) {
+        var result = contract.call(Module, bytes);
+        if (result && result.__ipropError) throw result.__ipropError;
         return result;
     };
     if (ipropInitialized) ipropInitialized.call(Module);
