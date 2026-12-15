@@ -361,17 +361,6 @@ struct MeshRegion {
     TokenRange sourceRange{};
 };
 
-// `draw(head)` or `draw(head, width = 32, height = 16)`. The body is checked
-// like `draw` and is not part of the asset's function table.
-struct MeshDraw {
-    std::string region;
-    std::optional<std::uint32_t> width;
-    std::optional<std::uint32_t> height;
-    std::vector<Stmt> body;
-    SourceLocation location;
-    TokenRange sourceRange{};
-};
-
 // `output rect collider` or `output list point pts`
 struct OutputDecl {
     OutputKind kind = OutputKind::Point;
@@ -412,6 +401,18 @@ struct Function {
     std::vector<Param> params;
     std::optional<ParamType> returnType; // declared with `-> type`
     std::vector<Stmt> body;
+    SourceLocation location;
+    TokenRange sourceRange{};
+};
+
+// `draw(head)` or `draw(head, width = 32, height = 16)`. `function` is named
+// "draw" with no parameters; it is checked and planned like `draw` but is not
+// part of the asset's function list.
+struct MeshDraw {
+    std::string region;
+    std::optional<std::uint32_t> width;
+    std::optional<std::uint32_t> height;
+    Function function;
     SourceLocation location;
     TokenRange sourceRange{};
 };

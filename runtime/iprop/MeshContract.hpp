@@ -16,18 +16,23 @@ struct MeshRegionContract {
     bool optional = false;
 };
 
+// A regional draw: its region, its canvas size when the source gave one, and
+// the draw-like function that paints that canvas.
 struct MeshDrawContract {
     std::string region;
     std::optional<u32> width;
     std::optional<u32> height;
+    u32 function = 0;
 };
 
 // One asset that opted in. `path` is empty for the root and the part's alias
-// path otherwise. Regions and draws are in source order.
+// path otherwise. Regions and draws are in source order; only the root has
+// draws. `entryPosition` draws run before the entry function.
 struct MeshAssetContract {
     std::string path;
     std::vector<MeshRegionContract> regions;
     std::vector<MeshDrawContract> draws;
+    u32 entryPosition = 0;
 };
 
 // `present` is the program capability. A mesh-free file leaves it false and

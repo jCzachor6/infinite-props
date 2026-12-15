@@ -3392,7 +3392,7 @@ the program opted in with the file-local source directive `enable mesh_regions`.
 A program that did not opt in has no `mesh` section and no mesh capability.
 The capability is this section. Writers MUST NOT record it only in the eight
 reserved `meta` bytes at offset 16, which readers ignore. The section carries
-no mesh, indices, UVs or drawing instructions.
+no mesh, indices or UVs; the host supplies them at generation (§37.1).
 
 | Size | Field |
 | ---- | ----- |
@@ -3406,19 +3406,93 @@ An asset record:
 | ---- | ----- |
 | 4 | asset path — string index. The empty string is the root. Any other path MUST name a part instance |
 | 4 | `regionCount` |
-| 4 | `drawCount` |
+| 4 | `drawCount` — `0` for a part |
+| 4 | `entryPosition` — how many draw records run before the entry function, `0`…`drawCount` |
 | — | region records, in source order |
 | — | draw records, in source order |
 
 Paths MUST be unique. A region record is a string index and a `u32` flag:
 `0` required, `1` optional. Any other flag MUST be rejected. Names MUST be
-non-empty and unique within the asset. A draw record is a string index plus
-`u32` width and `u32` height. Width and height are both `0` when the source
-omitted the size, or both in `1`…`16384`. The draw's region MUST be one of
-that asset's regions. String indices MUST lie in the const pool. Trailing
+non-empty and unique within the asset. A draw record is a string index, a
+`u32` width, a `u32` height and a `u32` function index. Width and height are
+both `0` when the source omitted the size, or both in `1`…`16384`. The draw's
+region MUST be one of that asset's regions. String indices MUST lie in the
+const pool. Every count MUST fit the bytes left in the section, and trailing
 bytes MUST be rejected.
 
-A part that opted in is its own asset record and sets the program capability
-even when the root did not opt in. An asset that did not opt in has no record
-and contributes no regions. The same region may have more than one draw
-record. This section does not execute those draws.
+The function of a draw record MUST be a function other than the entry and
+other than any part's function, named by no other draw record, with exactly
+the entry's parameters and no results. Only the root has draw records; a part
+that opted in records its regions, which generation does not read.
+
+### 37.1 Host mesh
+
+A host generating a program whose root has an asset record supplies a mesh:
+an index buffer of three vertex indices per triangle, one global UV per
+index-buffer corner, and named regions. A region lists triangles by their
+position in the index buffer, each with three local UV corners on that
+region's canvas. UV `(0, 0)` is the top-left corner of an image and `y` grows
+downward; every UV MUST be finite and in `[0, 1]`. Region names MUST be
+unique, a triangle index MUST lie in the index buffer, and a region MUST NOT
+list a triangle twice. Triangles of different regions may be the same triangle.
+
+The generated image is the atlas the global UVs address: its size is the
+generation's canvas size. Before any code runs, every required region MUST be
+supplied with at least one triangle, and a host mesh given to a program whose
+root has no asset record MUST be rejected. An optional region that is missing
+or has no triangles skips its draws; a supplied region the program does not
+declare is ignored. Among the regions that have draws and are present, a
+triangle with zero area on the atlas, or two different triangles covering one
+atlas texel (§37.3), MUST be rejected. These failures are argument errors.
+
+### 37.2 Draw order and regional draws
+
+Generation runs the root's draw blocks in source order: the first
+`entryPosition` draw records, the entry function, then the remaining records.
+A record whose region is skipped runs nothing.
+
+A regional draw runs its function in a fresh frame with the generation's input
+values as its parameters, on a fresh transparent canvas. A record with a size
+gives a canvas of that many pixels whose coordinates span them (raster scale
+1). Without one the canvas has the generation's canvas size and the asset's
+coordinates, at the image's raster scale. Its composition mode is the image's,
+as for a part's canvas (§10). It sees nothing drawn before it: blending and
+`weather` read only its own canvas. Its initial seed
+(`seed.initial`) is the generation seed, and its stream starts at
+
+```
+REGION_TAG = fnv1a32("iprop.mesh.draw/region/v1")   = 0xb232bd57
+INDEX_TAG  = fnv1a32("iprop.seed.fork/index/v1")    = 0x986d7397
+base   = hash32(seed xor hash32(REGION_TAG xor fnv1a32(utf8(region))))
+stream = hash32(base xor hash32(INDEX_TAG xor n))
+```
+
+where `n` counts the earlier draw records of the same region, run or skipped,
+and `hash32` and `fnv1a32` are those of the [fork contract](named-seeds.md#fork-contract).
+Skipping or adding a draw of another region never moves a stream.
+
+| Seed | Region | `n` | Stream |
+| --- | --- | --- | --- |
+| 0 | `face` | 0 | 0xb96e56af |
+| 0 | `face` | 1 | 0xea8fc160 |
+| 7 | `face` | 0 | 0x516c53ad |
+| 7 | `nose` | 0 | 0x4631f2e7 |
+| 7 | `""` | 0 | 0x48464d25 |
+
+An output write (any `out.*`, `out.mask` or `out.layer`) executed while a
+regional draw runs, in its own function, a helper or a part it calls, traps:
+its coordinates would be those of its canvas, not of the image.
+
+### 37.3 Mapping
+
+When the function returns, its canvas is mapped into the image. A triangle's
+corners are placed at `(u × width, v × height)` atlas pixels of their global
+UVs. A texel belongs to the triangle when its center `(x + 0.5, y + 0.5)` is
+inside it; a center on an edge belongs to the triangle for which that edge is
+a top edge (horizontal, interior below) or a left edge, so a shared edge is
+covered once, whatever the winding. At each covered texel the barycentric
+weights of its center interpolate the corners' local UVs, and the canvas is
+sampled there bilinearly between texel centers, clamped at its borders, with
+colour weighted by alpha; a sample of zero alpha is transparent black. The
+sample is composited into the image texel with the image's composition mode,
+as a part's pixel is.

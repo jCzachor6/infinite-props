@@ -78,18 +78,28 @@ struct PlannedMeshRegion {
     bool optional = false;
 };
 
+// One regional draw of the entry, compiled as the draw-like function `function`.
 struct PlannedMeshDraw {
     std::string region;
     std::optional<u32> width;
     std::optional<u32> height;
+    u32 function = 0;
+    ips::SourceLocation location;
 };
 
-// One opted-in asset. `path` is empty for the entry and the alias path for a part.
+// One opted-in asset. `path` is empty for the entry and the alias path for a
+// part; only the entry has draws. `entryPosition` counts the draws that run
+// before `draw { }`.
 struct PlannedMeshAsset {
     std::string path;
     std::vector<PlannedMeshRegion> regions;
     std::vector<PlannedMeshDraw> draws;
+    u32 entryPosition = 0;
 };
+
+// The function name of the entry's regional draw `ordinal` of `region`:
+// "draw(head)", then "draw(head)#1". Names are informational only.
+std::string regionalDrawName(const std::string& region, u32 ordinal);
 
 struct PlannedResourceExport {
     u32 owner = kRootParent;
@@ -193,6 +203,7 @@ private:
     void planFunctions();
     void registerNames();
     const ips::Function* meshDrawShell(const ips::Program& owner);
+    std::vector<std::string> regionalDrawNames(const ips::Program& owner) const;
     void recordMesh();
     void prepareFunction(const std::string& name);
     void prepareFunctionBody(const std::string& name);

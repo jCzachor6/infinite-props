@@ -32,14 +32,8 @@ void checkSide(u32 width, u32 height, const char* where) {
         invalid(std::string("mesh ") + where + " size is invalid");
 }
 
-// Screen corner of a prepared triangle. x/y are atlas pixels (y down).
-// u/v are the regional canvas coordinates carried by that corner.
-struct Vert {
-    double x = 0;
-    double y = 0;
-    double u = 0;
-    double v = 0;
-};
+using Vert = AtlasCorner;
+using Prepared = AtlasTriangle;
 
 double cross(const Vert& a, const Vert& b, const Vert& c) {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -110,11 +104,6 @@ Color sampleBilinear(const Canvas& source, double u, double v) {
             channel(c00.b, c10.b, c01.b, c11.b), coverage};
 }
 
-struct Prepared {
-    u32 index = 0;
-    Vert v[3]{};
-};
-
 void validateInput(const Input& input) {
     if (input.indices.size() % 3 != 0) invalid("mesh index count is not a multiple of 3");
     if (input.globalUvCorners.size() != input.indices.size())
@@ -142,12 +131,6 @@ void validateInput(const Input& input) {
         }
         for (const RegionTriangle& triangle : region.triangles) listed[triangle.triangleIndex] = false;
     }
-}
-
-const Region* findRegion(const Input& input, std::string_view name) {
-    for (const Region& region : input.regions)
-        if (region.name == name) return &region;
-    return nullptr;
 }
 
 Prepared prepare(const Input& input, const RegionTriangle& triangle, u32 atlasWidth, u32 atlasHeight) {
@@ -204,13 +187,16 @@ bool weigh(const Prepared& triangle, int x, int y, Weights& w) {
            accepts(w[2], triangle.v[0], triangle.v[1]);
 }
 
-template <class Visit>
-void forEachTexel(const Prepared& triangle, u32 atlasWidth, u32 atlasHeight, Visit&& visit) {
+// Visits each covered texel; `row` hears the texels of each scanned row.
+template <class Visit, class Row>
+void forEachTexel(const Prepared& triangle, u32 atlasWidth, u32 atlasHeight, Visit&& visit, Row&& row) {
     const TexelRange range = texelRange(triangle, atlasWidth, atlasHeight);
     Weights w{};
-    for (int y = range.yBegin; y <= range.yEnd; ++y)
+    for (int y = range.yBegin; y <= range.yEnd; ++y) {
         for (int x = range.xBegin; x <= range.xEnd; ++x)
             if (weigh(triangle, x, y, w)) visit(x, y, w);
+        if (range.xEnd >= range.xBegin) row(static_cast<u64>(range.xEnd - range.xBegin + 1));
+    }
 }
 
 // The earlier triangle that covers texel (x, y). Only an error is built from it.
@@ -224,7 +210,7 @@ u32 earlierOwner(const std::vector<Prepared>& triangles, std::size_t before, int
 }
 
 // One bit per atlas texel: a texel that a second triangle also covers is a conflict.
-void checkOverlap(const std::vector<Prepared>& triangles, u32 atlasWidth, u32 atlasHeight) {
+void checkOverlap(const std::vector<Prepared>& triangles, u32 atlasWidth, u32 atlasHeight, const Work& work) {
     std::vector<std::uint64_t> covered((static_cast<std::size_t>(atlasWidth) * atlasHeight + 63) / 64);
     for (std::size_t i = 0; i < triangles.size(); ++i) {
         forEachTexel(triangles[i], atlasWidth, atlasHeight, [&](int x, int y, const Weights&) {
@@ -236,11 +222,65 @@ void checkOverlap(const std::vector<Prepared>& triangles, u32 atlasWidth, u32 at
             }
             invalid("mesh triangles " + std::to_string(earlierOwner(triangles, i, x, y, atlasWidth, atlasHeight)) +
                     " and " + std::to_string(triangles[i].index) + " cover the same atlas texel");
-        });
+        }, [&](u64 texels) { if (work) work(texels); });
     }
 }
 
 } // namespace
+
+void validate(const Input& input) { validateInput(input); }
+
+const Region* findRegion(const Input& input, std::string_view name) {
+    for (const Region& region : input.regions)
+        if (region.name == name) return &region;
+    return nullptr;
+}
+
+PreparedRegion prepareRegion(const Input& input, const Region& region, u32 atlasWidth, u32 atlasHeight) {
+    checkSide(atlasWidth, atlasHeight, "atlas");
+    PreparedRegion prepared;
+    prepared.atlasWidth = atlasWidth;
+    prepared.atlasHeight = atlasHeight;
+    prepared.triangles.reserve(region.triangles.size());
+    for (const RegionTriangle& triangle : region.triangles)
+        prepared.triangles.push_back(prepare(input, triangle, atlasWidth, atlasHeight));
+    return prepared;
+}
+
+void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work) {
+    if (regions.empty()) return;
+    const u32 atlasWidth = regions.front().atlasWidth;
+    const u32 atlasHeight = regions.front().atlasHeight;
+    // A triangle shared by several regions covers its texels once.
+    std::vector<bool> seen;
+    std::vector<Prepared> distinct;
+    for (const PreparedRegion& region : regions) {
+        if (region.atlasWidth != atlasWidth || region.atlasHeight != atlasHeight)
+            invalid("mesh regions were prepared for different atlas sizes");
+        for (const Prepared& triangle : region.triangles) {
+            if (triangle.index >= seen.size()) seen.resize(static_cast<std::size_t>(triangle.index) + 1);
+            if (seen[triangle.index]) continue;
+            seen[triangle.index] = true;
+            distinct.push_back(triangle);
+        }
+    }
+    checkOverlap(distinct, atlasWidth, atlasHeight, work);
+}
+
+void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint) {
+    checkSide(local.width, local.height, "local canvas");
+    if (local.pixels.size() != static_cast<std::size_t>(local.width) * local.height)
+        invalid("mesh local canvas pixel count does not match its dimensions");
+    for (const Prepared& triangle : region.triangles) {
+        forEachTexel(triangle, region.atlasWidth, region.atlasHeight, [&](int x, int y, const Weights& w) {
+            const double u = (w[0] * triangle.v[0].u + w[1] * triangle.v[1].u + w[2] * triangle.v[2].u) /
+                             (w[0] + w[1] + w[2]);
+            const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
+                             (w[0] + w[1] + w[2]);
+            paint(static_cast<u32>(x), static_cast<u32>(y), sampleBilinear(local, u, v));
+        }, [](u64) {});
+    }
+}
 
 Canvas mapRegion(const Input& input, std::string_view regionName, const Canvas& local, u32 atlasWidth,
                  u32 atlasHeight) {
@@ -253,25 +293,16 @@ Canvas mapRegion(const Input& input, std::string_view regionName, const Canvas& 
     if (region == nullptr)
         invalid("mesh region \"" + std::string(regionName) + "\" was not supplied");
 
-    std::vector<Prepared> triangles;
-    triangles.reserve(region->triangles.size());
-    for (const RegionTriangle& triangle : region->triangles)
-        triangles.push_back(prepare(input, triangle, atlasWidth, atlasHeight));
+    const PreparedRegion prepared = prepareRegion(input, *region, atlasWidth, atlasHeight);
     // Conflict checks finish before the atlas exists, so a rejection publishes nothing.
-    checkOverlap(triangles, atlasWidth, atlasHeight);
+    checkOverlaps(std::span(&prepared, 1));
 
     Canvas atlas;
     atlas.resize(atlasWidth, atlasHeight);
-    for (const Prepared& triangle : triangles) {
-        forEachTexel(triangle, atlasWidth, atlasHeight, [&](int x, int y, const Weights& w) {
-            const double u = (w[0] * triangle.v[0].u + w[1] * triangle.v[1].u + w[2] * triangle.v[2].u) /
-                             (w[0] + w[1] + w[2]);
-            const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
-                             (w[0] + w[1] + w[2]);
-            Color& destination = atlas.at(static_cast<u32>(x), static_cast<u32>(y));
-            destination = composePixel(destination, sampleBilinear(local, u, v), CompositionMode::SourceOver);
-        });
-    }
+    paintRegion(prepared, local, [&](u32 x, u32 y, Color sample) {
+        Color& destination = atlas.at(x, y);
+        destination = composePixel(destination, sample, CompositionMode::SourceOver);
+    });
     return atlas;
 }
 

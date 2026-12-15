@@ -576,7 +576,7 @@ public:
             if (draw.width && draw.height)
                 out_ << ", width = " << *draw.width << ", height = " << *draw.height;
             out_ << ')';
-            block(draw.body, 1); out_.finishRange(); out_ << '\n'; range.close();
+            block(draw.function.body, 1); out_.finishRange(); out_ << '\n'; range.close();
         };
         for (const auto& function : asset.functions) {
             while (regional < asset.meshDraws.size() &&

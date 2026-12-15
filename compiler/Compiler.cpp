@@ -30,6 +30,7 @@ std::vector<u8> compileImpl(
             throw;
         }
     }
+    compiler::rejectRegionalOutputs(*plan);
 
     std::vector<u8> bytes = compiler::Assembler(*plan).assemble();
     if (optimize) {

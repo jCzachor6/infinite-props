@@ -467,7 +467,7 @@ MeshDraw ParserImpl::parseMeshDraw() {
     parsed.region = region.text;
     parsed.width = width;
     parsed.height = height;
-    parsed.body = parseBlock();
+    parsed.function = Function{"draw", {}, std::nullopt, parseBlock(), draw.location};
     parsed.location = draw.location;
     return parsed;
 }

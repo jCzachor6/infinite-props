@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "SourceCompilation.hpp"
 #include "iprop/Constants.hpp"
@@ -6,6 +7,7 @@
 #include "support/compiler_support.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -173,10 +175,19 @@ TEST_CASE("a mesh contract records regions and draw sizes", "[mesh-stage2]") {
     CHECK(asset.draws[2].height == 16384);
     CHECK(asset.draws[3].region == "hair");
     CHECK_FALSE(asset.draws[3].width.has_value());
+    // Each regional draw is its own function after the entry; `draw { }` comes last in the source.
+    CHECK(asset.entryPosition == 4);
+    std::set<u32> functions;
+    for (const auto& draw : asset.draws) {
+        CHECK(draw.function > 0);
+        CHECK(draw.function < file.code.functions.size());
+        CHECK(file.code.functions[draw.function].params == file.code.entry().params);
+        functions.insert(draw.function);
+    }
+    CHECK(functions.size() == 4);
     CHECK(rectsIn(file.code.entry()) == 1);
-    const auto painted = compiler_test::execute(expandedBytes(file), 1);
-    CHECK(painted.canvas.at(0, 0) == Color{0, 0, 255, 255});
-    CHECK(painted.canvas.at(1, 1) == Color{0, 0, 0, 0});
+    CHECK_THROWS_WITH(compiler_test::execute(expandedBytes(file), 1),
+                      Catch::Matchers::ContainsSubstring("mesh region 'face' is required but was not supplied"));
 
     const auto onlyRegional = accepted({{"root.ips", R"(
         enable mesh_regions
@@ -190,8 +201,7 @@ TEST_CASE("a mesh contract records regions and draw sizes", "[mesh-stage2]") {
     )"}});
     CHECK(onlyRegional.code.entry().code.empty());
     CHECK(readMeshContract(onlyRegional).assets[0].regions[1].optional);
-    const auto blank = compiler_test::execute(expandedBytes(onlyRegional), 1);
-    CHECK(blank.canvas.at(0, 0) == Color{0, 0, 0, 0});
+    CHECK(readMeshContract(onlyRegional).assets[0].entryPosition == 0);
 
     expectFailure({{"root.ips", "enable mesh_regions;\nasset t { size 4x4 input mesh { region face; } }"}}, "missing 'draw");
     expectFailure({{"root.ips", R"(
@@ -233,6 +243,14 @@ TEST_CASE("a mesh contract records regions and draw sizes", "[mesh-stage2]") {
 }
 
 TEST_CASE("opted-in parts are reported apart from the root", "[mesh-stage2]") {
+    // A part paints into its caller's canvas, so it cannot aim a draw at the atlas.
+    expectFailure({
+        {"root.ips", "import hair from \"hair.ips\"\nasset t { size 4x4 draw { hair.draw(seed, at = {0, 0}) } }"},
+        {"hair.ips", R"(
+            enable mesh_regions;
+            asset hair { size 4x4 input mesh { region head; } draw(head) {} draw {} }
+        )"}}, "regional draws run only in the entry asset; 'hair' is imported as a part");
+
     const auto partOnly = accepted({
         {"root.ips", "import hair from \"hair.ips\"\nasset t { size 4x4 draw { hair.draw(seed, at = {0, 0}) } }"},
         {"hair.ips", R"(
@@ -240,8 +258,7 @@ TEST_CASE("opted-in parts are reported apart from the root", "[mesh-stage2]") {
             asset hair {
               size 4x4
               input mesh { region head; region beard optional; }
-              draw(head) { rect(0, 0, 4, 4, #ff0000) }
-              draw(beard, width = 8, height = 4) {}
+              draw { rect(0, 0, 4, 4, #ff0000) }
             }
         )"}});
     const auto& partContract = readMeshContract(partOnly);
@@ -254,13 +271,10 @@ TEST_CASE("opted-in parts are reported apart from the root", "[mesh-stage2]") {
     CHECK_FALSE(partContract.assets[0].regions[0].optional);
     CHECK(partContract.assets[0].regions[1].name == "beard");
     CHECK(partContract.assets[0].regions[1].optional);
-    REQUIRE(partContract.assets[0].draws.size() == 2);
-    CHECK(partContract.assets[0].draws[0].region == "head");
-    CHECK_FALSE(partContract.assets[0].draws[0].width.has_value());
-    CHECK(partContract.assets[0].draws[1].width == 8);
-    CHECK(partContract.assets[0].draws[1].height == 4);
+    CHECK(partContract.assets[0].draws.empty());
+    // Only the root's contract governs generation, and this root declares none.
     const auto partRun = compiler_test::execute(expandedBytes(partOnly), 1);
-    CHECK(partRun.canvas.at(0, 0) == Color{0, 0, 0, 0});
+    CHECK(partRun.canvas.at(0, 0) == Color{255, 0, 0, 255});
 
     const auto rootOnly = accepted({
         {"root.ips", R"(
@@ -290,13 +304,13 @@ TEST_CASE("opted-in parts are reported apart from the root", "[mesh-stage2]") {
               helm.draw(seed, at = {0, 0})
             } }
         )"},
-        {"face.ips", "enable mesh_regions;\nasset face { size 4x4 input mesh { region skin; } draw(skin) {} }"},
+        {"face.ips", "enable mesh_regions;\nasset face { size 4x4 input mesh { region skin; } draw {} }"},
         {"helm.ips", "enable mesh_regions;\nasset helm { size 4x4 input mesh { region dome optional; } draw {} }"}});
     const auto& ordered = readMeshContract(both);
     REQUIRE(ordered.assets.size() == 2);
     CHECK(ordered.assets[0].path == "face");
     CHECK(ordered.assets[0].regions[0].name == "skin");
-    CHECK(ordered.assets[0].draws.size() == 1);
+    CHECK(ordered.assets[0].draws.empty());
     CHECK(ordered.assets[1].path == "helm");
     CHECK(ordered.assets[1].regions[0].optional);
     CHECK(ordered.assets[1].draws.empty());

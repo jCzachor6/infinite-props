@@ -332,7 +332,7 @@ private:
         if (!known)
             error(draw.location, "region '" + draw.region + "' is not declared in 'input mesh'");
         // Same rules as a global draw: inputs are visible, and the body returns nothing.
-        Function shell{"draw", {}, std::nullopt, {}, draw.location};
+        const Function& shell = draw.function;
         const Function* savedCurrent = current_;
         Typer::Scope savedScope = typer_.saveScope();
         const std::uint32_t savedLoopDepth = std::exchange(loopDepth_, 0);
@@ -340,7 +340,7 @@ private:
         current_ = &shell;
         try {
             typer_.enterFunction(program_, shell, true);
-            for (const auto& stmt : draw.body) {
+            for (const auto& stmt : shell.body) {
                 if (atLimit()) break;
                 checkRecoveringStmt(stmt);
             }

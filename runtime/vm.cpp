@@ -319,15 +319,46 @@ void Execution::scanControl(u16 functionIndex) {
 
 } // namespace detail
 
+// One draw block of a generation. Without a mesh contract the entry is the
+// only step; with one, steps follow the draw blocks' source order (spec §37).
+struct DrawStep {
+    bool entry = true;
+    u32 function = 0;
+    u32 region = 0; // index into VM::Impl::regions
+    u32 width = 0;
+    u32 height = 0;
+    Vec2 scale{};
+    u32 stream = 0;
+};
+
 struct VM::Impl {
     detail::Execution ex;
     bool finished = false;
     bool failed = false;
     bool taken = false;
     std::optional<DerivedNormalRequest> derivedNormal;
+    detail::Frame entryFrame;
+    std::vector<Value> inputValues; // the entry's parameters, for regional frames
+    std::vector<DrawStep> steps;
+    u32 seed = 0; // the generation seed: every draw block's initial seed
+    std::vector<mesh::PreparedRegion> regions;
 
     explicit Impl(const LoadedFile& file) : ex(file) {}
 };
+
+namespace {
+
+const MeshAssetContract* rootMeshAsset(const LoadedFile& file) {
+    for (const auto& asset : file.mesh.assets)
+        if (asset.path.empty()) return &asset;
+    return nullptr;
+}
+
+[[noreturn]] void meshArgument(const std::string& message) {
+    throw Trap(message, ErrorReason::InvalidArgument, ErrorStage::Arguments);
+}
+
+} // namespace
 
 ErrorReason checkGenerationArguments(const AssetMeta& meta, u32 sizeX, u32 sizeY) noexcept {
     // The size cap is a runtime defense: a corrupt meta or host request must
@@ -429,7 +460,10 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
     }
     root.stream = inputs.seed;
     root.initialSeed = inputs.seed;
-    impl_->ex.frames.push_back(std::move(root));
+    impl_->inputValues.assign(root.locals.begin(), root.locals.begin() + static_cast<std::ptrdiff_t>(file.meta.inputs.size()));
+    impl_->entryFrame = std::move(root);
+    impl_->seed = inputs.seed;
+    planDraws(file, inputs, targetW, targetH);
 
     // Global output slots, resolved names, and slot owners: root outputs
     // first, then each part's outputs in part order (spec §4.3/§9.9).
@@ -457,6 +491,61 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
     }
 }
 
+// The draw schedule and the host mesh checks, all before any code runs. A
+// required region must be supplied with triangles; an optional one that is
+// missing or empty skips its draws. Each regional draw keeps its stream
+// whether or not other draws run.
+void VM::planDraws(const LoadedFile& file, const GenerationInputs& inputs, u32 targetW, u32 targetH) {
+    auto& impl = *impl_;
+    const MeshAssetContract* contract = rootMeshAsset(file);
+    if (contract == nullptr) {
+        if (inputs.mesh != nullptr) meshArgument("the program declares no 'input mesh'; it takes no mesh");
+        impl.steps.push_back({});
+        return;
+    }
+    const mesh::Input none{};
+    const mesh::Input& input = inputs.mesh != nullptr ? *inputs.mesh : none;
+    mesh::validate(input);
+    std::map<std::string, u32> prepared;
+    for (const auto& region : contract->regions) {
+        impl.ex.work();
+        const mesh::Region* supplied = mesh::findRegion(input, region.name);
+        const bool present = supplied != nullptr && !supplied->triangles.empty();
+        if (!present && !region.optional)
+            meshArgument("mesh region '" + region.name + "' is required but " +
+                         (supplied == nullptr ? "was not supplied" : "has no triangles"));
+        bool drawn = false;
+        for (const auto& draw : contract->draws) drawn = drawn || draw.region == region.name;
+        if (!present || !drawn) continue;
+        prepared.emplace(region.name, static_cast<u32>(impl.regions.size()));
+        impl.regions.push_back(mesh::prepareRegion(input, *supplied, targetW, targetH));
+    }
+    mesh::checkOverlaps(impl.regions, [&](u64 texels) { impl.ex.work(texels); });
+
+    std::map<std::string, u32> ordinals;
+    for (std::size_t i = 0; i <= contract->draws.size(); ++i) {
+        if (i == contract->entryPosition) impl.steps.push_back({});
+        if (i == contract->draws.size()) break;
+        const auto& draw = contract->draws[i];
+        const u32 ordinal = ordinals[draw.region]++;
+        const auto found = prepared.find(draw.region);
+        if (found == prepared.end()) continue;
+        DrawStep step;
+        step.entry = false;
+        step.function = draw.function;
+        step.region = found->second;
+        // A sized canvas is its own coordinate space; otherwise the canvas is
+        // the image's size in the asset's coordinates.
+        step.width = draw.width.value_or(targetW);
+        step.height = draw.height.value_or(targetH);
+        step.scale = draw.width ? Vec2{1.f, 1.f}
+                                : Vec2{static_cast<f32>(targetW) / static_cast<f32>(file.meta.sizeX),
+                                       static_cast<f32>(targetH) / static_cast<f32>(file.meta.sizeY)};
+        step.stream = detail::regionalStream(inputs.seed, draw.region, ordinal);
+        impl.steps.push_back(step);
+    }
+}
+
 VM::~VM() = default;
 VM::VM(VM&&) noexcept = default;
 VM& VM::operator=(VM&&) noexcept = default;
@@ -468,14 +557,9 @@ void VM::deriveNormal(const DerivedNormalRequest& request) {
     impl_->derivedNormal = request;
 }
 
-void VM::run() {
-    if (impl_->taken) throw std::logic_error("VM result already consumed");
-    if (impl_->failed) throw std::logic_error("VM generation failed");
-    if (impl_->finished) return;
+// Interprets until the frame stack is empty.
+void VM::drainFrames() {
     detail::Execution& ex = impl_->ex;
-    try {
-    ex.workMeter->stage = ErrorStage::Execute;
-    ex.workMeter->poll();
     while (!ex.frames.empty()) {
         detail::Frame& frame = ex.frames.back();
         const auto& fn = ex.file.code.functions[frame.functionIndex];
@@ -506,6 +590,24 @@ void VM::run() {
             ex.trap("reserved opcode", ErrorReason::RuntimeViolation);
         }
     }
+}
+
+void VM::run() {
+    if (impl_->taken) throw std::logic_error("VM result already consumed");
+    if (impl_->failed) throw std::logic_error("VM generation failed");
+    if (impl_->finished) return;
+    detail::Execution& ex = impl_->ex;
+    try {
+    ex.workMeter->stage = ErrorStage::Execute;
+    ex.workMeter->poll();
+    for (const DrawStep& step : impl_->steps) {
+        if (step.entry) {
+            ex.frames.push_back(std::move(impl_->entryFrame));
+            drainFrames();
+        } else {
+            runRegionalDraw(step);
+        }
+    }
     ex.workMeter->poll();
     if (!ex.resourceSlots.empty() || impl_->derivedNormal)
         detail::publishAuxImages(ex, impl_->derivedNormal ? &*impl_->derivedNormal : nullptr);
@@ -515,6 +617,7 @@ void VM::run() {
     } catch (...) {
         {
             impl_->failed = true;
+            ex.regionalDraw = false;
             ex.frames.clear(); ex.entryStack.clear(); ex.partCalls.clear(); ex.layerScopes.clear();
             ex.target = ex.rootTarget;
             ex.resourceSlots.clear();
@@ -524,6 +627,41 @@ void VM::run() {
         }
         throw;
     }
+}
+
+// A regional draw paints a fresh canvas in the image's composition mode, as a
+// part does; the mapper then composites its samples into the image like a
+// part's pixels.
+void VM::runRegionalDraw(const DrawStep& step) {
+    detail::Execution& ex = impl_->ex;
+    const auto& fn = ex.file.code.functions[step.function];
+    const u64 bytes = static_cast<u64>(step.width) * step.height * sizeof(Color);
+    ex.allocateResource(bytes);
+    RenderTarget local = RenderTarget::create(ex.resources.makeSurface(bytes), step.width, step.height,
+        step.scale, ex.target.mode, ex.workMeter.get());
+    RenderTarget image = std::move(ex.target);
+    ex.target = std::move(local);
+
+    detail::Frame frame = ex.spareFrame();
+    frame.locals.reserve(impl_->inputValues.size() + fn.locals.size());
+    for (const Value& value : impl_->inputValues) { ex.work(); frame.locals.push_back(value); }
+    ex.zeroLocals(frame, fn);
+    frame.functionIndex = static_cast<u16>(step.function);
+    frame.stream = step.stream;
+    frame.initialSeed = impl_->seed;
+    std::vector<Value> entryStack = std::move(ex.entryStack);
+    ex.regionalDraw = true;
+    ex.frames.push_back(std::move(frame));
+    drainFrames();
+    ex.regionalDraw = false;
+    ex.entryStack = std::move(entryStack);
+
+    const RenderTarget painted = std::move(ex.target);
+    ex.target = std::move(image);
+    mesh::paintRegion(impl_->regions[step.region], painted.canvas(), [&](u32 x, u32 y, Color sample) {
+        ex.work();
+        detail::compositePixel(ex, static_cast<i32>(x), static_cast<i32>(y), sample);
+    });
 }
 
 const Canvas& VM::canvas() const {

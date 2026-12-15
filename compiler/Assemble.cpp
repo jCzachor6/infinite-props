@@ -248,18 +248,20 @@ std::vector<u8> Assembler::assemble() {
     if (!plan_.meshAssets.empty()) {
         mesh.writeU32(kMeshRegionsCapability);
         mesh.writeU32(static_cast<u32>(plan_.meshAssets.size()));
-        for (const auto& asset : plan_.meshAssets) {
-            mesh.writeU32(plan_.pools.indexOf(asset.path));
-            mesh.writeU32(static_cast<u32>(asset.regions.size()));
-            mesh.writeU32(static_cast<u32>(asset.draws.size()));
-            for (const auto& region : asset.regions) {
+        for (const auto& meshAsset : plan_.meshAssets) {
+            mesh.writeU32(plan_.pools.indexOf(meshAsset.path));
+            mesh.writeU32(static_cast<u32>(meshAsset.regions.size()));
+            mesh.writeU32(static_cast<u32>(meshAsset.draws.size()));
+            mesh.writeU32(meshAsset.entryPosition);
+            for (const auto& region : meshAsset.regions) {
                 mesh.writeU32(plan_.pools.indexOf(region.name));
                 mesh.writeU32(region.optional ? 1u : 0u);
             }
-            for (const auto& draw : asset.draws) {
+            for (const auto& draw : meshAsset.draws) {
                 mesh.writeU32(plan_.pools.indexOf(draw.region));
                 mesh.writeU32(draw.width.value_or(0));
                 mesh.writeU32(draw.height.value_or(0));
+                mesh.writeU32(draw.function);
             }
         }
     }

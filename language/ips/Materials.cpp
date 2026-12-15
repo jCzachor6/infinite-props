@@ -626,7 +626,7 @@ void expandMaterials(Program& program) {
         expander.vars.clear();
         expander.parameters.clear();
         expander.nextTemporary = 0;
-        draw.body = expander.transformStmts(draw.body);
+        draw.function.body = expander.transformStmts(draw.function.body);
     }
     program.asset.materials.clear();
 }

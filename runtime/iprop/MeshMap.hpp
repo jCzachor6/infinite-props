@@ -3,8 +3,10 @@
 #include "iprop/Canvas.hpp"
 
 #include <array>
+#include <functional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace iprop::mesh {
 
@@ -19,7 +21,8 @@ struct RegionTriangle {
     constexpr bool operator==(const RegionTriangle&) const = default;
 };
 
-// A named region. An empty triangle list is present and draws nothing.
+// A named region. Mapping an empty triangle list paints nothing; generation
+// treats an empty region like a missing one (spec §37.1).
 struct Region {
     std::string_view name;
     std::span<const RegionTriangle> triangles;
@@ -34,6 +37,50 @@ struct Input {
     std::span<const Vec2> globalUvCorners;
     std::span<const Region> regions;
 };
+
+// A triangle corner on the atlas: x/y in atlas pixels (y down), u/v the
+// regional canvas UV that corner carries.
+struct AtlasCorner {
+    double x = 0;
+    double y = 0;
+    double u = 0;
+    double v = 0;
+};
+
+// One region triangle placed on an atlas, wound one way.
+struct AtlasTriangle {
+    u32 index = 0;
+    AtlasCorner v[3]{};
+};
+
+// A region's triangles placed on an atlas of one size, in region order.
+struct PreparedRegion {
+    u32 atlasWidth = 0;
+    u32 atlasHeight = 0;
+    std::vector<AtlasTriangle> triangles;
+};
+
+using Work = std::function<void(u64 texels)>;
+using Paint = std::function<void(u32 x, u32 y, Color sample)>;
+
+// Checks the whole mapping: buffer lengths, finite UVs in [0, 1], unique
+// region names, triangle indices, and no triangle twice in one region.
+void validate(const Input& input);
+
+// The supplied region named `name`, or null.
+const Region* findRegion(const Input& input, std::string_view name);
+
+// Places a validated region on an atlas; rejects a degenerate triangle.
+PreparedRegion prepareRegion(const Input& input, const Region& region, u32 atlasWidth, u32 atlasHeight);
+
+// Rejects two different triangles of `regions` that cover one atlas texel. A
+// triangle in several regions counts once. One bit per atlas texel; `work`
+// hears each scanned row.
+void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work = {});
+
+// Samples `local` at every atlas texel the region covers, once each, and hands
+// the sample to `paint` in region and row order.
+void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint);
 
 // Rasterize `regionName` from `local` into a new atlas. Checks run before the
 // atlas is allocated: a failure throws and the caller gets no image. Besides

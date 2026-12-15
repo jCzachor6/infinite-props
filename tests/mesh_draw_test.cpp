@@ -1,0 +1,452 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "SourceCompilation.hpp"
+#include "iprop/VM.hpp"
+#include "iprop/Validator.hpp"
+#include "iprop/VmInternals.hpp"
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace iprop;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+using Files = std::map<std::string, std::string>;
+
+SourceCompilationResult compile(const Files& files) {
+    return compileSource("root.ips", [&](std::string_view path) {
+        const auto found = files.find(std::string(path));
+        if (found == files.end()) throw std::runtime_error("missing source " + std::string(path));
+        return found->second;
+    });
+}
+
+std::string messages(const SourceCompilationResult& result) {
+    std::string text;
+    for (const auto& diagnostic : result.diagnostics) text += diagnostic.message + "\n";
+    return text;
+}
+
+std::vector<u8> bytesOf(const Files& files) {
+    const auto result = compile(files);
+    INFO(messages(result));
+    REQUIRE(result.succeeded());
+    return result.bytes;
+}
+
+void rejected(const Files& files, std::string_view snippet) {
+    const auto result = compile(files);
+    INFO(messages(result));
+    CHECK_FALSE(result.succeeded());
+    CHECK(messages(result).find(snippet) != std::string::npos);
+}
+
+Canvas generate(const std::vector<u8>& bytes, const mesh::Input* input, u32 seed = 7, u32 side = 0,
+                std::map<std::string, UniformValue> uniforms = {}) {
+    const auto file = loadFile(bytes);
+    validate(file);
+    GenerationInputs inputs;
+    inputs.seed = seed;
+    inputs.sizeX = side;
+    inputs.sizeY = side;
+    inputs.mesh = input;
+    inputs.uniforms = std::move(uniforms);
+    VM vm(file, inputs);
+    vm.run();
+    return vm.takeResult().image;
+}
+
+// A host mesh built from axis-aligned quads on a square atlas. Each quad is
+// two triangles whose local UVs span the whole regional canvas.
+struct HostMesh {
+    float side = 32.f;
+    std::vector<u32> indices;
+    std::vector<Vec2> uvs;
+    std::map<std::string, std::vector<mesh::RegionTriangle>> members;
+    std::vector<mesh::Region> regions;
+
+    u32 triangle(Vec2 a, Vec2 b, Vec2 c) {
+        const auto base = static_cast<u32>(indices.size());
+        indices.insert(indices.end(), {base, base + 1, base + 2});
+        uvs.insert(uvs.end(), {a, b, c});
+        return base / 3;
+    }
+    void quad(std::initializer_list<const char*> names, float x0, float y0, float x1, float y1) {
+        const auto at = [&](float x, float y) { return Vec2{x / side, y / side}; };
+        const u32 first = triangle(at(x0, y0), at(x1, y0), at(x1, y1));
+        const u32 second = triangle(at(x0, y0), at(x1, y1), at(x0, y1));
+        for (const char* name : names) {
+            members[name].push_back({first, {Vec2{0, 0}, Vec2{1, 0}, Vec2{1, 1}}});
+            members[name].push_back({second, {Vec2{0, 0}, Vec2{1, 1}, Vec2{0, 1}}});
+        }
+    }
+    void empty(const char* name) { members[name]; }
+    mesh::Input input() {
+        regions.clear();
+        for (const auto& [name, triangles] : members) regions.push_back({name, triangles});
+        return {indices, uvs, regions};
+    }
+};
+
+// The cube net of the plan on a 32x32 atlas, one 8x8 block per face:
+//        E
+//    D   A   B   C
+//        F
+// face = A, hair = E + C, head = D + E + A + B + C, neck = F.
+HostMesh cube(bool neck) {
+    HostMesh host;
+    host.quad({"head", "face"}, 8, 8, 16, 16);  // A
+    host.quad({"head"}, 16, 8, 24, 16);         // B
+    host.quad({"head", "hair"}, 24, 8, 32, 16); // C
+    host.quad({"head"}, 0, 8, 8, 16);           // D
+    host.quad({"head", "hair"}, 8, 0, 16, 8);   // E
+    if (neck) host.quad({"neck"}, 8, 16, 16, 24); // F
+    return host;
+}
+
+bool inBlock(u32 x, u32 y, u32 x0, u32 y0) { return x >= x0 && x < x0 + 8 && y >= y0 && y < y0 + 8; }
+
+const Color kGrey{0x20, 0x20, 0x20, 255};
+const Color kRed{255, 0, 0, 255};
+const Color kGreen{0, 255, 0, 255};
+const Color kBlue{0, 0, 255, 255};
+const Color kYellow{255, 255, 0, 255};
+const Color kWhite{255, 255, 255, 255};
+
+const char* kCubeHeader = R"(enable mesh_regions
+asset cube {
+  size 32x32
+  input mesh { region head; region face; region hair; region neck optional }
+)";
+
+} // namespace
+
+TEST_CASE("the cube's regions paint their faces in draw order", "[mesh-stage3]") {
+    const auto bytes = bytesOf({{"root.ips", std::string(kCubeHeader) + R"(
+  draw { rect(0, 0, 32, 32, #202020) }
+  draw(head) { rect(0, 0, 32, 32, #ff0000) }
+  draw(face) { rect(0, 0, 16, 16, #00ff00) }
+  draw(hair) { rect(0, 0, 32, 32, #0000ff) }
+  draw(neck) { rect(0, 0, 32, 32, #ffff00) }
+})"}});
+    for (const bool neck : {false, true}) {
+        INFO("neck supplied: " << neck);
+        auto host = cube(neck);
+        const auto input = host.input();
+        const Canvas image = generate(bytes, &input);
+        REQUIRE(image.width == 32);
+        for (u32 y = 0; y < 32; ++y) {
+            for (u32 x = 0; x < 32; ++x) {
+                Color expected = kGrey;
+                if (inBlock(x, y, 0, 8) || inBlock(x, y, 16, 8)) expected = kRed;           // D, B
+                if (inBlock(x, y, 8, 0) || inBlock(x, y, 24, 8)) expected = kBlue;          // E, C: hair after head
+                if (inBlock(x, y, 8, 8)) expected = x < 12 && y < 12 ? kGreen : kRed;        // A: the face's top-left quarter
+                if (neck && inBlock(x, y, 8, 16)) expected = kYellow;                        // F only when supplied
+                INFO(x << ", " << y);
+                REQUIRE(image.at(x, y) == expected);
+            }
+        }
+    }
+}
+
+TEST_CASE("draw blocks run in source order, the global draw included", "[mesh-stage3]") {
+    auto host = cube(false);
+    const auto input = host.input();
+    const auto middle = generate(bytesOf({{"root.ips", std::string(kCubeHeader) + R"(
+  draw(head) { rect(0, 0, 32, 32, #ff0000) }
+  draw { rect(0, 0, 32, 32, #0000ff) }
+  draw(face) { rect(0, 0, 32, 32, #00ff00) }
+})"}}), &input);
+    CHECK(middle.at(2, 10) == kBlue);   // D: head, then covered by the global draw
+    CHECK(middle.at(10, 10) == kGreen); // A: the face comes last
+    CHECK(middle.at(30, 30) == kBlue);
+
+    // A region drawn again after another region: no grouping by region.
+    const auto repeated = generate(bytesOf({{"root.ips", std::string(kCubeHeader) + R"(
+  draw(face) { rect(0, 0, 32, 32, #00ff00) }
+  draw(head) { rect(0, 0, 32, 32, #ff0000) }
+  draw(face) { rect(0, 0, 16, 16, #ffffff) }
+})"}}), &input);
+    CHECK(repeated.at(9, 9) == kWhite);
+    CHECK(repeated.at(14, 14) == kRed);
+    CHECK(repeated.at(30, 30) == Color{});
+}
+
+TEST_CASE("a regional draw matches the same body drawn as a part through an identity mapping", "[mesh-stage3]") {
+    const std::string body = R"({
+    rect(2, 2, 10, 6, #336699)
+    rect(6, 4, 8, 8, #ff000080)
+    rect(0, 12, 16, 4, #00ff0040)
+    line(1, 15, 15, 1, 2, #ffff00c0)
+    layer glow(alpha = surface.source_over) { rect(3, 9, 6, 5, #ffffff80) }
+    surface.paint(glow, blend = surface.source_over)
+    weather(9, 40)
+  })";
+    const auto regional = bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 16x16\n"
+                                                "  input mesh { region all }\n  draw(all) " + body + "\n}\n"}});
+    const auto part = bytesOf({{"root.ips", "import body from \"body.ips\"\n"
+                                            "asset t { size 16x16 draw { body.draw(seed, at = {0, 0}) } }\n"},
+                               {"body.ips", "asset body {\n  size 16x16\n  draw " + body + "\n}\n"}});
+    for (const u32 side : {0u, 16u, 32u, 48u}) {
+        INFO("host size " << side);
+        HostMesh host;
+        host.side = 16.f;
+        host.quad({"all"}, 0, 0, 16, 16);
+        const auto input = host.input();
+        const Canvas mapped = generate(regional, &input, 7, side);
+        const Canvas drawn = generate(part, nullptr, 7, side);
+        REQUIRE(mapped.width == drawn.width);
+        CHECK(mapped.pixels == drawn.pixels);
+    }
+}
+
+TEST_CASE("a sized regional canvas is its own coordinate space", "[mesh-stage3]") {
+    // Without a size the canvas follows the image in asset units; with one it
+    // spans its own pixels at scale 1, whatever the image's size.
+    const auto bytes = bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 4x4
+  input mesh { region big; region small }
+  draw(big) { rect(0, 0, 1, 1, #ffffff) }
+  draw(small, width = 2, height = 8) { rect(0, 0, 1, 4, #ff0000) }
+})"}});
+    for (const u32 side : {32u, 64u}) {
+        INFO("atlas " << side);
+        HostMesh host;
+        host.side = static_cast<float>(side);
+        const float half = static_cast<float>(side) / 2.f;
+        host.quad({"big"}, 0, 0, half, half);
+        host.quad({"small"}, half, half, static_cast<float>(side), static_cast<float>(side));
+        const auto input = host.input();
+        const Canvas image = generate(bytes, &input, 1, side);
+        const u32 q = side / 8; // a quarter of a region's side
+        // big: one asset unit of four is a quarter of the canvas, so a quarter of the region.
+        CHECK(image.at(q - 1, q - 1) == kWhite);
+        CHECK(image.at(q, q) == Color{});
+        // small: the left half of a 2x8 canvas's top half, stretched over the region.
+        const u32 s0 = side / 2;
+        CHECK(image.at(s0, s0) == kRed);
+        CHECK(image.at(s0 + q / 2, s0 + q) == kRed);
+        CHECK(image.at(side - 1, s0) == Color{});
+        CHECK(image.at(s0, side - 1) == Color{});
+    }
+}
+
+TEST_CASE("a regional draw reads only its own canvas", "[mesh-stage3]") {
+    // weather and blending read the canvas they draw on: a regional canvas
+    // starts empty, so the image's grey base is out of their reach.
+    const auto bytes = bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 8x8
+  input mesh { region all }
+  draw { rect(0, 0, 8, 8, #808080) }
+  draw(all) { weather(3, 100) rect(0, 0, 8, 8, #ff000080) }
+})"}});
+    HostMesh host;
+    host.side = 8.f;
+    host.quad({"all"}, 0, 0, 8, 8);
+    const auto input = host.input();
+    const Canvas image = generate(bytes, &input);
+    for (const Color pixel : image.pixels) CHECK(pixel == (Color{0x80, 0x80, 0x80, 255}));
+    const auto direct = generate(bytesOf({{"root.ips",
+        "asset t { size 8x8 draw { rect(0, 0, 8, 8, #808080) weather(3, 100) rect(0, 0, 8, 8, #ff000080) } }"}}), nullptr);
+    CHECK(direct.pixels != image.pixels);
+}
+
+TEST_CASE("missing, empty and unknown regions follow the contract", "[mesh-stage3]") {
+    const auto bytes = bytesOf({{"root.ips", std::string(kCubeHeader) + R"(
+  draw(head) { rect(0, 0, 32, 32, #ff0000) }
+  draw(neck) { rect(0, 0, 32, 32, #ffff00) }
+})"}});
+    const auto fails = [&](HostMesh host, std::string_view message) {
+        const auto input = host.input();
+        try {
+            (void)generate(bytes, &input);
+            FAIL("generation was accepted");
+        } catch (const Trap& error) {
+            CHECK(std::string(error.what()).find(message) != std::string::npos);
+            CHECK(error.reason == ErrorReason::InvalidArgument);
+            CHECK(error.stage == ErrorStage::Arguments);
+        }
+    };
+    HostMesh noHair = cube(false);
+    noHair.members.erase("hair");
+    fails(noHair, "mesh region 'hair' is required but was not supplied");
+    HostMesh emptyHair = cube(false);
+    emptyHair.members["hair"].clear();
+    fails(emptyHair, "mesh region 'hair' is required but has no triangles");
+    CHECK_THROWS_WITH(generate(bytes, nullptr), ContainsSubstring("is required but was not supplied"));
+
+    // An empty optional region skips its draws; extra host regions are ignored.
+    HostMesh emptyNeck = cube(false);
+    emptyNeck.empty("neck");
+    emptyNeck.quad({"tail"}, 0, 24, 8, 32);
+    const auto input = emptyNeck.input();
+    const Canvas image = generate(bytes, &input);
+    CHECK(image.at(10, 18) == Color{});
+    CHECK(image.at(2, 26) == Color{});
+    CHECK(image.at(10, 10) == kRed);
+
+    // A mesh for a program without a contract, and an overlap across regions.
+    const auto plain = bytesOf({{"root.ips", "asset t { size 32x32 draw {} }"}});
+    auto host = cube(false);
+    const auto cubeInput = host.input();
+    CHECK_THROWS_WITH(generate(plain, &cubeInput), ContainsSubstring("declares no 'input mesh'"));
+    // Overlaps count among drawn regions: head and neck are drawn, hair is not.
+    HostMesh overlap = cube(false);
+    overlap.quad({"neck"}, 0, 8, 8, 16); // over D, which head already holds
+    fails(overlap, "cover the same atlas texel");
+    HostMesh undrawn = cube(false);
+    undrawn.quad({"hair"}, 0, 8, 8, 16);
+    const auto undrawnInput = undrawn.input();
+    CHECK(generate(bytes, &undrawnInput).at(2, 10) == kRed);
+}
+
+TEST_CASE("each regional draw keeps its own stream", "[mesh-stage3]") {
+    const auto bytes = bytesOf({{"root.ips", std::string(kCubeHeader) + R"(
+  draw { for i in 0..40 { rect(0 to 31, 0 to 31, 1, 1, #808080) } }
+  draw(neck) { for i in 0..40 { rect(0 to 31, 0 to 31, 1, 1, #ffff00) } }
+  draw(head) { for i in 0..40 { rect(0 to 31, 0 to 31, 1, 1, #ff0000) } }
+  draw(face) { for i in 0..40 { rect(0 to 31, 0 to 31, 1, 1, #00ff00) } }
+  draw(face) { for i in 0..40 { rect(0 to 31, 0 to 31, 1, 1, #0000ff) } }
+})"}});
+    auto withNeck = cube(true);
+    auto withoutNeck = cube(false);
+    const auto a = withNeck.input();
+    const auto b = withoutNeck.input();
+    const Canvas full = generate(bytes, &a);
+    const Canvas skipped = generate(bytes, &b);
+    // Skipping the optional neck changes only the neck's texels.
+    for (u32 y = 0; y < 32; ++y)
+        for (u32 x = 0; x < 32; ++x)
+            if (!inBlock(x, y, 8, 16)) REQUIRE(full.at(x, y) == skipped.at(x, y));
+
+    // Listing the triangles in another order paints the same image.
+    HostMesh reversed = cube(true);
+    for (auto& [name, triangles] : reversed.members) std::reverse(triangles.begin(), triangles.end());
+    const auto c = reversed.input();
+    CHECK(generate(bytes, &c).pixels == full.pixels);
+    CHECK(generate(bytes, &a).pixels == full.pixels);
+    CHECK(generate(bytes, &a, 8).pixels != full.pixels);
+    // The two face draws do not repeat each other's points.
+    CHECK(detail::regionalStream(7, "face", 0) != detail::regionalStream(7, "face", 1));
+}
+
+TEST_CASE("regional streams are pinned", "[mesh-stage3]") {
+    // hash32(hash32(seed ^ hash32(fnv1a32("iprop.mesh.draw/region/v1") ^ fnv1a32(region)))
+    //        ^ hash32(fnv1a32("iprop.seed.fork/index/v1") ^ ordinal))
+    CHECK(detail::regionalStream(0, "face", 0) == 0xb96e56afu);
+    CHECK(detail::regionalStream(0, "face", 1) == 0xea8fc160u);
+    CHECK(detail::regionalStream(7, "face", 0) == 0x516c53adu);
+    CHECK(detail::regionalStream(7, "nose", 0) == 0x4631f2e7u);
+    CHECK(detail::regionalStream(7, "", 0) == 0x48464d25u);
+}
+
+TEST_CASE("regional draws see the inputs and the generation's initial seed", "[mesh-stage3]") {
+    const auto bytes = bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 8x8
+  input color tone = #ff0000
+  input mesh { region all }
+  draw { if (int(seed.initial()) == 7) { pixel(0, 0, tone) } }
+  draw(all, width = 8, height = 8) { if (int(seed.initial()) == 7) { rect(1, 0, 7, 8, tone) } }
+})"}});
+    HostMesh host;
+    host.side = 8.f;
+    host.quad({"all"}, 0, 0, 8, 8);
+    const auto input = host.input();
+    UniformValue blue;
+    blue.type = InputType::Color;
+    blue.color = Color{0, 0, 255, 255};
+    const Canvas image = generate(bytes, &input, 7, 0, {{"tone", blue}});
+    CHECK(image.at(0, 0) == kBlue);
+    CHECK(image.at(5, 5) == kBlue);
+    CHECK(generate(bytes, &input, 8).at(5, 5) == Color{});
+}
+
+TEST_CASE("regional draws cannot write outputs or live in parts", "[mesh-stage3]") {
+    const char* head = "enable mesh_regions\nasset t {\n  size 4x4\n  input mesh { region face }\n";
+    rejected({{"root.ips", std::string(head) + "  output point spot\n  draw {}\n  draw(face) { spot = {1, 1} }\n}"}},
+             "a regional draw cannot write outputs: 'draw(face)' writes 'spot'");
+    rejected({{"root.ips", std::string(head) + R"(  output list rect boxes
+  draw {}
+  mark() { boxes = {0, 0, 1, 1} }
+  draw(face) { mark() }
+})"}}, "'mark' writes 'boxes'");
+    rejected({{"root.ips", std::string("import tag from \"tag.ips\"\n") + head + R"(  draw {}
+  draw(face) { tag.draw(seed, at = {0, 0}) }
+})"}, {"tag.ips", "asset tag { size 2x2 output point spot draw { spot = {1, 1} } }"}},
+             "'tag.draw' writes 'tag.spot'");
+    rejected({{"root.ips", std::string(head) + "  output mask cut\n  draw {}\n"
+                           "  draw(face) { layer m { rect(0, 0, 1, 1, #ffffff) } cut = mask.from(m) }\n}"}},
+             "writes 'cut'");
+    // Writing from the global draw stays allowed.
+    bytesOf({{"root.ips", std::string(head) + "  output point spot\n  draw { spot = {1, 1} }\n  draw(face) {}\n}"}});
+}
+
+TEST_CASE("validation checks the regional draw functions", "[mesh-stage3]") {
+    const auto write = [](std::vector<u8>& bytes, std::size_t at, u32 value) {
+        for (int i = 0; i < 4; ++i) bytes[at + i] = static_cast<u8>(value >> (8 * i));
+    };
+    const auto fails = [&](const std::vector<u8>& clean, std::size_t at, u32 value, std::string_view message) {
+        auto bytes = clean;
+        write(bytes, at, value);
+        try {
+            const auto broken = loadFile(bytes);
+            validate(broken);
+            FAIL("validation accepted " << message);
+        } catch (const FormatError& error) {
+            CHECK(std::string(error.what()).find(message) != std::string::npos);
+        }
+    };
+    const auto expanded = [](const std::vector<u8>& bytes, std::size_t& mesh) {
+        const auto file = loadFile(bytes);
+        validate(file);
+        const auto* section = file.layout.find(SectionId::Mesh);
+        REQUIRE(section);
+        mesh = section->offset;
+        return std::vector<u8>(file.bytes().begin(), file.bytes().end());
+    };
+
+    // Functions: draw 0, h 1, draw(face) 2, draw(face)#1 3. The record: path,
+    // region count, draw count, entry position, one region (8 bytes), then
+    // draws of region, width, height, function.
+    std::size_t mesh = 0;
+    const auto clean = expanded(bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 4x4
+  input f32 k = 1.0
+  input mesh { region face }
+  draw(face) {}
+  draw(face) {}
+  draw {}
+  h(x: i32, y: i32) -> i32 { return x + y }
+})"}}), mesh);
+    const std::size_t first = mesh + 24 + 8 + 12;
+    const std::size_t second = first + 16;
+    fails(clean, first, 0, "outside the function table or is the entry");
+    fails(clean, first, 99, "outside the function table or is the entry");
+    fails(clean, first, 1, "signature differs from the entry");
+    fails(clean, second, 2, "two mesh draws name one function");
+    fails(clean, mesh + 20, 3, "entry position exceeds the draw count");
+
+    std::size_t partMesh = 0;
+    const auto withPart = expanded(bytesOf({{"root.ips", R"(enable mesh_regions
+import p from "p.ips"
+asset t { size 4x4 input mesh { region face } draw(face) {} draw { p.draw(seed, at = {0, 0}) } }
+)"}, {"p.ips", "asset p { size 4x4 draw {} }"}}), partMesh);
+    const auto loaded = loadFile(withPart);
+    fails(withPart, partMesh + 24 + 8 + 12, loaded.code.parts.at(0).functionIndex, "a part's function");
+
+    std::size_t partOnly = 0;
+    const auto partRecord = expanded(bytesOf({{"root.ips", R"(import p from "p.ips"
+asset t { size 4x4 draw { p.draw(seed, at = {0, 0}) } }
+)"}, {"p.ips", "enable mesh_regions\nasset p { size 4x4 input mesh { region face } draw {} }"}}), partOnly);
+    fails(partRecord, partOnly + 16, 1, "only the root asset has regional draws");
+}

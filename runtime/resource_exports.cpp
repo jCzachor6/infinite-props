@@ -135,6 +135,7 @@ bool stepResourceExports(Execution& ex, Instruction ins) {
     const bool get = ins.opcode == Opcode::PartGetMask || ins.opcode == Opcode::PartGetLayer;
     const bool put = ins.opcode == Opcode::OutMask || ins.opcode == Opcode::OutLayer;
     if (!get && !put) return false;
+    if (put && ex.regionalDraw) ex.trap("a regional draw cannot write outputs", ErrorReason::InvalidOutput);
     if (ins.aux)
         ex.trap("invalid resource export instruction", ErrorReason::InvalidInstruction);
     if (ins.operand >= ex.file.resourceExports.size() || ins.operand >= ex.resourceSlots.size())
