@@ -495,3 +495,122 @@ TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]")
     const auto input = host.input();
     CHECK(generate(restored, &input).pixels == generate(bytes, &input).pixels);
 }
+
+namespace {
+
+GenerationResult generateAll(const std::vector<u8>& bytes, const mesh::Input* input, u32 seed = 7) {
+    const auto file = loadFile(bytes);
+    validate(file);
+    GenerationInputs inputs;
+    inputs.seed = seed;
+    inputs.mesh = input;
+    VM vm(file, inputs);
+    vm.run();
+    return vm.takeResult();
+}
+
+const AuxImage* imageOf(const GenerationResult& result, AuxImageKind kind) {
+    for (const auto& image : result.images)
+        if (image.kind == kind) return &image;
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("a regional draw paints maps as draw does through an identity mapping", "[mesh-stage4]") {
+    const std::string declarations = "  output roughness rough\n  output emission glow\n  output metallic metal\n";
+    const std::string body = R"({
+    layer r(alpha = surface.source_over) { rect(0, 0, 16, 16, #c0c0c0) rect(4, 4, 6, 6, #20202080) }
+    rough = r
+    layer g(alpha = surface.source_over) { rect(2, 10, 8, 4, #ff800080) }
+    glow = g
+    layer m(alpha = surface.source_over) { rect(8, 0, 8, 16, #ffffff) line(0, 15, 15, 0, 1, #80808080) }
+    metal = m
+  })";
+    const auto regional = bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 16x16\n" + declarations +
+                                                    "  input mesh { region all }\n  draw(all) " + body + "\n}\n"}});
+    const auto global = bytesOf({{"root.ips", "asset t {\n  size 16x16\n" + declarations + "  draw " + body + "\n}\n"}});
+    HostMesh host;
+    host.side = 16.f;
+    host.quad({"all"}, 0, 0, 16, 16);
+    const auto input = host.input();
+    const auto mapped = generateAll(regional, &input);
+    const auto drawn = generateAll(global, nullptr);
+    REQUIRE(mapped.images.size() == 3);
+    REQUIRE(drawn.images.size() == 3);
+    for (std::size_t i = 0; i < drawn.images.size(); ++i) {
+        INFO("image " << i);
+        CHECK(mapped.images[i].kind == drawn.images[i].kind);
+        CHECK(mapped.images[i].name == drawn.images[i].name);
+        CHECK(mapped.images[i].image.pixels == drawn.images[i].image.pixels);
+    }
+}
+
+TEST_CASE("a regional map assignment changes only its region, in draw order", "[mesh-stage4]") {
+    const auto bytes = bytesOf({{"root.ips", R"(enable mesh_regions
+asset cube {
+  size 32x32
+  output roughness rough
+  output metallic metal
+  output ao occlusion
+  input mesh { region head; region face; region neck optional }
+  draw(head) { layer a(alpha = surface.source_over) { rect(0, 0, 32, 32, #404040) } rough = a }
+  draw { layer b(alpha = surface.source_over) { rect(0, 0, 32, 32, #c0c0c0) } rough = b }
+  draw(face) {
+    layer c(alpha = surface.source_over) { rect(0, 0, 32, 32, #202020) }
+    rough = c
+    layer m(alpha = surface.source_over) { rect(0, 0, 16, 16, #ffffff) }
+    metal = m
+  }
+  draw(neck) { layer d(alpha = surface.source_over) { rect(0, 0, 32, 32, #ffffff) } rough = d }
+})"}});
+    auto host = cube(false);
+    host.members.erase("hair");
+    const auto input = host.input();
+    const auto result = generateAll(bytes, &input);
+    CHECK(imageOf(result, AuxImageKind::Ao) == nullptr); // declared, never assigned
+    const auto* rough = imageOf(result, AuxImageKind::Roughness);
+    const auto* metal = imageOf(result, AuxImageKind::Metallic);
+    REQUIRE(rough);
+    REQUIRE(metal);
+    const auto value = [](u8 v) { return Color{v, v, v, 255}; };
+    CHECK(rough->image.at(2, 10) == value(0xc0));  // D: the global draw replaced head's 0x40
+    CHECK(rough->image.at(10, 10) == value(0x20)); // A: the face drew over it
+    CHECK(rough->image.at(10, 18) == value(0xc0)); // F: the neck was skipped
+    CHECK(rough->image.at(30, 30) == value(0xc0));
+    CHECK(metal->image.at(9, 9) == value(255));   // the face's top-left quarter
+    CHECK(metal->image.at(14, 14) == value(0));   // the rest of A keeps the background
+    CHECK(metal->image.at(2, 10) == value(0));
+}
+
+TEST_CASE("regional draws cannot write direction maps but parts keep their own maps", "[mesh-stage4]") {
+    const char* head = "enable mesh_regions\nasset t {\n  size 4x4\n  input mesh { region face }\n";
+    rejected({{"root.ips", std::string(head) + R"(  output normal bump
+  draw {}
+  draw(face) { layer n(encoding = surface.normal) { rect(0, 0, 4, 4, #8080ff) } bump = n }
+})"}}, "'draw(face)' writes 'bump', a normal map whose directions the region's UV mapping would turn");
+    rejected({{"root.ips", std::string(head) + R"(  output layer plain
+  draw {}
+  draw(face) { layer l { rect(0, 0, 1, 1, #ffffff) } plain = l }
+})"}}, "writes 'plain'");
+    // A part's own map stays inside the regional draw that calls the part.
+    const auto bytes = bytesOf({{"root.ips", std::string("import tile from \"tile.ips\"\n") + head + R"(  output roughness rough
+  draw {}
+  draw(face, width = 4, height = 4) {
+    tile.draw(seed, at = {0, 0})
+    rough = tile.outputs.finish
+  }
+})"}, {"tile.ips", R"(asset tile {
+  size 4x4
+  output roughness finish
+  draw { layer f(alpha = surface.source_over) { rect(0, 0, 4, 4, #303030) } finish = f }
+})"}});
+    HostMesh host;
+    host.side = 4.f;
+    host.quad({"face"}, 0, 0, 4, 4);
+    const auto input = host.input();
+    const auto result = generateAll(bytes, &input);
+    const auto* rough = imageOf(result, AuxImageKind::Roughness);
+    REQUIRE(rough);
+    CHECK(rough->image.at(1, 1) == (Color{0x30, 0x30, 0x30, 255}));
+}

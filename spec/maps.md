@@ -209,6 +209,17 @@ For a kind published as red in R, G and B, every pixel is then replaced by
 uncovered pixels keep the background, and partial coverage interpolates bytes
 without renormalizing a direction.
 
+With a [host mesh](format.md#37-mesh-region-contracts), a regional draw may
+write the root's value and colour slots. A write there replaces the slot only
+for that draw. When the draw ends, a written slot becomes an image-size layer:
+the layer it held before (none: transparent), painted source-over, with the
+written layer drawn on the regional canvas and mapped over the region's texels
+as the canvas is (format §37.3), composited source-over; texels outside the
+region keep the earlier layer. An unwritten slot keeps its earlier layer. A
+write in `draw { }` replaces the slot as without a mesh, so draw blocks
+combine in source order. Normal and anisotropy slots hold directions that a
+region's UV mapping would turn: a regional draw cannot write them.
+
 A [derived normal image](#91-derived-normal-map) is published only when no
 authored normal image was, and is inserted first, so a normal image is
 always at index 0.

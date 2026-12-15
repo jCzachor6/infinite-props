@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "iprop/Compositor.hpp"
+#include "iprop/NormalMap.hpp"
 #include "ips/Fold.hpp"
 #include "ips/Literals.hpp"
 
@@ -308,12 +309,19 @@ void Emitter::emitOutputWrite(const ips::Program* owner,
 
 namespace {
 
-bool writesOutput(Opcode opcode) {
-    switch (opcode) {
+// Whether a regional draw may not run this output write. It may paint the
+// root's value and colour maps and a part's own mask and layer exports.
+bool forbiddenWrite(const Plan& plan, Instruction ins) {
+    switch (ins.opcode) {
     case Opcode::OutPoint: case Opcode::OutRect: case Opcode::OutCircle:
     case Opcode::OutListPoint: case Opcode::OutListRect: case Opcode::OutListCircle:
-    case Opcode::OutListPart: case Opcode::OutMask: case Opcode::OutLayer:
+    case Opcode::OutListPart:
         return true;
+    case Opcode::OutMask: case Opcode::OutLayer: {
+        const auto& output = plan.resourceExports.at(ins.operand);
+        const AuxImageKindInfo* info = auxImageKindInfo(output.image);
+        return output.owner == kRootParent && (!info || info->holds == AuxImageHolds::Direction);
+    }
     default:
         return false;
     }
@@ -343,8 +351,12 @@ void rejectRegionalOutputs(const Plan& plan) {
         const auto& function = plan.functions[index];
         for (const auto ins : function.code) {
             std::optional<u32> callee;
-            if (writesOutput(ins.opcode)) {
-                writer[index] = "'" + function.name + "' writes '" + outputName(plan, ins) + "'";
+            if (forbiddenWrite(plan, ins)) {
+                std::string what = "'" + function.name + "' writes '" + outputName(plan, ins) + "'";
+                const auto* info = ins.opcode == Opcode::OutLayer
+                    ? auxImageKindInfo(plan.resourceExports.at(ins.operand).image) : nullptr;
+                if (info) what += std::string(", a ") + info->name + " map whose directions the region's UV mapping would turn";
+                writer[index] = std::move(what);
                 break;
             }
             if (ins.opcode == Opcode::Call) callee = ins.operand;

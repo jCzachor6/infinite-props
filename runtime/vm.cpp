@@ -358,6 +358,46 @@ const MeshAssetContract* rootMeshAsset(const LoadedFile& file) {
     throw Trap(message, ErrorReason::InvalidArgument, ErrorStage::Arguments);
 }
 
+// A root map a regional draw may paint: one of value or colour, not directions.
+bool regionalMap(const ResourceExport& output) {
+    const AuxImageKindInfo* info = auxImageKindInfo(output.image);
+    return output.owner == kRootParent && info && info->holds != AuxImageHolds::Direction;
+}
+
+// Paints `layer` source-over, through its view, onto `buffer` with no clips.
+void paintOnto(detail::Execution& ex, const std::shared_ptr<SurfaceBuffer>& buffer, const LayerValue& layer) {
+    RenderTarget flat{buffer, CompositionMode::SourceOver, {}};
+    std::swap(ex.target, flat);
+    try { detail::paintSurface(ex, layer, CompositionMode::SourceOver); }
+    catch (...) { std::swap(ex.target, flat); throw; }
+    std::swap(ex.target, flat);
+}
+
+// What a map holds after a regional draw assigned it `assigned`: the image-size
+// map it held before, with `assigned` drawn on the region's canvas and mapped
+// over that region's texels. Texels outside the region keep their value.
+LayerValue mapRegionalLayer(detail::Execution& ex, const LayerValue& held, const LayerValue& assigned,
+                            const mesh::PreparedRegion& region, const RenderTarget& local) {
+    const Canvas& image = ex.canvas();
+    const u64 imageBytes = surfaceBytes(image.width, image.height);
+    ex.allocateResource(imageBytes);
+    auto map = RenderTarget::create(ex.resources.makeSurface(imageBytes), image.width, image.height,
+        {image.scaleX, image.scaleY}, CompositionMode::SourceOver, ex.workMeter.get()).buffer;
+    if (held.buffer) paintOnto(ex, map, held);
+    const Canvas& canvas = local.canvas();
+    const u64 localBytes = surfaceBytes(canvas.width, canvas.height);
+    ex.allocateResource(localBytes);
+    auto flat = RenderTarget::create(ex.resources.makeSurface(localBytes), canvas.width, canvas.height,
+        {canvas.scaleX, canvas.scaleY}, CompositionMode::SourceOver, ex.workMeter.get()).buffer;
+    paintOnto(ex, flat, assigned);
+    mesh::paintRegion(region, flat->raster, [&](u32 x, u32 y, Color sample) {
+        ex.work();
+        Color& texel = map->raster.at(x, y);
+        texel = composePixel(texel, sample, CompositionMode::SourceOver);
+    });
+    return LayerValue{std::move(map), {}};
+}
+
 } // namespace
 
 ErrorReason checkGenerationArguments(const AssetMeta& meta, u32 sizeX, u32 sizeY) noexcept {
@@ -650,6 +690,13 @@ void VM::runRegionalDraw(const DrawStep& step) {
     frame.stream = step.stream;
     frame.initialSeed = impl_->seed;
     std::vector<Value> entryStack = std::move(ex.entryStack);
+    // The root's maps start each regional draw unassigned; what they held
+    // waits in `before` until the draw ends.
+    std::vector<std::pair<std::size_t, Value>> before;
+    for (std::size_t i = 0; i < ex.file.resourceExports.size() && i < ex.resourceSlots.size(); ++i) {
+        if (!regionalMap(ex.file.resourceExports[i])) continue;
+        before.emplace_back(i, std::exchange(ex.resourceSlots[i], Value(LayerValue{})));
+    }
     ex.regionalDraw = true;
     ex.frames.push_back(std::move(frame));
     drainFrames();
@@ -658,7 +705,13 @@ void VM::runRegionalDraw(const DrawStep& step) {
 
     const RenderTarget painted = std::move(ex.target);
     ex.target = std::move(image);
-    mesh::paintRegion(impl_->regions[step.region], painted.canvas(), [&](u32 x, u32 y, Color sample) {
+    const auto& region = impl_->regions[step.region];
+    for (auto& [index, held] : before) {
+        const auto& assigned = std::get<LayerValue>(ex.resourceSlots[index]);
+        if (!assigned.buffer) ex.resourceSlots[index] = std::move(held);
+        else ex.resourceSlots[index] = mapRegionalLayer(ex, std::get<LayerValue>(held), assigned, region, painted);
+    }
+    mesh::paintRegion(region, painted.canvas(), [&](u32 x, u32 y, Color sample) {
         ex.work();
         detail::compositePixel(ex, static_cast<i32>(x), static_cast<i32>(y), sample);
     });

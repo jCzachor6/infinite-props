@@ -3479,9 +3479,11 @@ Skipping or adding a draw of another region never moves a stream.
 | 7 | `nose` | 0 | 0x4631f2e7 |
 | 7 | `""` | 0 | 0x48464d25 |
 
-An output write (any `out.*`, `out.mask` or `out.layer`) executed while a
-regional draw runs, in its own function, a helper or a part it calls, traps:
-its coordinates would be those of its canvas, not of the image.
+A geometric output write (any `out.*`) executed while a regional draw runs,
+in its own function, a helper or a part it calls, traps: its coordinates would
+be those of its canvas, not of the image. So does `out.mask` or `out.layer` of
+a root slot, except a value or colour map, which the draw paints over its
+region ([maps](maps.md#6-publication)); a part's own slots are unaffected.
 
 ### 37.3 Mapping
 
