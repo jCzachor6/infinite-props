@@ -174,7 +174,7 @@ static class Conformance
         using (var program = new Program(load("bindings.iprop")))
         {
             Require(program.Mesh == null, "no contract");
-            refused(program, hostMesh(0.5f), "input mesh");
+            refused(program, hostMesh(0.5f), "does not enable mesh_regions");
         }
         Console.WriteLine("C# mesh regions: PASS contract, pinned pixels and roughness, argument errors");
     }

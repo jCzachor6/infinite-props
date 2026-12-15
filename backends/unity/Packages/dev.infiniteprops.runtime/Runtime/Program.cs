@@ -212,7 +212,7 @@ namespace InfiniteProps
         /// <summary>The auxiliary images this program can publish; empty for most programs.</summary>
         public IReadOnlyList<DeclaredImage> Images { get; }
         /// <summary>The regions this program paints through a host mesh, or null
-        /// when it declares no <c>input mesh</c>.</summary>
+        /// when it does not enable <c>mesh_regions</c>.</summary>
         public MeshContract Mesh { get; }
         public Program(byte[] bytes)
         {

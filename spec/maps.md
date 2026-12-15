@@ -237,6 +237,16 @@ with smoothing, a ring of `8*W*r` bytes are charged for the duration of the
 instruction and released on success and on every error. The combined memory
 is checked before allocating; a failure publishes no result.
 
+A regional draw's canvas stands in for the image while the draw runs and,
+like the image, is not charged to the arena; its sides are capped as the
+image's. A written map costs one image-size surface (§6): the layer it held
+is painted in place when it is unplaced, of the image's size and held by no
+other value, and copied into a new surface otherwise. The first new surface
+a draw needs is its own canvas when that has the image's size and no value
+holds it; any other is charged. A written layer that is placed, turned or
+not of the canvas's size costs one canvas-size surface more while it is
+mapped.
+
 ## 8. Source language
 
 The maps use no reserved word and no namespace of their own:

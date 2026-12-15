@@ -255,6 +255,8 @@ struct Execution {
 // Primitives, part blits and paint use the same rounded RGBA8 kernel.
 void compositePixel(Execution& ex, i32 x, i32 y, const Color& src,
     CompositionMode mode = CompositionMode::Inherited);
+// Paints `layer` source-over, through its view and with no clips, onto `buffer`.
+void paintFlat(Execution& ex, const std::shared_ptr<SurfaceBuffer>& buffer, const LayerValue& layer);
 void paintSurface(Execution& ex, const LayerValue& image,
     CompositionMode mode = CompositionMode::Inherited);
 u8 clipCoverage(Execution& ex, i32 x, i32 y);

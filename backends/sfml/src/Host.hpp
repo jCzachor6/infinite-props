@@ -313,7 +313,7 @@ inline void setParameter(iprop_parameters* parameters, std::string_view name, st
 }
 
 // The regions a program paints through a host mesh and its regional draws,
-// in source order; `present` is false when the root declares no `input mesh`.
+// in source order; `present` is false when the root does not enable mesh_regions.
 inline backend::MeshContract meshContract(const iprop_program* program) {
     Error error;
     backend::MeshContract contract;

@@ -74,7 +74,7 @@ func _init() -> void:
 	refused(asset, {}, "mesh region 'left' is required but was not supplied")
 	refused(asset, host_mesh(0.0), "cover the same atlas texel")
 	refused(asset, {"indices": [0, 1, 2]}, "mesh needs indices")
-	refused(plain, host_mesh(0.5), "input mesh")
+	refused(plain, host_mesh(0.5), "does not enable mesh_regions")
 	if failures > 0:
 		quit(1)
 		return

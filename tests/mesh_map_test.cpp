@@ -416,3 +416,23 @@ TEST_CASE("an overlap names the earlier triangle that covers the texel", "[mesh]
     REQUIRE_THROWS_WITH(mapRegion(Input{indices, uvs, regions}, "face", markedCanvas(), 8, 8),
                         ContainsSubstring("mesh triangles 1 and 2 cover the same atlas texel"));
 }
+
+TEST_CASE("painting a region charges every scanned row, covered or not", "[mesh]") {
+    // A sliver from (0, 0) to the far corner spans the whole 256 x 256 atlas
+    // but covers few texel centres: cancellation must still be polled for the
+    // texels it scans, as checkOverlaps charges them.
+    std::vector<u32> indices{0, 1, 2};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {1.f, 1.f}, {1.f, 0.999f}};
+    const std::vector<RegionTriangle> triangles{corner(0, kTl, kTr, kBl)};
+    const Region regions[]{Region{"sliver", triangles}};
+    const Input input{indices, uvs, regions};
+    const PreparedRegion prepared = prepareRegion(input, regions[0], 256, 256);
+    Canvas local;
+    local.resize(4, 4);
+    u64 scanned = 0, overlapScanned = 0, painted = 0;
+    paintRegion(prepared, local, [&](u32, u32, Color) { ++painted; }, [&](u64 texels) { scanned += texels; });
+    checkOverlaps(std::span(&prepared, 1), [&](u64 texels) { overlapScanned += texels; });
+    CHECK(painted < 1024);
+    CHECK(scanned > 16 * painted);
+    CHECK(scanned == overlapScanned);
+}

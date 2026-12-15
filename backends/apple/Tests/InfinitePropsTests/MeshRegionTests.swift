@@ -56,7 +56,7 @@ final class MeshRegionTests: XCTestCase {
             }
         }
         XCTAssertThrowsError(try program("bindings.iprop").generate(mesh: hostMesh())) { failure in
-            XCTAssertTrue((failure as? IpropError)?.message.contains("input mesh") ?? false)
+            XCTAssertTrue((failure as? IpropError)?.message.contains("does not enable mesh_regions") ?? false)
         }
     }
 }

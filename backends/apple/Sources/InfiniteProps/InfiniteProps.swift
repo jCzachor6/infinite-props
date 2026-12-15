@@ -199,7 +199,7 @@ public final class Program: @unchecked Sendable {
     /// The auxiliary images this program can publish; empty for most programs.
     public let images: [DeclaredImage]
     /// The regions this program paints through a host mesh, or nil when it
-    /// declares no `input mesh`.
+    /// does not enable `mesh_regions`.
     public let mesh: MeshContract?
 
     public convenience init(contentsOf url: URL) throws { try self.init(bytes: Data(contentsOf: url)) }

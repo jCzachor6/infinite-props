@@ -138,8 +138,8 @@ range are argument errors before execution.
 
 ## Mesh regions
 
-A prop that declares `input mesh` paints named regions of a host mesh
-([C API](c-api-mesh.md)). Every binding reports the program's contract, its
+A prop whose root enables `mesh_regions` paints the named regions of a host
+mesh ([C API](c-api-mesh.md)). Every binding reports the program's contract, its
 regions and regional draws in source order, and takes a mesh for a
 generation: three vertex indices per triangle, one global (u, v) per index,
 and per region its name, its triangles' places in the index buffer and six
@@ -155,8 +155,8 @@ local UVs per triangle.
 | Godot | `asset.mesh_contract` | `asset.mesh = {indices, uvs, regions}` with packed arrays |
 | SFML | `meshContract(program)` | `generate(..., &mesh)` with `iprop::backend::HostMesh` |
 
-A program without a contract reports none (null, nil or empty) and refuses a
-mesh; a program with one generates without a mesh only when every region is
+A program whose root does not enable `mesh_regions` reports no contract
+(null, nil or empty) and refuses a mesh; a program with one generates without a mesh only when every region is
 optional. Mesh errors are argument errors before execution.
 
 ## Pixels and presentation

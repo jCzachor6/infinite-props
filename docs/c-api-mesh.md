@@ -1,7 +1,8 @@
 # Mesh regions
 
-A prop whose root asset declares `input mesh` paints named regions of a host
-mesh: each `draw(region)` draws on a canvas of its own, and the runtime maps
+A prop whose root file starts with `enable mesh_regions` paints the regions
+its `input mesh` names on a host mesh: each `draw(region)` draws on a canvas
+of its own, and the runtime maps
 that canvas into the image through the region's triangles. The image is the
 atlas the mesh's global UVs address. See the
 [mesh contract](../spec/format.md#37-mesh-region-contracts) for the exact
@@ -9,8 +10,8 @@ rules. `IPROP_CAP_MESH_REGIONS` (bit 24) advertises everything below.
 
 ## What a program declares
 
-`iprop_program_mesh_contract` tells whether the root has a contract and how
-many regions and draws it has. `iprop_program_mesh_region_get` reports a
+`iprop_program_mesh_contract` tells whether the root has a contract, which it
+has whenever it opted in, and how many regions and draws it has. `iprop_program_mesh_region_get` reports a
 region's name and whether it is optional, and `iprop_program_mesh_draw_get` a
 draw's region index and canvas size, both in source order. A width and height
 of zero mean the draw takes the image's size. Names are byte-counted UTF-8

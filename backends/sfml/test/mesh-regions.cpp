@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
         refused(program.get(), nullptr, "mesh region 'left' is required but was not supplied");
         auto overlap = hostMesh(0.0f);
         refused(program.get(), &overlap, "cover the same atlas texel");
-        refused(plain.get(), &mesh, "input mesh");
+        refused(plain.get(), &mesh, "does not enable mesh_regions");
         auto odd = hostMesh();
         odd.uvs.pop_back();
         refused(program.get(), &odd, "two UVs per index");

@@ -319,8 +319,7 @@ bool forbiddenWrite(const Plan& plan, Instruction ins) {
         return true;
     case Opcode::OutMask: case Opcode::OutLayer: {
         const auto& output = plan.resourceExports.at(ins.operand);
-        const AuxImageKindInfo* info = auxImageKindInfo(output.image);
-        return output.owner == kRootParent && (!info || info->holds == AuxImageHolds::Direction);
+        return !regionalDrawWrites(output.owner, output.image);
     }
     default:
         return false;

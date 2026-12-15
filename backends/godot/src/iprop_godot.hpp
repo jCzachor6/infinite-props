@@ -143,7 +143,7 @@ public:
     void set_normal_detail(double value);
     double get_normal_detail() const { return normal_detail_; }
     // The regions the program paints through a host mesh, or an empty
-    // dictionary when its root declares no `input mesh`: {regions: [{name,
+    // dictionary when its root does not enable `mesh_regions`: {regions: [{name,
     // optional}], draws: [{region, width, height}]} in source order, where a
     // zero width and height mean the image's size.
     godot::Dictionary get_mesh_contract() const;

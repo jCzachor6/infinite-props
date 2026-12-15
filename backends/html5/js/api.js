@@ -19,7 +19,7 @@
 // map in kind order (IMAGE_ROUGHNESS, IMAGE_METALLIC, IMAGE_AO,
 // IMAGE_EMISSION); find one with
 // `result.images.find(image => image.kind === iprop.IMAGE_ROUGHNESS)`.
-// `mesh` paints the regions of a program that declares `input mesh`:
+// `mesh` paints the regions of a program that enables mesh_regions:
 // { indices, uvs, regions: [{ name, triangles, uvs }] } with three indices per
 // triangle, one (u, v) per index, and per region its triangles' places in the
 // index buffer with six local UVs each. meshContract(bytes) lists what the

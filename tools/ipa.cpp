@@ -523,7 +523,7 @@ std::vector<u8> assemble(const std::string& source) {
                 program.meshCapability = number;
             } else if (words.size() == 4 && words[1] == "asset" && parseU32Text(words[3], number)) {
                 if (!program.meshCapability) throw error("mesh asset before the mesh capability");
-                program.meshAssets.push_back({words[2] == "root" ? std::string() : words[2], number, {}, {}});
+                program.meshAssets.push_back({words[2] == "-" ? std::string() : words[2], number, {}, {}});
             } else if (words.size() == 4 && words[1] == "region" && (words[3] == "required" || words[3] == "optional")) {
                 if (program.meshAssets.empty()) throw error("mesh region before a mesh asset");
                 program.meshAssets.back().regions.emplace_back(words[2], words[3] == "optional");

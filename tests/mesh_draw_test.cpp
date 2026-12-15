@@ -299,7 +299,7 @@ TEST_CASE("missing, empty and unknown regions follow the contract", "[mesh-stage
     const auto plain = bytesOf({{"root.ips", "asset t { size 32x32 draw {} }"}});
     auto host = cube(false);
     const auto cubeInput = host.input();
-    CHECK_THROWS_WITH(generate(plain, &cubeInput), ContainsSubstring("declares no 'input mesh'"));
+    CHECK_THROWS_WITH(generate(plain, &cubeInput), ContainsSubstring("does not enable mesh_regions"));
     // Overlaps count among drawn regions: head and neck are drawn, hair is not.
     HostMesh overlap = cube(false);
     overlap.quad({"neck"}, 0, 8, 8, 16); // over D, which head already holds
@@ -454,9 +454,10 @@ asset t { size 4x4 draw { p.draw(seed, at = {0, 0}) } }
 }
 
 TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]") {
-    const auto bytes = bytesOf({{"root.ips", std::string("import tag from \"tag.ips\"\n") + kCubeHeader + R"(
+    // The part's alias is `root`: its record must not read back as the root's.
+    const auto bytes = bytesOf({{"root.ips", std::string("import root from \"tag.ips\"\n") + kCubeHeader + R"(
   draw(head) { rect(0, 0, 32, 32, #ff0000) }
-  draw { rect(0, 0, 32, 32, #202020) tag.draw(seed, at = {0, 0}) }
+  draw { rect(0, 0, 32, 32, #202020) root.draw(seed, at = {0, 0}) }
   draw(face, width = 4, height = 4) { rect(0, 0, 2, 2, #00ff00) }
   draw(face) { rect(0, 0, 8, 8, shade()) }
   shade() -> color { return #0000ff }
@@ -464,6 +465,8 @@ TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]")
     const auto text = disassemble(bytes);
     INFO(text);
     CHECK(text.find("mesh: draw face 4 4 ") != std::string::npos);
+    CHECK(text.find("mesh: asset - ") != std::string::npos);
+    CHECK(text.find("mesh: asset root ") != std::string::npos);
     const auto restored = assemble(text);
     CHECK(disassemble(restored) == text);
 
@@ -621,4 +624,149 @@ TEST_CASE("regional draws cannot write direction maps but parts keep their own m
     const auto* rough = imageOf(result, AuxImageKind::Roughness);
     REQUIRE(rough);
     CHECK(rough->image.at(1, 1) == (Color{0x30, 0x30, 0x30, 255}));
+}
+
+TEST_CASE("regional maps fit a 2048 image in the generation data cap", "[mesh-stage4]") {
+    // Each 2048 x 2048 surface is 16 MiB of the 64 MiB cap. A map the entry
+    // wrote is repainted in place by later regional draws, and the draw's
+    // canvas is released before the maps are built.
+    HostMesh host;
+    host.side = 64.f;
+    host.quad({"all"}, 0, 0, 64, 64);
+    const auto input = host.input();
+    const auto repainted = generateAll(bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 64x64
+  output roughness rough
+  output metallic metal
+  input mesh { region all }
+  draw { layer a(alpha = surface.source_over) { rect(0, 0, 64, 64, #404040) } rough = a }
+  draw(all) { layer b(alpha = surface.source_over) { rect(0, 0, 32, 64, #808080) } rough = b }
+  draw(all) { layer d(alpha = surface.source_over) { rect(32, 0, 32, 64, #202020) } rough = d }
+  draw(all) { layer m(alpha = surface.source_over) { rect(0, 0, 64, 32, #ffffff) } metal = m }
+})"}}), &input, 7, 2048);
+    const auto* rough = imageOf(repainted, AuxImageKind::Roughness);
+    const auto* metal = imageOf(repainted, AuxImageKind::Metallic);
+    REQUIRE(rough);
+    REQUIRE(metal);
+    const auto value = [](u8 v) { return Color{v, v, v, 255}; };
+    CHECK(rough->image.width == 2048);
+    CHECK(rough->image.at(100, 1000) == value(0x80));
+    CHECK(rough->image.at(1900, 1000) == value(0x20));
+    CHECK(metal->image.at(1000, 100) == value(255));
+    CHECK(metal->image.at(1000, 1900) == value(0));
+
+    const auto both = generateAll(bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 64x64
+  output roughness rough
+  output metallic metal
+  input mesh { region all }
+  draw(all) {
+    layer b(alpha = surface.source_over) { rect(0, 0, 64, 64, #808080) }
+    rough = b
+    layer m(alpha = surface.source_over) { rect(0, 0, 64, 64, #ffffff) }
+    metal = m
+  }
+})"}}), &input, 7, 2048);
+    REQUIRE(imageOf(both, AuxImageKind::Roughness));
+    CHECK(imageOf(both, AuxImageKind::Roughness)->image.at(1000, 1000) == value(0x80));
+    CHECK(imageOf(both, AuxImageKind::Metallic)->image.at(1000, 1000) == value(255));
+
+    // The shapes a plain draw fits: three maps captured in one draw, and two
+    // entry maps beside a full-size capture. The canvas, like the image, is
+    // not generation data, and it stores the first new map.
+    const std::string maps = "  output roughness rough\n  output metallic metal\n  output ao occlusion\n";
+    const std::string a = "layer a(alpha = surface.source_over) { rect(0, 0, 64, 64, #404040) } rough = a ";
+    const std::string b = "layer b(alpha = surface.source_over) { rect(0, 0, 64, 64, #808080) } metal = b ";
+    const std::string c = "layer c(alpha = surface.source_over) { rect(0, 0, 64, 64, #c0c0c0) } occlusion = c ";
+    for (const std::string& draws : {"  draw(all) { " + a + b + c + "}\n", "  draw { " + a + b + "}\n  draw(all) { " + c + "}\n"}) {
+        INFO(draws);
+        const auto three = generateAll(bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 64x64\n" + maps +
+                                                                 "  input mesh { region all }\n" + draws + "}\n"}}), &input, 7, 2048);
+        REQUIRE(three.images.size() == 3);
+        CHECK(imageOf(three, AuxImageKind::Roughness)->image.at(1000, 1000) == value(0x40));
+        CHECK(imageOf(three, AuxImageKind::Metallic)->image.at(1000, 1000) == value(0x80));
+        CHECK(imageOf(three, AuxImageKind::Ao)->image.at(1000, 1000) == value(0xc0));
+    }
+}
+
+TEST_CASE("a placed or smaller layer is drawn flat before it is mapped", "[mesh-stage4]") {
+    // A 4x4 part placed at (5, 7) on a 16x16 canvas: its layer is neither
+    // unplaced nor of the canvas's size, so it is painted flat first. Through
+    // an identity quad the map matches the same body in draw { }.
+    const auto files = [](const std::string& draw) {
+        return bytesOf({{"root.ips", std::string("import tile from \"tile.ips\"\n") +
+                             (draw == "draw" ? "" : "enable mesh_regions\n") + "asset t {\n  size 16x16\n"
+                             "  output roughness rough\n" + (draw == "draw" ? "" : "  input mesh { region all }\n") +
+                             "  " + draw + " { tile.draw(seed, at = {5, 7}) rough = tile.outputs.finish }\n}\n"},
+                        {"tile.ips", R"(asset tile {
+  size 4x4
+  output roughness finish
+  draw { layer f(alpha = surface.source_over) { rect(0, 0, 4, 4, #303030) rect(1, 1, 2, 1, #90909080) } finish = f }
+})"}});
+    };
+    HostMesh host;
+    host.side = 16.f;
+    host.quad({"all"}, 0, 0, 16, 16);
+    const auto input = host.input();
+    for (const u32 size : {0u, 32u}) {
+        INFO("size " << size);
+        const auto mapped = generateAll(files("draw(all)"), &input, 7, size);
+        const auto drawn = generateAll(files("draw"), nullptr, 7, size);
+        const auto* left = imageOf(mapped, AuxImageKind::Roughness);
+        const auto* right = imageOf(drawn, AuxImageKind::Roughness);
+        REQUIRE(left);
+        REQUIRE(right);
+        CHECK(left->image.pixels == right->image.pixels);
+        CHECK(left->image.at(size ? 10 : 5, size ? 14 : 7) == (Color{0x30, 0x30, 0x30, 255}));
+    }
+}
+
+TEST_CASE("a regional draw repaints a map in place unless a value shares it", "[mesh-stage4]") {
+    const auto value = [](u8 v) { return Color{v, v, v, 255}; };
+    HostMesh left;
+    left.side = 64.f;
+    left.quad({"left"}, 0, 0, 32, 64);
+    const auto leftInput = left.input();
+    // Three entry maps at 2048 hold 48 MiB: copying one before repainting it
+    // would pass the 64 MiB cap, so this generates only when painted in place.
+    const auto inPlace = generateAll(bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 64x64
+  output roughness rough
+  output metallic metal
+  output ao occlusion
+  input mesh { region left }
+  draw {
+    layer a(alpha = surface.source_over) { rect(0, 0, 64, 64, #404040) }
+    rough = a
+    layer b(alpha = surface.source_over) { rect(0, 0, 64, 64, #808080) }
+    metal = b
+    layer c(alpha = surface.source_over) { rect(0, 0, 64, 64, #c0c0c0) }
+    occlusion = c
+  }
+  draw(left, width = 64, height = 64) { layer d(alpha = surface.source_over) { rect(0, 0, 64, 64, #202020) } rough = d }
+})"}}), &leftInput, 7, 2048);
+    const auto* rough = imageOf(inPlace, AuxImageKind::Roughness);
+    REQUIRE(rough);
+    CHECK(rough->image.at(500, 1000) == value(0x20));
+    CHECK(rough->image.at(1500, 1000) == value(0x40));
+    CHECK(imageOf(inPlace, AuxImageKind::Metallic)->image.at(500, 1000) == value(0x80));
+    CHECK(imageOf(inPlace, AuxImageKind::Ao)->image.at(500, 1000) == value(0xc0));
+
+    // One layer in two maps: repainting one must leave the other alone.
+    const auto shared = generateAll(bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 64x64
+  output roughness rough
+  output metallic metal
+  input mesh { region left }
+  draw { layer a(alpha = surface.source_over) { rect(0, 0, 64, 64, #404040) } rough = a metal = a }
+  draw(left) { layer d(alpha = surface.source_over) { rect(0, 0, 64, 64, #202020) } rough = d }
+})"}}), &leftInput);
+    CHECK(imageOf(shared, AuxImageKind::Roughness)->image.at(10, 30) == value(0x20));
+    CHECK(imageOf(shared, AuxImageKind::Roughness)->image.at(50, 30) == value(0x40));
+    CHECK(imageOf(shared, AuxImageKind::Metallic)->image.at(10, 30) == value(0x40));
+    CHECK(imageOf(shared, AuxImageKind::Metallic)->image.at(50, 30) == value(0x40));
 }

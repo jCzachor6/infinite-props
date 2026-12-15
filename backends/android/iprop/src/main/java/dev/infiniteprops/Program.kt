@@ -88,7 +88,7 @@ class Program(bytes: ByteArray) : AutoCloseable {
     /** The auxiliary images this program can publish; empty for most programs. */
     val images: List<DeclaredImage>
     /** The regions this program paints through a host mesh, or null when it
-     * declares no `input mesh`. */
+     * does not enable `mesh_regions`. */
     val mesh: MeshContract?
     init {
         try {

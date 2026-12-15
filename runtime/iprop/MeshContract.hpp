@@ -43,4 +43,11 @@ struct MeshContract {
     std::vector<MeshAssetContract> assets;
 };
 
+// The root's record, or null when the root did not opt in.
+inline const MeshAssetContract* rootMeshContract(const MeshContract& mesh) {
+    for (const auto& asset : mesh.assets)
+        if (asset.path.empty()) return &asset;
+    return nullptr;
+}
+
 } // namespace iprop

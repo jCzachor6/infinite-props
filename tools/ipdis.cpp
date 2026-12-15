@@ -265,7 +265,8 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
     if (loaded.mesh.present) {
         out << "mesh: " << loaded.mesh.capability << '\n';
         for (const auto& asset : loaded.mesh.assets) {
-            out << "mesh: asset " << (asset.path.empty() ? std::string("root") : asset.path) << ' '
+            // `-` is the root: no part path, a dotted run of aliases, can spell it.
+            out << "mesh: asset " << (asset.path.empty() ? std::string("-") : asset.path) << ' '
                 << asset.entryPosition << '\n';
             for (const auto& region : asset.regions)
                 out << "mesh: region " << region.name << ' ' << (region.optional ? "optional" : "required") << '\n';

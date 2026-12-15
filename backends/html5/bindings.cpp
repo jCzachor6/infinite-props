@@ -7,6 +7,8 @@
 #include "part_values.hpp"
 
 #include <bit>
+#include <cmath>
+#include <type_traits>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -151,16 +153,24 @@ val auxImages(const iprop_result* result, Checked& check) {
     }
     return list;
 }
-// A JS array or typed array of numbers, copied.
+// Whether a JS value is an object or array whose properties can be read.
+bool isObject(val value) { return !value.isNull() && value.typeOf().as<std::string>() == "object"; }
+// A JS array or typed array of numbers, copied. Indices must be whole numbers
+// in 0..2^32-1; a cast of anything else would be undefined behaviour.
 template<class T> std::vector<T> numbers(val source, const char* name) {
-    if (source.isUndefined() || source.isNull() || source["length"].isUndefined())
+    if (!isObject(source) || !source["length"].isNumber())
         throw std::invalid_argument(std::string("mesh.") + name + " must be an array");
     const auto length = source["length"].as<std::size_t>();
     std::vector<T> values(length);
     for (std::size_t i = 0; i < length; ++i) {
         const auto value = source[i];
         if (!value.isNumber()) throw std::invalid_argument(std::string("mesh.") + name + " must hold numbers");
-        values[i] = static_cast<T>(value.as<double>());
+        const double number = value.as<double>();
+        if constexpr (std::is_integral_v<T>) {
+            if (!(number >= 0 && number <= 4294967295.0 && std::floor(number) == number))
+                throw std::invalid_argument(std::string("mesh.") + name + " must hold whole numbers in 0..4294967295");
+        }
+        values[i] = static_cast<T>(number);
     }
     return values;
 }
@@ -169,10 +179,11 @@ void readMesh(val source, iprop::backend::HostMesh& mesh) {
     mesh.indices = numbers<u32>(source["indices"], "indices");
     mesh.uvs = numbers<float>(source["uvs"], "uvs");
     const auto regions = source["regions"];
-    if (regions.isUndefined() || regions["length"].isUndefined())
+    if (!isObject(regions) || !regions["length"].isNumber())
         throw std::invalid_argument("mesh.regions must be an array");
     for (std::size_t r = 0, count = regions["length"].as<std::size_t>(); r < count; ++r) {
         const auto region = regions[r];
+        if (!isObject(region)) throw std::invalid_argument("mesh regions must be objects");
         if (!region["name"].isString()) throw std::invalid_argument("mesh region name must be a string");
         mesh.regions.push_back({region["name"].as<std::string>(), numbers<u32>(region["triangles"], "regions[].triangles"),
                                 numbers<float>(region["uvs"], "regions[].uvs")});
@@ -180,7 +191,7 @@ void readMesh(val source, iprop::backend::HostMesh& mesh) {
 }
 } // namespace
 
-// The root's mesh-region contract, or null when it declares no `input mesh`.
+// The root's mesh-region contract, or null when it does not enable mesh_regions.
 val meshContract(val fileBytes) {
     try {
         const auto length = fileBytes["byteLength"].as<std::size_t>();

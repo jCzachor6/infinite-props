@@ -163,7 +163,7 @@ fun verifyMeshRegions(load: (String) -> ByteArray) {
     }
     Program(load("bindings.iprop")).use { program ->
         check(program.mesh == null)
-        refused(program, hostMesh(), "input mesh")
+        refused(program, hostMesh(), "does not enable mesh_regions")
     }
     println("Kotlin/JNI mesh regions: PASS contract, pinned pixels and roughness, argument errors")
 }

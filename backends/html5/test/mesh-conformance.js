@@ -60,13 +60,22 @@ function run(iprop, tool, directory) {
         ++checks;
     };
     refused({}, /mesh region 'left' is required but was not supplied/, "no mesh");
-    refused({mesh: hostMesh()}, /input mesh/, "a mesh for a program without a contract", plainBytes);
+    refused({mesh: hostMesh()}, /does not enable mesh_regions/, "a mesh for a program without a contract", plainBytes);
     const odd = hostMesh(); odd.uvs = odd.uvs.slice(1);
     refused({mesh: odd}, /two numbers per index/, "global UVs that are not two per index");
     const overlap = hostMesh(); overlap.uvs.set(quad(2, 0, 0.5).uvs, 12);
     refused({mesh: overlap}, /cover the same atlas texel/, "two triangles over one texel");
     refused({mesh: {indices: [], uvs: []}}, /mesh.regions must be an array/, "no regions");
     refused({mesh: [1]}, /mesh must be an object/, "an array for a mesh");
+    for (const bad of [-1, 1.5, NaN, Infinity, 2 ** 32]) {
+        const wrong = hostMesh(); wrong.regions[0].triangles = [0, bad];
+        refused({mesh: wrong}, /whole numbers in 0\.\.4294967295/, "triangle " + bad);
+        const index = hostMesh(); index.indices = Array.from(index.indices); index.indices[5] = bad;
+        refused({mesh: index}, /whole numbers in 0\.\.4294967295/, "index " + bad);
+    }
+    refused({mesh: {indices: [], uvs: [], regions: null}}, /mesh.regions must be an array/, "null regions");
+    refused({mesh: {indices: [], uvs: [], regions: [null]}}, /mesh regions must be objects/, "a null region");
+    refused({mesh: {indices: [], uvs: [], regions: [undefined]}}, /mesh regions must be objects/, "an undefined region");
     // The module still generates after the errors.
     check([...iprop.generate(bytes, {mesh: hostMesh()}).data.subarray(0, 4)], [255, 0, 0, 255], "after the errors");
     return {checks};

@@ -64,7 +64,7 @@ struct GenerationInputs {
     u32 sizeY = 0;
     std::map<std::string, UniformValue> uniforms;
     ExecutionLimits limits{};
-    // The host mesh of a program whose root declares `input mesh` (spec §37).
+    // The host mesh of a program whose root enables mesh_regions (spec §37).
     // The canvas is the atlas its global UVs address. Read only while the VM
     // is constructed; null supplies no region.
     const mesh::Input* mesh = nullptr;

@@ -57,7 +57,7 @@ class MeshRegionTests(unittest.TestCase):
                 program.generate(mesh=[0, 1, 2])
         with Program(FIXTURES / "bindings.iprop") as program, self.assertRaises(IpropError) as caught:
             program.generate(mesh=host_mesh())
-        self.assertIn("input mesh", str(caught.exception))
+        self.assertIn("does not enable mesh_regions", str(caught.exception))
 
 
 if __name__ == "__main__":

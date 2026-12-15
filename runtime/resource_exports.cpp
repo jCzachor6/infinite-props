@@ -135,21 +135,18 @@ bool stepResourceExports(Execution& ex, Instruction ins) {
     const bool get = ins.opcode == Opcode::PartGetMask || ins.opcode == Opcode::PartGetLayer;
     const bool put = ins.opcode == Opcode::OutMask || ins.opcode == Opcode::OutLayer;
     if (!get && !put) return false;
-    if (put && ex.regionalDraw) {
-        // A regional draw may paint the root's value and colour maps and a
-        // part's own exports. Directions would turn with the region's mapping.
-        const auto& declaration = ex.file.resourceExports[ins.operand];
-        const AuxImageKindInfo* info = auxImageKindInfo(declaration.image);
-        if (declaration.owner == kRootParent && info && info->holds == AuxImageHolds::Direction)
-            ex.trap(std::string("a regional draw cannot write a ") + info->name + " map", ErrorReason::InvalidOutput);
-        if (declaration.owner == kRootParent && !info)
-            ex.trap("a regional draw cannot write outputs", ErrorReason::InvalidOutput);
-    }
     if (ins.aux)
         ex.trap("invalid resource export instruction", ErrorReason::InvalidInstruction);
     if (ins.operand >= ex.file.resourceExports.size() || ins.operand >= ex.resourceSlots.size())
         ex.trap("resource export slot index out of range", ErrorReason::IndexRange);
     const auto& declaration = ex.file.resourceExports[ins.operand];
+    // A regional draw paints the root's value and colour maps and a part's own
+    // exports; directions would turn with the region's mapping.
+    if (put && ex.regionalDraw && !regionalDrawWrites(declaration.owner, declaration.image)) {
+        const AuxImageKindInfo* info = auxImageKindInfo(declaration.image);
+        ex.trap(info ? std::string("a regional draw cannot write a ") + info->name + " map"
+                     : std::string("a regional draw cannot write outputs"), ErrorReason::InvalidOutput);
+    }
     const auto type = ins.opcode == Opcode::OutMask || ins.opcode == Opcode::PartGetMask
         ? ValueType::Mask : ValueType::Layer;
     if (declaration.type != type) ex.trap("resource export type mismatch", ErrorReason::InvalidOutput);

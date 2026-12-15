@@ -267,7 +267,7 @@ void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work) {
     checkOverlap(distinct, atlasWidth, atlasHeight, work);
 }
 
-void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint) {
+void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work) {
     checkSide(local.width, local.height, "local canvas");
     if (local.pixels.size() != static_cast<std::size_t>(local.width) * local.height)
         invalid("mesh local canvas pixel count does not match its dimensions");
@@ -278,7 +278,7 @@ void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint&
             const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
                              (w[0] + w[1] + w[2]);
             paint(static_cast<u32>(x), static_cast<u32>(y), sampleBilinear(local, u, v));
-        }, [](u64) {});
+        }, [&](u64 texels) { if (work) work(texels); });
     }
 }
 

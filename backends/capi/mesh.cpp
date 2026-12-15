@@ -14,12 +14,6 @@ static_assert(sizeof(iprop_mesh_triangle) == 28);
 namespace {
 using namespace iprop::capi;
 
-const iprop::MeshAssetContract* rootContract(const iprop_program& program) noexcept {
-    for (const auto& asset : program.data->mesh.assets)
-        if (asset.path.empty()) return &asset;
-    return nullptr;
-}
-
 template<class Descriptor>
 CallOutcome checkQuery(const iprop_program* program, Descriptor* out, uint32_t& capacity) noexcept {
     if (program == nullptr) return CallOutcome::argument("program is null");
@@ -121,7 +115,7 @@ iprop_status_ex iprop_program_mesh_contract(const iprop_program* program, iprop_
         uint32_t capacity = 0;
         const auto checked = checkQuery(program, out, capacity);
         if (!checked.succeeded) return checked;
-        const auto* contract = rootContract(*program);
+        const auto* contract = iprop::rootMeshContract(program->data->mesh);
         const uint32_t present = contract != nullptr ? 1u : 0u;
         const auto regions = contract != nullptr ? static_cast<uint32_t>(contract->regions.size()) : 0u;
         const auto draws = contract != nullptr ? static_cast<uint32_t>(contract->draws.size()) : 0u;
@@ -139,7 +133,7 @@ iprop_status_ex iprop_program_mesh_region_get(const iprop_program* program, uint
         uint32_t capacity = 0;
         const auto checked = checkQuery(program, out, capacity);
         if (!checked.succeeded) return checked;
-        const auto* contract = rootContract(*program);
+        const auto* contract = iprop::rootMeshContract(program->data->mesh);
         if (contract == nullptr || region_index >= contract->regions.size())
             return CallOutcome::argument("mesh region index is out of range");
         const auto& region = contract->regions[region_index];
@@ -161,7 +155,7 @@ iprop_status_ex iprop_program_mesh_draw_get(const iprop_program* program, uint32
         uint32_t capacity = 0;
         const auto checked = checkQuery(program, out, capacity);
         if (!checked.succeeded) return checked;
-        const auto* contract = rootContract(*program);
+        const auto* contract = iprop::rootMeshContract(program->data->mesh);
         if (contract == nullptr || draw_index >= contract->draws.size())
             return CallOutcome::argument("mesh draw index is out of range");
         const auto& draw = contract->draws[draw_index];

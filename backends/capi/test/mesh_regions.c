@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
     CHECK(iprop_generate_mesh(plain, &options, NULL, NULL, NULL, NULL, &result, NULL) == IPROP_EX_OK);
     iprop_result_free(result);
     result = NULL;
-    CHECK(refused(plain, &mesh, "input mesh") == 0);
+    CHECK(refused(plain, &mesh, "does not enable mesh_regions") == 0);
 
     /* Malformed meshes fail before any program code runs. */
     mesh.flags = 1;
