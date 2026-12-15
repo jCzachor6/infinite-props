@@ -1,0 +1,381 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "iprop/MeshMap.hpp"
+
+using namespace iprop;
+using namespace iprop::mesh;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+const Vec2 kTl{0.f, 0.f};
+const Vec2 kTr{1.f, 0.f};
+const Vec2 kBr{1.f, 1.f};
+const Vec2 kBl{0.f, 1.f};
+const Color kTlColor{10, 80, 160, 200};
+const Color kTrColor{20, 90, 170, 200};
+const Color kBlColor{30, 100, 180, 200};
+const Color kBrColor{40, 110, 190, 200};
+const std::uint32_t kSentinelIndex = 0xA5A5A5A5u;
+
+// Cube net on a 32x32 atlas. Each face is an 8x8 block. UV (0, 0) is the
+// top-left of a block and y grows downward.
+//
+//        E
+//    D   A   B   C
+//        F
+struct Mesh {
+    std::vector<u32> indices{kSentinelIndex};
+    std::vector<Vec2> uvs{Vec2{9.f, 9.f}};
+    std::vector<RegionTriangle> face;
+    std::vector<RegionTriangle> hair;
+    std::vector<RegionTriangle> head;
+    std::vector<RegionTriangle> neck;
+
+    std::span<const u32> indexSpan() const { return {indices.data(), indices.size() - 1}; }
+    std::span<const Vec2> uvSpan() const { return {uvs.data(), uvs.size() - 1}; }
+};
+
+Vec2 atlas(float x, float y) { return {x / 32.f, y / 32.f}; }
+
+RegionTriangle corner(u32 index, Vec2 a, Vec2 b, Vec2 c) { return {index, {a, b, c}}; }
+
+u32 addTriangle(Mesh& mesh, Vec2 a, Vec2 b, Vec2 c) {
+    const auto index = static_cast<u32>((mesh.indices.size() - 1) / 3);
+    const auto base = static_cast<u32>(mesh.indices.size() - 1);
+    const u32 sentinel = mesh.indices.back();
+    const Vec2 uvSentinel = mesh.uvs.back();
+    mesh.indices.pop_back();
+    mesh.uvs.pop_back();
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2});
+    mesh.uvs.insert(mesh.uvs.end(), {a, b, c});
+    mesh.indices.push_back(sentinel);
+    mesh.uvs.push_back(uvSentinel);
+    return index;
+}
+
+void addQuad(Mesh& mesh, std::vector<RegionTriangle>& into, float x0, float y0, float x1, float y1, Vec2 l00,
+             Vec2 l10, Vec2 l11, Vec2 l01) {
+    const u32 first = addTriangle(mesh, atlas(x0, y0), atlas(x1, y0), atlas(x1, y1));
+    const u32 second = addTriangle(mesh, atlas(x0, y0), atlas(x1, y1), atlas(x0, y1));
+    into.push_back(corner(first, l00, l10, l11));
+    into.push_back(corner(second, l00, l11, l01));
+}
+
+void addSolidQuad(Mesh& mesh, std::vector<RegionTriangle>& into, float x0, float y0, float x1, float y1, Vec2 uv) {
+    addQuad(mesh, into, x0, y0, x1, y1, uv, uv, uv, uv);
+}
+
+Canvas markedCanvas() {
+    Canvas canvas;
+    canvas.resize(2, 2);
+    canvas.at(0, 0) = kTlColor;
+    canvas.at(1, 0) = kTrColor;
+    canvas.at(0, 1) = kBlColor;
+    canvas.at(1, 1) = kBrColor;
+    return canvas;
+}
+
+Input viewOf(const Mesh& mesh, std::span<const Region> regions) {
+    return Input{mesh.indexSpan(), mesh.uvSpan(), regions};
+}
+
+void expectUnchanged(const Mesh& mesh) {
+    REQUIRE(mesh.indices.back() == kSentinelIndex);
+    REQUIRE(mesh.uvs.back() == (Vec2{9.f, 9.f}));
+}
+
+bool faceA(u32 x, u32 y) { return x >= 8 && x < 16 && y >= 8 && y < 16; }
+bool faceB(u32 x, u32 y) { return x >= 16 && x < 24 && y >= 8 && y < 16; }
+bool faceC(u32 x, u32 y) { return x >= 24 && x < 32 && y >= 8 && y < 16; }
+bool faceD(u32 x, u32 y) { return x < 8 && y >= 8 && y < 16; }
+bool faceE(u32 x, u32 y) { return x >= 8 && x < 16 && y < 8; }
+bool faceF(u32 x, u32 y) { return x >= 8 && x < 16 && y >= 16 && y < 24; }
+
+void expectMask(const Canvas& image, const auto& inside, Color mark) {
+    REQUIRE(image.width == 32);
+    REQUIRE(image.height == 32);
+    for (u32 y = 0; y < image.height; ++y) {
+        for (u32 x = 0; x < image.width; ++x) {
+            const Color expected = inside(x, y) ? mark : Color{};
+            REQUIRE(image.at(x, y) == expected);
+        }
+    }
+}
+
+template <class Call>
+void rejects(Call&& call, const char* text, const std::vector<u32>& indices, const std::vector<Vec2>& uvs,
+             const std::vector<RegionTriangle>& triangles) {
+    const auto indicesBefore = indices;
+    const auto uvsBefore = uvs;
+    const auto trianglesBefore = triangles;
+    bool produced = false;
+    REQUIRE_THROWS_WITH(
+        [&] {
+            const Canvas image = call();
+            produced = true;
+            (void)image;
+        }(),
+        ContainsSubstring(text));
+    CHECK_FALSE(produced);
+    const auto sameBytes = [](const auto& left, const auto& right) {
+        return left.size() == right.size() &&
+               std::memcmp(left.data(), right.data(), left.size() * sizeof(left[0])) == 0;
+    };
+    CHECK(sameBytes(indices, indicesBefore));
+    CHECK(sameBytes(uvs, uvsBefore));
+    CHECK(sameBytes(triangles, trianglesBefore));
+}
+
+} // namespace
+
+TEST_CASE("barycentric weights 0.2, 0.3, 0.5 sample local UV (0.3, 0.5)", "[mesh]") {
+    // Pixel positions (0, 0), (5, 0), (0, 5) put texel (1, 2)'s center at
+    // weights 0.2, 0.3, 0.5. Local corners (0, 0), (1, 0), (0, 1) therefore
+    // interpolate to (0.3, 0.5). On a 10x10 canvas that UV sits on the corner
+    // shared by texels (2, 4), (3, 4), (2, 5) and (3, 5), an equal bilinear mix.
+    std::vector<u32> indices{4, 5, 6, kSentinelIndex};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {0.625f, 0.f}, {0.f, 0.625f}, {9.f, 9.f}};
+    const std::vector<RegionTriangle> triangles{corner(0, kTl, kTr, kBl)};
+    const Region regions[]{Region{"nose", triangles}};
+    Canvas local;
+    local.resize(10, 10);
+    for (Color& pixel : local.pixels) pixel = {9, 9, 9, 255};
+    local.at(2, 4) = {0, 0, 0, 255};
+    local.at(3, 4) = {40, 0, 0, 255};
+    local.at(2, 5) = {0, 80, 0, 255};
+    local.at(3, 5) = {0, 0, 120, 255};
+    const auto indicesBefore = indices;
+    const auto uvsBefore = uvs;
+
+    const Canvas atlas =
+        mapRegion(Input{std::span<const u32>(indices.data(), 3), std::span<const Vec2>(uvs.data(), 3), regions},
+                  "nose", local, 8, 8);
+
+    REQUIRE(atlas.at(1, 2) == (Color{10, 20, 30, 255}));
+    REQUIRE(atlas.at(7, 7) == (Color{}));
+    CHECK(indices == indicesBefore);
+    CHECK(uvs == uvsBefore);
+}
+
+TEST_CASE("reversed winding covers the same texel and keeps sampled alpha", "[mesh]") {
+    std::vector<u32> indices{1, 2, 3};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {0.f, 0.625f}, {0.625f, 0.f}};
+    const std::vector<RegionTriangle> triangles{corner(0, kTl, kBl, kTr)};
+    const Region regions[]{Region{"nose", triangles}};
+    Canvas local;
+    local.resize(10, 10);
+    for (Color& pixel : local.pixels) pixel = {9, 9, 9, 255};
+    local.at(2, 4) = {0, 0, 0, 255};
+    local.at(3, 4) = {40, 0, 0, 255};
+    local.at(2, 5) = {0, 80, 0, 255};
+    local.at(3, 5) = {0, 0, 120, 255};
+
+    const Canvas atlas = mapRegion(Input{indices, uvs, regions}, "nose", local, 8, 8);
+    REQUIRE(atlas.at(1, 2) == (Color{10, 20, 30, 255}));
+    REQUIRE(atlas.at(1, 2).a == 255);
+}
+
+TEST_CASE("a shared edge is covered once so a translucent sample is not blended twice", "[mesh]") {
+    std::vector<u32> indices{0, 1, 2, 3, 4, 5};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {1.f, 0.f}, {1.f, 1.f}, {0.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}};
+    const std::vector<RegionTriangle> forward{corner(0, kTl, kTr, kBr), corner(1, kTl, kBr, kBl)};
+    const std::vector<RegionTriangle> reversed{forward.rbegin(), forward.rend()};
+    const Region regions[]{Region{"quad", forward}};
+    Canvas local;
+    local.resize(1, 1);
+    local.at(0, 0) = {255, 0, 0, 128};
+
+    const Canvas atlas = mapRegion(Input{indices, uvs, regions}, "quad", local, 4, 4);
+    const Region flipped[]{Region{"quad", reversed}};
+    const Canvas reordered = mapRegion(Input{indices, uvs, flipped}, "quad", local, 4, 4);
+    REQUIRE(atlas.pixels == reordered.pixels);
+    for (const Color pixel : atlas.pixels) REQUIRE(pixel == (Color{255, 0, 0, 128}));
+}
+
+TEST_CASE("reordering separated triangles does not change the atlas", "[mesh]") {
+    Mesh mesh;
+    std::vector<RegionTriangle> leftTris;
+    std::vector<RegionTriangle> rightTris;
+    addSolidQuad(mesh, leftTris, 0, 0, 8, 8, kTl);
+    addSolidQuad(mesh, rightTris, 16, 16, 24, 24, kBr);
+    std::vector<RegionTriangle> forward = leftTris;
+    forward.insert(forward.end(), rightTris.begin(), rightTris.end());
+    std::vector<RegionTriangle> backward = rightTris;
+    backward.insert(backward.end(), leftTris.begin(), leftTris.end());
+    const Region regions[]{Region{"forward", forward}, Region{"backward", backward}};
+    const Canvas local = markedCanvas();
+    const Canvas left = mapRegion(viewOf(mesh, regions), "forward", local, 32, 32);
+    const Canvas right = mapRegion(viewOf(mesh, regions), "backward", local, 32, 32);
+    REQUIRE(left.pixels == right.pixels);
+    REQUIRE(left.at(1, 1) == kTlColor);
+    REQUIRE(left.at(18, 18) == kBrColor);
+    REQUIRE(left.at(10, 10) == (Color{}));
+}
+
+TEST_CASE("the cube net maps each region's mark and leaves other faces untouched", "[mesh]") {
+    Mesh mesh;
+    // face = A, hair = E + C, head = D + E + A + B + C, neck = F.
+    addSolidQuad(mesh, mesh.face, 8, 8, 16, 16, kTl);
+    addSolidQuad(mesh, mesh.hair, 8, 0, 16, 8, kTl);
+    addSolidQuad(mesh, mesh.hair, 24, 8, 32, 16, kBr);
+    addSolidQuad(mesh, mesh.head, 0, 8, 8, 16, kBl);
+    mesh.head.insert(mesh.head.end(), mesh.hair.begin(), mesh.hair.begin() + 2);
+    mesh.head.insert(mesh.head.end(), mesh.face.begin(), mesh.face.end());
+    addSolidQuad(mesh, mesh.head, 16, 8, 24, 16, kBl);
+    mesh.head.insert(mesh.head.end(), mesh.hair.begin() + 2, mesh.hair.end());
+    // Hair's C triangles were given kBr above, but head must carry its own local UV.
+    for (RegionTriangle& triangle : mesh.head) triangle.localUv = {kBl, kBl, kBl};
+    addSolidQuad(mesh, mesh.neck, 8, 16, 16, 24, kBr);
+
+    const Region regions[]{Region{"face", mesh.face}, Region{"hair", mesh.hair}, Region{"head", mesh.head},
+                           Region{"neck", mesh.neck}};
+    const Canvas local = markedCanvas();
+    const auto indicesBefore = mesh.indices;
+    const auto uvsBefore = mesh.uvs;
+    const Canvas face = mapRegion(viewOf(mesh, regions), "face", local, 32, 32);
+    const Canvas hair = mapRegion(viewOf(mesh, regions), "hair", local, 32, 32);
+    const Canvas head = mapRegion(viewOf(mesh, regions), "head", local, 32, 32);
+    const Canvas neck = mapRegion(viewOf(mesh, regions), "neck", local, 32, 32);
+
+    expectMask(face, faceA, kTlColor);
+    for (u32 y = 0; y < hair.height; ++y) {
+        for (u32 x = 0; x < hair.width; ++x) {
+            const Color expected = faceE(x, y) ? kTlColor : faceC(x, y) ? kBrColor : Color{};
+            REQUIRE(hair.at(x, y) == expected);
+        }
+    }
+    expectMask(head, [](u32 x, u32 y) { return faceD(x, y) || faceE(x, y) || faceA(x, y) || faceB(x, y) || faceC(x, y); },
+               kBlColor);
+    expectMask(neck, faceF, kBrColor);
+    REQUIRE(face.at(8, 8).a == 200);
+    CHECK(mesh.indices == indicesBefore);
+    CHECK(mesh.uvs == uvsBefore);
+    expectUnchanged(mesh);
+}
+
+TEST_CASE("corner colors follow local UV across the cube face and a moved atlas", "[mesh]") {
+    // Face A uses the full local square. Texel centers:
+    // (8, 8) clamps to local (0, 0), (15, 8) to (1, 0), (8, 15) to (0, 1),
+    // (15, 15) to (1, 1). Center (11, 11) is local UV 0.4375, an exact mix of
+    // the four corners: (21, 91, 171, 200).
+    Mesh here;
+    addQuad(here, here.face, 8, 8, 16, 16, kTl, kTr, kBr, kBl);
+    const Region regions[]{Region{"face", here.face}};
+    const Canvas local = markedCanvas();
+    const Canvas image = mapRegion(viewOf(here, regions), "face", local, 32, 32);
+    REQUIRE(image.at(8, 8) == kTlColor);
+    REQUIRE(image.at(15, 8) == kTrColor);
+    REQUIRE(image.at(8, 15) == kBlColor);
+    REQUIRE(image.at(15, 15) == kBrColor);
+    REQUIRE(image.at(11, 11) == (Color{21, 91, 171, 200}));
+    REQUIRE(image.at(7, 8) == (Color{}));
+    REQUIRE(image.at(8, 7) == (Color{}));
+    REQUIRE(image.at(16, 8) == (Color{}));
+
+    Mesh moved;
+    addQuad(moved, moved.face, 0, 0, 8, 8, kTl, kTr, kBr, kBl);
+    const Region movedRegions[]{Region{"face", moved.face}};
+    const Canvas relocated = mapRegion(viewOf(moved, movedRegions), "face", local, 32, 32);
+    REQUIRE(relocated.at(0, 0) == kTlColor);
+    REQUIRE(relocated.at(3, 3) == (Color{21, 91, 171, 200}));
+    REQUIRE(relocated.at(8, 8) == (Color{}));
+    REQUIRE(relocated.at(11, 11) == (Color{}));
+    REQUIRE(image.at(11, 11) != relocated.at(11, 11));
+}
+
+TEST_CASE("one triangle can belong to two regions with different local UVs", "[mesh]") {
+    std::vector<u32> indices{0, 1, 2};
+    std::vector<Vec2> uvs{atlas(8, 8), atlas(16, 8), atlas(16, 16)};
+    const std::vector<RegionTriangle> asFace{corner(0, kTl, kTl, kTl)};
+    const std::vector<RegionTriangle> asHead{corner(0, kBr, kBr, kBr)};
+    const Region regions[]{Region{"face", asFace}, Region{"head", asHead}};
+    const Canvas local = markedCanvas();
+    const Canvas face = mapRegion(Input{indices, uvs, regions}, "face", local, 32, 32);
+    const Canvas head = mapRegion(Input{indices, uvs, regions}, "head", local, 32, 32);
+    REQUIRE(face.at(14, 10) == kTlColor);
+    REQUIRE(head.at(14, 10) == kBrColor);
+    REQUIRE(face.at(0, 0) == (Color{}));
+    REQUIRE(head.at(0, 0) == (Color{}));
+}
+
+TEST_CASE("an empty region writes nothing", "[mesh]") {
+    std::vector<u32> indices{0, 1, 2};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}};
+    const std::vector<RegionTriangle> none;
+    const Region regions[]{Region{"gap", none}};
+    const Canvas local = markedCanvas();
+    const Canvas image = mapRegion(Input{indices, uvs, regions}, "gap", local, 4, 4);
+    REQUIRE(image.width == 4);
+    REQUIRE(image.height == 4);
+    for (const Color pixel : image.pixels) REQUIRE(pixel == (Color{}));
+}
+
+TEST_CASE("invalid mesh input is rejected before an image exists", "[mesh]") {
+    std::vector<u32> indices{0, 1, 2, kSentinelIndex};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}, {9.f, 9.f}};
+    std::vector<RegionTriangle> triangles{corner(0, kTl, kTr, kBl)};
+    const Canvas local = markedCanvas();
+    const auto indicesBefore = indices;
+    const auto uvsBefore = uvs;
+    const auto trianglesBefore = triangles;
+
+    const auto call = [&](std::span<const u32> usedIndices, std::span<const Vec2> usedUvs,
+                          std::span<const RegionTriangle> usedTriangles, std::string_view name, u32 side = 8) {
+        const Region regions[]{Region{name, usedTriangles}};
+        return mapRegion(Input{usedIndices, usedUvs, regions}, name, local, side, side);
+    };
+
+    const auto indexSpan = [&](std::size_t count) { return std::span<const u32>(indices.data(), count); };
+    const auto uvSpan = [&](std::size_t count) { return std::span<const Vec2>(uvs.data(), count); };
+    rejects([&] { return call(indexSpan(2), uvSpan(2), triangles, "face"); }, "not a multiple of 3", indices, uvs,
+            triangles);
+    rejects([&] { return call(indexSpan(3), uvSpan(2), triangles, "face"); }, "does not match the index count", indices,
+            uvs, triangles);
+    triangles[0].triangleIndex = 9;
+    rejects([&] { return call(indexSpan(3), uvSpan(3), triangles, "face"); }, "outside the index buffer", indices, uvs,
+            triangles);
+    triangles = trianglesBefore;
+    triangles[0].localUv[1].x = std::numeric_limits<float>::quiet_NaN();
+    rejects([&] { return call(indexSpan(3), uvSpan(3), triangles, "face"); }, "not finite", indices, uvs, triangles);
+    triangles = trianglesBefore;
+    uvs[1].y = 1.5f;
+    rejects([&] { return call(indexSpan(3), uvSpan(3), triangles, "face"); }, "outside [0, 1]", indices, uvs, triangles);
+    uvs = uvsBefore;
+    uvs[0] = uvs[1] = uvs[2] = Vec2{0.25f, 0.25f};
+    rejects([&] { return call(indexSpan(3), uvSpan(3), triangles, "face"); }, "degenerate", indices, uvs, triangles);
+    uvs = uvsBefore;
+    triangles = {corner(0, kTl, kTr, kBl), corner(0, kTl, kTr, kBl)};
+    rejects([&] { return call(indexSpan(3), uvSpan(3), triangles, "face"); }, "listed more than once", indices, uvs,
+            triangles);
+    triangles = trianglesBefore;
+
+    std::vector<u32> overlapIndices{0, 1, 2, 3, 4, 5};
+    std::vector<Vec2> overlapUvs{{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}, {0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}};
+    const std::vector<RegionTriangle> overlap{corner(0, kTl, kTr, kBl), corner(1, kBr, kBr, kBr)};
+    rejects(
+        [&] {
+            const Region regions[]{Region{"face", overlap}};
+            return mapRegion(Input{overlapIndices, overlapUvs, regions}, "face", local, 4, 4);
+        },
+        "same atlas texel", overlapIndices, overlapUvs, overlap);
+
+    rejects(
+        [&] {
+            const Region regions[]{Region{"other", triangles}};
+            return mapRegion(Input{indexSpan(3), uvSpan(3), regions}, "face", local, 8, 8);
+        },
+        "was not supplied", indices, uvs, triangles);
+
+    CHECK(indices == indicesBefore);
+    CHECK(uvs == uvsBefore);
+}
