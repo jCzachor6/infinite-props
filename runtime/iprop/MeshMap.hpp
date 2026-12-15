@@ -36,7 +36,9 @@ struct Input {
 };
 
 // Rasterize `regionName` from `local` into a new atlas. Checks run before the
-// atlas is allocated: a failure throws and the caller gets no image. A shared
+// atlas is allocated: a failure throws and the caller gets no image. Besides
+// the atlas, the mapper holds one bit per atlas texel and per mesh triangle and
+// a prepared copy of the region's triangles. A shared
 // edge is covered once. Reversed winding covers the same texels. Samples keep
 // their alpha and are composited with source-over. An empty region returns a
 // transparent atlas.

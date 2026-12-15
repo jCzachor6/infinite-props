@@ -403,3 +403,16 @@ TEST_CASE("invalid mesh input is rejected before an image exists", "[mesh]") {
     CHECK(indices == indicesBefore);
     CHECK(uvs == uvsBefore);
 }
+
+TEST_CASE("an overlap names the earlier triangle that covers the texel", "[mesh]") {
+    // Triangle 0 sits apart. Triangle 2 covers triangle 1's texels, so the
+    // conflict is between 1 and 2, found after 0 and 1 were both accepted.
+    std::vector<u32> indices{0, 1, 2, 3, 4, 5, 6, 7, 8};
+    std::vector<Vec2> uvs{{0.f, 0.f},  {0.25f, 0.f}, {0.f, 0.25f}, {0.5f, 0.5f},  {1.f, 0.5f},
+                          {0.5f, 1.f}, {0.5f, 0.5f}, {1.f, 0.5f},  {0.5f, 1.f}};
+    const std::vector<RegionTriangle> triangles{corner(0, kTl, kTr, kBl), corner(1, kTl, kTr, kBl),
+                                                corner(2, kTl, kTr, kBl)};
+    const Region regions[]{Region{"face", triangles}};
+    REQUIRE_THROWS_WITH(mapRegion(Input{indices, uvs, regions}, "face", markedCanvas(), 8, 8),
+                        ContainsSubstring("mesh triangles 1 and 2 cover the same atlas texel"));
+}

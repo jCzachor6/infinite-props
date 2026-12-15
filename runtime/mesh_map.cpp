@@ -4,9 +4,11 @@
 #include "iprop/Constants.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -117,23 +119,28 @@ void validateInput(const Input& input) {
     if (input.indices.size() % 3 != 0) invalid("mesh index count is not a multiple of 3");
     if (input.globalUvCorners.size() != input.indices.size())
         invalid("mesh global UV count does not match the index count");
+    if (input.indices.size() / 3 > std::numeric_limits<u32>::max())
+        invalid("mesh index buffer holds more triangles than a u32 index reaches");
     const auto triangleCount = static_cast<u32>(input.indices.size() / 3);
     for (const Vec2 uv : input.globalUvCorners) checkUv(uv, "global");
 
     std::unordered_set<std::string_view> names;
+    // One bit per mesh triangle, cleared after each region.
+    std::vector<bool> listed(triangleCount);
     for (const Region& region : input.regions) {
         if (!names.insert(region.name).second)
             invalid("mesh region name \"" + std::string(region.name) + "\" is duplicated");
-        std::unordered_set<u32> seen;
         for (const RegionTriangle& triangle : region.triangles) {
             if (triangle.triangleIndex >= triangleCount)
                 invalid("mesh triangle index " + std::to_string(triangle.triangleIndex) +
                         " is outside the index buffer");
-            if (!seen.insert(triangle.triangleIndex).second)
+            if (listed[triangle.triangleIndex])
                 invalid("mesh triangle " + std::to_string(triangle.triangleIndex) +
                         " is listed more than once in a region");
+            listed[triangle.triangleIndex] = true;
             for (const Vec2 uv : triangle.localUv) checkUv(uv, "local");
         }
+        for (const RegionTriangle& triangle : region.triangles) listed[triangle.triangleIndex] = false;
     }
 }
 
@@ -161,53 +168,76 @@ Prepared prepare(const Input& input, const RegionTriangle& triangle, u32 atlasWi
     return prepared;
 }
 
-struct Paint {
-    u32 x;
-    u32 y;
-    Color color;
+// The atlas texels whose centers a triangle's bounding box can reach.
+struct TexelRange {
+    int xBegin;
+    int xEnd;
+    int yBegin;
+    int yEnd;
+
+    bool contains(int x, int y) const { return x >= xBegin && x <= xEnd && y >= yBegin && y <= yEnd; }
 };
 
-std::vector<Paint> cover(const std::vector<Prepared>& triangles, const Canvas& local, u32 atlasWidth,
-                         u32 atlasHeight) {
-    std::unordered_map<std::uint64_t, u32> owner;
-    std::vector<Paint> paints;
-    for (const Prepared& triangle : triangles) {
-        double minX = triangle.v[0].x, maxX = minX, minY = triangle.v[0].y, maxY = minY;
-        for (int i = 1; i < 3; ++i) {
-            minX = std::min(minX, triangle.v[i].x);
-            maxX = std::max(maxX, triangle.v[i].x);
-            minY = std::min(minY, triangle.v[i].y);
-            maxY = std::max(maxY, triangle.v[i].y);
-        }
-        const int xBegin = std::max(0, static_cast<int>(std::floor(minX)));
-        const int yBegin = std::max(0, static_cast<int>(std::floor(minY)));
-        const int xEnd = std::min(static_cast<int>(atlasWidth) - 1, static_cast<int>(std::floor(maxX)));
-        const int yEnd = std::min(static_cast<int>(atlasHeight) - 1, static_cast<int>(std::floor(maxY)));
-        for (int y = yBegin; y <= yEnd; ++y) {
-            for (int x = xBegin; x <= xEnd; ++x) {
-                const Vert point{static_cast<double>(x) + 0.5, static_cast<double>(y) + 0.5, 0, 0};
-                const double w0 = cross(triangle.v[1], triangle.v[2], point);
-                const double w1 = cross(triangle.v[2], triangle.v[0], point);
-                const double w2 = cross(triangle.v[0], triangle.v[1], point);
-                if (!accepts(w0, triangle.v[1], triangle.v[2]) || !accepts(w1, triangle.v[2], triangle.v[0]) ||
-                    !accepts(w2, triangle.v[0], triangle.v[1]))
-                    continue;
-                const auto key = (static_cast<std::uint64_t>(static_cast<u32>(y)) << 32) |
-                                 static_cast<u32>(x);
-                const auto [it, inserted] = owner.emplace(key, triangle.index);
-                if (!inserted) {
-                    invalid("mesh triangles " + std::to_string(it->second) + " and " +
-                            std::to_string(triangle.index) + " cover the same atlas texel");
-                }
-                const double u = (w0 * triangle.v[0].u + w1 * triangle.v[1].u + w2 * triangle.v[2].u) /
-                                 (w0 + w1 + w2);
-                const double v = (w0 * triangle.v[0].v + w1 * triangle.v[1].v + w2 * triangle.v[2].v) /
-                                 (w0 + w1 + w2);
-                paints.push_back(Paint{static_cast<u32>(x), static_cast<u32>(y), sampleBilinear(local, u, v)});
-            }
-        }
+TexelRange texelRange(const Prepared& triangle, u32 atlasWidth, u32 atlasHeight) {
+    double minX = triangle.v[0].x, maxX = minX, minY = triangle.v[0].y, maxY = minY;
+    for (int i = 1; i < 3; ++i) {
+        minX = std::min(minX, triangle.v[i].x);
+        maxX = std::max(maxX, triangle.v[i].x);
+        minY = std::min(minY, triangle.v[i].y);
+        maxY = std::max(maxY, triangle.v[i].y);
     }
-    return paints;
+    return {std::max(0, static_cast<int>(std::floor(minX))),
+            std::min(static_cast<int>(atlasWidth) - 1, static_cast<int>(std::floor(maxX))),
+            std::max(0, static_cast<int>(std::floor(minY))),
+            std::min(static_cast<int>(atlasHeight) - 1, static_cast<int>(std::floor(maxY)))};
+}
+
+using Weights = std::array<double, 3>;
+
+// Edge weights at texel (x, y)'s center; false when the fill rule leaves it out.
+bool weigh(const Prepared& triangle, int x, int y, Weights& w) {
+    const Vert point{static_cast<double>(x) + 0.5, static_cast<double>(y) + 0.5, 0, 0};
+    w[0] = cross(triangle.v[1], triangle.v[2], point);
+    w[1] = cross(triangle.v[2], triangle.v[0], point);
+    w[2] = cross(triangle.v[0], triangle.v[1], point);
+    return accepts(w[0], triangle.v[1], triangle.v[2]) && accepts(w[1], triangle.v[2], triangle.v[0]) &&
+           accepts(w[2], triangle.v[0], triangle.v[1]);
+}
+
+template <class Visit>
+void forEachTexel(const Prepared& triangle, u32 atlasWidth, u32 atlasHeight, Visit&& visit) {
+    const TexelRange range = texelRange(triangle, atlasWidth, atlasHeight);
+    Weights w{};
+    for (int y = range.yBegin; y <= range.yEnd; ++y)
+        for (int x = range.xBegin; x <= range.xEnd; ++x)
+            if (weigh(triangle, x, y, w)) visit(x, y, w);
+}
+
+// The earlier triangle that covers texel (x, y). Only an error is built from it.
+u32 earlierOwner(const std::vector<Prepared>& triangles, std::size_t before, int x, int y, u32 atlasWidth,
+                 u32 atlasHeight) {
+    Weights w{};
+    for (std::size_t i = 0; i < before; ++i)
+        if (texelRange(triangles[i], atlasWidth, atlasHeight).contains(x, y) && weigh(triangles[i], x, y, w))
+            return triangles[i].index;
+    return triangles[before].index;
+}
+
+// One bit per atlas texel: a texel that a second triangle also covers is a conflict.
+void checkOverlap(const std::vector<Prepared>& triangles, u32 atlasWidth, u32 atlasHeight) {
+    std::vector<std::uint64_t> covered((static_cast<std::size_t>(atlasWidth) * atlasHeight + 63) / 64);
+    for (std::size_t i = 0; i < triangles.size(); ++i) {
+        forEachTexel(triangles[i], atlasWidth, atlasHeight, [&](int x, int y, const Weights&) {
+            const std::size_t texel = static_cast<std::size_t>(y) * atlasWidth + static_cast<std::size_t>(x);
+            const std::uint64_t bit = std::uint64_t{1} << (texel % 64);
+            if ((covered[texel / 64] & bit) == 0) {
+                covered[texel / 64] |= bit;
+                return;
+            }
+            invalid("mesh triangles " + std::to_string(earlierOwner(triangles, i, x, y, atlasWidth, atlasHeight)) +
+                    " and " + std::to_string(triangles[i].index) + " cover the same atlas texel");
+        });
+    }
 }
 
 } // namespace
@@ -228,13 +258,19 @@ Canvas mapRegion(const Input& input, std::string_view regionName, const Canvas& 
     for (const RegionTriangle& triangle : region->triangles)
         triangles.push_back(prepare(input, triangle, atlasWidth, atlasHeight));
     // Conflict checks finish before the atlas exists, so a rejection publishes nothing.
-    const std::vector<Paint> paints = cover(triangles, local, atlasWidth, atlasHeight);
+    checkOverlap(triangles, atlasWidth, atlasHeight);
 
     Canvas atlas;
     atlas.resize(atlasWidth, atlasHeight);
-    for (const Paint& paint : paints) {
-        Color& destination = atlas.at(paint.x, paint.y);
-        destination = composePixel(destination, paint.color, CompositionMode::SourceOver);
+    for (const Prepared& triangle : triangles) {
+        forEachTexel(triangle, atlasWidth, atlasHeight, [&](int x, int y, const Weights& w) {
+            const double u = (w[0] * triangle.v[0].u + w[1] * triangle.v[1].u + w[2] * triangle.v[2].u) /
+                             (w[0] + w[1] + w[2]);
+            const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
+                             (w[0] + w[1] + w[2]);
+            Color& destination = atlas.at(static_cast<u32>(x), static_cast<u32>(y));
+            destination = composePixel(destination, sampleBilinear(local, u, v), CompositionMode::SourceOver);
+        });
     }
     return atlas;
 }
