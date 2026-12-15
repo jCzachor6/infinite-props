@@ -3496,3 +3496,9 @@ sampled there bilinearly between texel centers, clamped at its borders, with
 colour weighted by alpha; a sample of zero alpha is transparent black. The
 sample is composited into the image texel with the image's composition mode,
 as a part's pixel is.
+
+IPA writes the section as global lines: `mesh: <capability>`, then per asset
+record `mesh: asset root|<path> <entryPosition>`, its `mesh: region <name>
+required|optional` lines and its `mesh: draw <region> <width> <height>
+<function>` lines, with `0 0` for an omitted size and the draw's function by
+name. IPDIS writes the same lines, so a round trip keeps the section.

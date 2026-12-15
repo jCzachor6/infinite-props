@@ -260,6 +260,20 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
             << ' ' << ownerText(output.owner) << '\n';
     for (u32 f = 0; f < loaded.functionOwners.size(); ++f)
         out << "owner: " << names.functions[f] << ' ' << ownerText(loaded.functionOwners[f]) << '\n';
+    // Section 12 (spec §37): the capability, then each asset with its regions
+    // and draws; a draw names its function.
+    if (loaded.mesh.present) {
+        out << "mesh: " << loaded.mesh.capability << '\n';
+        for (const auto& asset : loaded.mesh.assets) {
+            out << "mesh: asset " << (asset.path.empty() ? std::string("root") : asset.path) << ' '
+                << asset.entryPosition << '\n';
+            for (const auto& region : asset.regions)
+                out << "mesh: region " << region.name << ' ' << (region.optional ? "optional" : "required") << '\n';
+            for (const auto& draw : asset.draws)
+                out << "mesh: draw " << draw.region << ' ' << draw.width.value_or(0) << ' '
+                    << draw.height.value_or(0) << ' ' << names.functions.at(draw.function) << '\n';
+        }
+    }
 
     if (!loaded.collections.types.empty()) {
         out << "types:";

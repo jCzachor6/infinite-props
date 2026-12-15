@@ -2,6 +2,8 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "SourceCompilation.hpp"
+#include "ipa.hpp"
+#include "ipdis.hpp"
 #include "iprop/VM.hpp"
 #include "iprop/Validator.hpp"
 #include "iprop/VmInternals.hpp"
@@ -449,4 +451,47 @@ asset t { size 4x4 input mesh { region face } draw(face) {} draw { p.draw(seed, 
 asset t { size 4x4 draw { p.draw(seed, at = {0, 0}) } }
 )"}, {"p.ips", "enable mesh_regions\nasset p { size 4x4 input mesh { region face } draw {} }"}}), partOnly);
     fails(partRecord, partOnly + 16, 1, "only the root asset has regional draws");
+}
+
+TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]") {
+    const auto bytes = bytesOf({{"root.ips", std::string("import tag from \"tag.ips\"\n") + kCubeHeader + R"(
+  draw(head) { rect(0, 0, 32, 32, #ff0000) }
+  draw { rect(0, 0, 32, 32, #202020) tag.draw(seed, at = {0, 0}) }
+  draw(face, width = 4, height = 4) { rect(0, 0, 2, 2, #00ff00) }
+  draw(face) { rect(0, 0, 8, 8, shade()) }
+  shade() -> color { return #0000ff }
+})"}, {"tag.ips", "enable mesh_regions\nasset tag { size 2x2 input mesh { region mark optional } draw { pixel(0, 0, #ffffff) } }"}});
+    const auto text = disassemble(bytes);
+    INFO(text);
+    CHECK(text.find("mesh: draw face 4 4 ") != std::string::npos);
+    const auto restored = assemble(text);
+    CHECK(disassemble(restored) == text);
+
+    const auto original = loadFile(bytes);
+    const auto reassembled = loadFile(restored);
+    validate(reassembled);
+    const auto& before = readMeshContract(original);
+    const auto& after = readMeshContract(reassembled);
+    REQUIRE(after.present);
+    REQUIRE(after.assets.size() == before.assets.size());
+    for (std::size_t a = 0; a < before.assets.size(); ++a) {
+        CHECK(after.assets[a].path == before.assets[a].path);
+        CHECK(after.assets[a].entryPosition == before.assets[a].entryPosition);
+        REQUIRE(after.assets[a].regions.size() == before.assets[a].regions.size());
+        for (std::size_t r = 0; r < before.assets[a].regions.size(); ++r) {
+            CHECK(after.assets[a].regions[r].name == before.assets[a].regions[r].name);
+            CHECK(after.assets[a].regions[r].optional == before.assets[a].regions[r].optional);
+        }
+        REQUIRE(after.assets[a].draws.size() == before.assets[a].draws.size());
+        for (std::size_t d = 0; d < before.assets[a].draws.size(); ++d) {
+            CHECK(after.assets[a].draws[d].region == before.assets[a].draws[d].region);
+            CHECK(after.assets[a].draws[d].width == before.assets[a].draws[d].width);
+            CHECK(after.assets[a].draws[d].height == before.assets[a].draws[d].height);
+            CHECK(reassembled.code.functions[after.assets[a].draws[d].function].code.size() ==
+                  original.code.functions[before.assets[a].draws[d].function].code.size());
+        }
+    }
+    auto host = cube(false);
+    const auto input = host.input();
+    CHECK(generate(restored, &input).pixels == generate(bytes, &input).pixels);
 }

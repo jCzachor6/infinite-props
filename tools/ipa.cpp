@@ -21,6 +21,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -119,6 +120,16 @@ struct Program {
     struct Export { TypeDescriptor type; std::string name; u32 owner; u32 image = 0; };
     std::vector<Export> resourceExports;
     std::map<std::string, u32> functionOwners;
+    // Section 12 (spec §37), written when `mesh: <capability>` is present.
+    struct MeshDraw { std::string region; u32 width = 0, height = 0; std::string function; };
+    struct MeshAsset {
+        std::string path; // empty: the root
+        u32 entryPosition = 0;
+        std::vector<std::pair<std::string, bool>> regions; // name, optional
+        std::vector<MeshDraw> draws;
+    };
+    std::optional<u32> meshCapability;
+    std::vector<MeshAsset> meshAssets;
 };
 
 std::vector<std::string> tokens(const std::string& line) {
@@ -504,6 +515,28 @@ std::vector<u8> assemble(const std::string& source) {
             continue;
         }
 
+        if (words[0] == "mesh:") {
+            if (function || currentPart) throw error("mesh declarations must be global");
+            u32 number = 0, width = 0, height = 0;
+            if (words.size() == 2 && parseU32Text(words[1], number)) {
+                if (program.meshCapability) throw error("duplicate mesh capability");
+                program.meshCapability = number;
+            } else if (words.size() == 4 && words[1] == "asset" && parseU32Text(words[3], number)) {
+                if (!program.meshCapability) throw error("mesh asset before the mesh capability");
+                program.meshAssets.push_back({words[2] == "root" ? std::string() : words[2], number, {}, {}});
+            } else if (words.size() == 4 && words[1] == "region" && (words[3] == "required" || words[3] == "optional")) {
+                if (program.meshAssets.empty()) throw error("mesh region before a mesh asset");
+                program.meshAssets.back().regions.emplace_back(words[2], words[3] == "optional");
+            } else if (words.size() == 6 && words[1] == "draw" && parseU32Text(words[3], width) &&
+                       parseU32Text(words[4], height)) {
+                if (program.meshAssets.empty()) throw error("mesh draw before a mesh asset");
+                program.meshAssets.back().draws.push_back({words[2], width, height, words[5]});
+            } else {
+                throw error("bad mesh declaration");
+            }
+            continue;
+        }
+
         if (words[0] == "output:") {
             if (function != nullptr || words.size() < 3) {
                 throw error("bad output declaration");
@@ -760,6 +793,11 @@ std::vector<u8> assemble(const std::string& source) {
     }
     for (const auto& name : ambiguous) slotIndex.erase(name);
     for (const auto& output : program.resourceExports) addString(output.name);
+    for (const auto& asset : program.meshAssets) {
+        addString(asset.path);
+        for (const auto& region : asset.regions) addString(region.first);
+        for (const auto& draw : asset.draws) addString(draw.region);
+    }
     // Named instances (v0.5 parts section): all or none, parents first.
     const bool instances = !program.parts.empty() && program.parts.front().instance;
     std::map<std::string, u32> instanceIndex;
@@ -1128,13 +1166,38 @@ std::vector<u8> assemble(const std::string& source) {
         }
     }
 
+    Writer mesh;
+    if (program.meshCapability) {
+        mesh.writeU32(*program.meshCapability);
+        mesh.writeU32(static_cast<u32>(program.meshAssets.size()));
+        for (const auto& asset : program.meshAssets) {
+            mesh.writeU32(stringIndex.at(asset.path));
+            mesh.writeU32(static_cast<u32>(asset.regions.size()));
+            mesh.writeU32(static_cast<u32>(asset.draws.size()));
+            mesh.writeU32(asset.entryPosition);
+            for (const auto& [name, optional] : asset.regions) {
+                mesh.writeU32(stringIndex.at(name));
+                mesh.writeU32(optional ? 1u : 0u);
+            }
+            for (const auto& draw : asset.draws) {
+                const auto found = functionIndex.find(draw.function);
+                if (found == functionIndex.end()) throw SourceError(0, "mesh draw names unknown function '" + draw.function + "'");
+                mesh.writeU32(stringIndex.at(draw.region));
+                mesh.writeU32(draw.width);
+                mesh.writeU32(draw.height);
+                mesh.writeU32(found->second);
+            }
+        }
+    }
+
     // ---- Assemble the file ----
     Writer file;
     for (const u8 magic : kMagic) {
         file.writeU8(magic);
     }
     const u32 sections = (instances ? 4u : 3u) + (descriptors.size() ? 1u : 0u) +
-        (collections.size() ? 1u : 0u) + (samplers.size() ? 1u : 0u) + (steppers.size() ? 1u : 0u) + (distributions.size() ? 1u : 0u) + (exports.size() ? 1u : 0u);
+        (collections.size() ? 1u : 0u) + (samplers.size() ? 1u : 0u) + (steppers.size() ? 1u : 0u) + (distributions.size() ? 1u : 0u) + (exports.size() ? 1u : 0u) +
+        (mesh.size() ? 1u : 0u);
     file.writeU32(0); // reserved
     file.writeU32(0);
     file.writeU32(sections);
@@ -1156,12 +1219,13 @@ std::vector<u8> assemble(const std::string& source) {
     if (distributions.size()) section(9, distributions.data());
     if (exports.size()) section(10, exports.data());
     if (steppers.size()) section(11, steppers.data());
+    if (mesh.size()) section(12, mesh.data());
     file.writeBytes(meta.data());
     file.writeBytes(consts.data());
     file.writeBytes(code.data());
     if (instances) file.writeBytes(partInstances.data());
     file.writeBytes(descriptors.data()); file.writeBytes(collections.data()); file.writeBytes(samplers.data()); file.writeBytes(distributions.data());
-    file.writeBytes(exports.data()); file.writeBytes(steppers.data());
+    file.writeBytes(exports.data()); file.writeBytes(steppers.data()); file.writeBytes(mesh.data());
 
     const auto bytes = file.data();
 
