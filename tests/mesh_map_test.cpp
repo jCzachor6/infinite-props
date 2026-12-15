@@ -185,6 +185,30 @@ TEST_CASE("reversed winding covers the same texel and keeps sampled alpha", "[me
     REQUIRE(atlas.at(1, 2).a == 255);
 }
 
+TEST_CASE("bilinear sampling weighs color by alpha so transparent texels leave no dark rim", "[mesh]") {
+    // Halfway between opaque red and transparent black: half the coverage of
+    // the same red, not a darker red.
+    std::vector<u32> indices{0, 1, 2};
+    std::vector<Vec2> uvs{{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}};
+    const Vec2 middle{0.5f, 0.5f};
+    const std::vector<RegionTriangle> triangles{corner(0, middle, middle, middle)};
+    const Region regions[]{Region{"mole", triangles}};
+    Canvas local;
+    local.resize(2, 1);
+    local.at(0, 0) = {255, 0, 0, 255};
+    local.at(1, 0) = {0, 0, 0, 0};
+    CHECK(mapRegion(Input{indices, uvs, regions}, "mole", local, 4, 4).at(0, 0) == (Color{255, 0, 0, 128}));
+
+    // Unequal partial alphas: the color is the alpha-weighted mean, as in blur.
+    local.at(1, 0) = {0, 0, 255, 51};
+    CHECK(mapRegion(Input{indices, uvs, regions}, "mole", local, 4, 4).at(0, 0) == (Color{213, 0, 43, 153}));
+
+    // Only transparent texels: nothing is written.
+    local.at(0, 0) = {255, 0, 0, 0};
+    local.at(1, 0) = {0, 0, 255, 0};
+    CHECK(mapRegion(Input{indices, uvs, regions}, "mole", local, 4, 4).at(0, 0) == (Color{}));
+}
+
 TEST_CASE("a shared edge is covered once so a translucent sample is not blended twice", "[mesh]") {
     std::vector<u32> indices{0, 1, 2, 3, 4, 5};
     std::vector<Vec2> uvs{{0.f, 0.f}, {1.f, 0.f}, {1.f, 1.f}, {0.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}};

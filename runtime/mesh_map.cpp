@@ -61,6 +61,9 @@ bool accepts(double weight, const Vert& a, const Vert& b) {
 
 // UV (0, 0) is the top-left corner of the image, not the center of texel 0.
 // Texel (i, j) is centered at ((i + 0.5) / width, (j + 0.5) / height).
+// Color is filtered premultiplied by alpha, as blur does, so a transparent
+// texel's RGB does not darken its neighbours. When the four alphas match,
+// that equals filtering each channel alone, which is done directly.
 Color sampleBilinear(const Canvas& source, double u, double v) {
     const auto axis = [](double sample, u32 size) {
         struct Axis {
@@ -81,14 +84,28 @@ Color sampleBilinear(const Canvas& source, double u, double v) {
     const Color c10 = source.at(x.i1, y.i0);
     const Color c01 = source.at(x.i0, y.i1);
     const Color c11 = source.at(x.i1, y.i1);
+    const auto mix = [&](double a, double b, double c, double d) {
+        const double top = a * (1.0 - x.t) + b * x.t;
+        const double bottom = c * (1.0 - x.t) + d * x.t;
+        return top * (1.0 - y.t) + bottom * y.t;
+    };
+    const auto byte = [](double value) { return static_cast<u8>(std::floor(std::clamp(value, 0.0, 255.0) + 0.5)); };
+    if (c00.a == c10.a && c00.a == c01.a && c00.a == c11.a) {
+        if (c00.a == 0) return Color{};
+        const auto channel = [&](u8 a, u8 b, u8 c, u8 d) { return byte(mix(a, b, c, d)); };
+        return {channel(c00.r, c10.r, c01.r, c11.r), channel(c00.g, c10.g, c01.g, c11.g),
+                channel(c00.b, c10.b, c01.b, c11.b), c00.a};
+    }
+    const double alpha = mix(c00.a, c10.a, c01.a, c11.a);
+    const u8 coverage = byte(alpha);
+    if (coverage == 0) return Color{};
+    const auto weighted = [](u8 value, u8 a) { return static_cast<double>(value) * static_cast<double>(a) / 255.0; };
     const auto channel = [&](u8 a, u8 b, u8 c, u8 d) {
-        const double top = static_cast<double>(a) * (1.0 - x.t) + static_cast<double>(b) * x.t;
-        const double bottom = static_cast<double>(c) * (1.0 - x.t) + static_cast<double>(d) * x.t;
-        const double mixed = top * (1.0 - y.t) + bottom * y.t;
-        return static_cast<u8>(std::floor(std::clamp(mixed, 0.0, 255.0) + 0.5));
+        return byte(mix(weighted(a, c00.a), weighted(b, c10.a), weighted(c, c01.a), weighted(d, c11.a)) * 255.0 /
+                    alpha);
     };
     return {channel(c00.r, c10.r, c01.r, c11.r), channel(c00.g, c10.g, c01.g, c11.g),
-            channel(c00.b, c10.b, c01.b, c11.b), channel(c00.a, c10.a, c01.a, c11.a)};
+            channel(c00.b, c10.b, c01.b, c11.b), coverage};
 }
 
 struct Prepared {
