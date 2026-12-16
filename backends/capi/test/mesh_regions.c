@@ -33,6 +33,25 @@ static void quad(iprop_mesh_triangle* out, uint32_t first, float* uvs, float x0,
     }
 }
 
+/* The same quad as a fan of four triangles around its center: another
+ * triangulation of the same mapping, as another level of detail has. */
+static void fan(iprop_mesh_triangle* out, uint32_t first, float* uvs, float x0, float x1) {
+    /* Local (u, v) of the corners, clockwise from the top-left, then the center. */
+    static const float local[5][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.5f, 0.5f}};
+    int t, c;
+    for (t = 0; t < 4; ++t) {
+        const int corner[3] = {t, (t + 1) % 4, 4};
+        out[t].triangle_index = first + (uint32_t)t;
+        for (c = 0; c < 3; ++c) {
+            const float* uv = local[corner[c]];
+            out[t].local_uv[c * 2] = uv[0];
+            out[t].local_uv[c * 2 + 1] = uv[1];
+            uvs[(first + (uint32_t)t) * 6 + (uint32_t)c * 2] = x0 + (x1 - x0) * uv[0];
+            uvs[(first + (uint32_t)t) * 6 + (uint32_t)c * 2 + 1] = uv[1];
+        }
+    }
+}
+
 /* A mesh section with a capability this runtime does not know (spec format
  * §37) fails validation as a format error, as an unknown section does. The
  * fixture is uncompressed; its capability is the first field of section 12. */
@@ -83,19 +102,20 @@ int main(int argc, char** argv) {
     static const uint8_t rough[4] = {0x40, 0x40, 0x40, 255}, smooth[4] = {255, 255, 255, 255};
     iprop_library_info_ex library;
     iprop_program *panel = NULL, *plain = NULL;
-    iprop_result* result = NULL;
+    iprop_result *result = NULL, *other = NULL;
     iprop_generate_options_ex options;
     iprop_generate_options legacy;
     iprop_mesh_contract_ex contract;
     iprop_mesh_region_info_ex region;
     iprop_mesh_draw_info_ex draw;
-    iprop_mesh_ex mesh;
-    iprop_mesh_region regions[3];
-    iprop_mesh_triangle left[2], right[2], twice[2];
-    iprop_image_view_ex image;
+    iprop_mesh_ex mesh, fine;
+    iprop_mesh_region regions[3], fine_regions[2];
+    iprop_mesh_triangle left[2], right[2], twice[2], left_before[2], right_before[2], fine_left[4], fine_right[4];
+    iprop_image_view_ex image, other_image;
     iprop_aux_image_view_ex map;
-    uint32_t indices[12], i, x, y;
-    float uvs[24];
+    uint32_t indices[12], indices_before[12], fine_indices[24], i, x, y;
+    float uvs[24], uvs_before[24], fine_uvs[48];
+    uint8_t kept_image[8 * 4 * 4], kept_map[8 * 4 * 4];
     char message[200];
     CHECK(argc == 3);
     CHECK(IPROP_CAP_MESH_REGIONS == (UINT64_C(1) << 24) && sizeof(iprop_mesh_triangle) == 28);
@@ -141,6 +161,10 @@ int main(int argc, char** argv) {
     CHECK(mesh.struct_size == sizeof(mesh) && mesh.flags == 0 && mesh.indices == NULL && mesh.region_count == 0);
     mesh.indices = indices; mesh.index_count = 12; mesh.global_uvs = uvs;
     mesh.regions = regions; mesh.region_count = 2;
+    memcpy(indices_before, indices, sizeof(indices));
+    memcpy(uvs_before, uvs, sizeof(uvs));
+    memcpy(left_before, left, sizeof(left));
+    memcpy(right_before, right, sizeof(right));
     CHECK(iprop_generate_options_ex_init(&options, sizeof(options)) == IPROP_EX_OK);
     CHECK(iprop_generate_mesh(panel, &options, NULL, NULL, NULL, &mesh, &result, NULL) == IPROP_EX_OK);
     CHECK(iprop_image_view_ex_init(&image, sizeof(image)) == IPROP_EX_OK);
@@ -154,8 +178,32 @@ int main(int argc, char** argv) {
             CHECK(memcmp(pixel, x < 4 ? red : green, 4) == 0);
             CHECK(memcmp(value, x < 4 ? rough : smooth, 4) == 0);
         }
+    memcpy(kept_image, image.pixels, sizeof(kept_image));
+    memcpy(kept_map, map.pixels, sizeof(kept_map));
     iprop_result_free(result);
     result = NULL;
+
+    /* Another level of detail: each quad as a fan of four triangles over the
+     * same UV chart, with other vertex numbers. It generates the same bytes,
+     * so a host generates once and keeps the textures for every level whose
+     * charts match. Repeating the first call returns the same bytes too. */
+    for (i = 0; i < 24; ++i) fine_indices[i] = 1000 - i;
+    fan(fine_left, 0, fine_uvs, 0.0f, 0.5f);
+    fan(fine_right, 4, fine_uvs, 0.5f, 1.0f);
+    fine_regions[0] = regions[0]; fine_regions[0].triangles = fine_left; fine_regions[0].triangle_count = 4;
+    fine_regions[1] = regions[1]; fine_regions[1].triangles = fine_right; fine_regions[1].triangle_count = 4;
+    CHECK(iprop_mesh_ex_init(&fine, sizeof(fine)) == IPROP_EX_OK);
+    fine.indices = fine_indices; fine.index_count = 24; fine.global_uvs = fine_uvs;
+    fine.regions = fine_regions; fine.region_count = 2;
+    for (i = 0; i < 2; ++i) {
+        CHECK(iprop_generate_mesh(panel, &options, NULL, NULL, NULL, i == 0 ? &fine : &mesh, &result, NULL) == IPROP_EX_OK);
+        CHECK(iprop_result_query_image(result, &image, NULL) == IPROP_EX_OK);
+        CHECK(image.byte_count == sizeof(kept_image) && memcmp(image.pixels, kept_image, sizeof(kept_image)) == 0);
+        CHECK(iprop_result_aux_image_get(result, 0, &map, NULL) == IPROP_EX_OK);
+        CHECK(memcmp(map.pixels, kept_map, sizeof(kept_map)) == 0);
+        iprop_result_free(result);
+        result = NULL;
+    }
 
     /* The optional region may be left out: its half stays transparent. */
     mesh.region_count = 1;
@@ -174,9 +222,16 @@ int main(int argc, char** argv) {
     CHECK(iprop_generate(panel, &legacy, &result, message, sizeof(message)) != IPROP_OK && result == NULL);
     CHECK(strstr(message, "required") != NULL);
 
-    /* A program without a contract generates as before with a NULL mesh and
-     * refuses one. */
+    /* A program without a contract generates the same image with a NULL mesh
+     * as through iprop_generate_ex, and refuses a mesh. */
     CHECK(iprop_generate_mesh(plain, &options, NULL, NULL, NULL, NULL, &result, NULL) == IPROP_EX_OK);
+    CHECK(iprop_generate_ex(plain, &options, NULL, &other, NULL) == IPROP_EX_OK);
+    CHECK(iprop_image_view_ex_init(&other_image, sizeof(other_image)) == IPROP_EX_OK);
+    CHECK(iprop_result_query_image(result, &image, NULL) == IPROP_EX_OK);
+    CHECK(iprop_result_query_image(other, &other_image, NULL) == IPROP_EX_OK);
+    CHECK(image.width == other_image.width && image.byte_count == other_image.byte_count && image.byte_count > 0);
+    CHECK(memcmp(image.pixels, other_image.pixels, (size_t)image.byte_count) == 0);
+    iprop_result_free(other);
     iprop_result_free(result);
     result = NULL;
     CHECK(refused(plain, &mesh, "does not enable mesh_regions") == 0);
@@ -226,6 +281,9 @@ int main(int argc, char** argv) {
     regions[0].triangle_count = 0;
     CHECK(refused(panel, &mesh, "mesh region 'left' is required but has no triangles") == 0);
     regions[0].triangle_count = 2;
+    /* No call above, accepted or refused, wrote to the host's buffers. */
+    CHECK(memcmp(indices, indices_before, sizeof(indices)) == 0 && memcmp(uvs, uvs_before, sizeof(uvs)) == 0);
+    CHECK(memcmp(left, left_before, sizeof(left)) == 0 && memcmp(right, right_before, sizeof(right)) == 0);
     CHECK(iprop_mesh_ex_init(NULL, sizeof(mesh)) == IPROP_EX_E_ARGUMENT);
     CHECK(iprop_mesh_ex_init(&mesh, 2) == IPROP_EX_E_ARGUMENT);
 

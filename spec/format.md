@@ -3512,3 +3512,19 @@ part path can spell), its `mesh: region <name>
 required|optional` lines and its `mesh: draw <region> <width> <height>
 <function>` lines, with `0 0` for an omitted size and the draw's function by
 name. IPDIS writes the same lines, so a round trip keeps the section.
+
+### 37.4 Equivalent meshes
+
+Triangles are mapped one at a time from their corners. The image does not
+depend on the order of triangles in the index buffer or in a region, nor on
+the vertex indices; vertex positions are not an input.
+
+Two meshes spell the same mapping when they give every atlas point the same
+local UV in every region: a triangle that starts at another corner or winds
+the other way, a quad split along its other diagonal, another level of detail
+over the same UV charts. They generate the same image. It is identical when
+every corner lies on a 1/64 texel grid of the atlas and every local UV on a
+1/256 grid. Otherwise it is the same up to rounding: a sample may differ by 1
+in an 8-bit channel (a sample whose alpha rounds to 0 is transparent black),
+and a center within rounding of a region's border may be inside for one mesh
+and outside for the other when they divide that border into different edges.

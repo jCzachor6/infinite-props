@@ -7,6 +7,7 @@
 #include "iprop/VM.hpp"
 #include "iprop/Validator.hpp"
 #include "iprop/VmInternals.hpp"
+#include "support/mesh_fixture.hpp"
 
 #include <algorithm>
 #include <map>
@@ -15,86 +16,10 @@
 #include <vector>
 
 using namespace iprop;
+using namespace mesh_test;
 using Catch::Matchers::ContainsSubstring;
 
 namespace {
-
-using Files = std::map<std::string, std::string>;
-
-SourceCompilationResult compile(const Files& files) {
-    return compileSource("root.ips", [&](std::string_view path) {
-        const auto found = files.find(std::string(path));
-        if (found == files.end()) throw std::runtime_error("missing source " + std::string(path));
-        return found->second;
-    });
-}
-
-std::string messages(const SourceCompilationResult& result) {
-    std::string text;
-    for (const auto& diagnostic : result.diagnostics) text += diagnostic.message + "\n";
-    return text;
-}
-
-std::vector<u8> bytesOf(const Files& files) {
-    const auto result = compile(files);
-    INFO(messages(result));
-    REQUIRE(result.succeeded());
-    return result.bytes;
-}
-
-void rejected(const Files& files, std::string_view snippet) {
-    const auto result = compile(files);
-    INFO(messages(result));
-    CHECK_FALSE(result.succeeded());
-    CHECK(messages(result).find(snippet) != std::string::npos);
-}
-
-Canvas generate(const std::vector<u8>& bytes, const mesh::Input* input, u32 seed = 7, u32 side = 0,
-                std::map<std::string, UniformValue> uniforms = {}) {
-    const auto file = loadFile(bytes);
-    validate(file);
-    GenerationInputs inputs;
-    inputs.seed = seed;
-    inputs.sizeX = side;
-    inputs.sizeY = side;
-    inputs.mesh = input;
-    inputs.uniforms = std::move(uniforms);
-    VM vm(file, inputs);
-    vm.run();
-    return vm.takeResult().image;
-}
-
-// A host mesh built from axis-aligned quads on a square atlas. Each quad is
-// two triangles whose local UVs span the whole regional canvas.
-struct HostMesh {
-    float side = 32.f;
-    std::vector<u32> indices;
-    std::vector<Vec2> uvs;
-    std::map<std::string, std::vector<mesh::RegionTriangle>> members;
-    std::vector<mesh::Region> regions;
-
-    u32 triangle(Vec2 a, Vec2 b, Vec2 c) {
-        const auto base = static_cast<u32>(indices.size());
-        indices.insert(indices.end(), {base, base + 1, base + 2});
-        uvs.insert(uvs.end(), {a, b, c});
-        return base / 3;
-    }
-    void quad(std::initializer_list<const char*> names, float x0, float y0, float x1, float y1) {
-        const auto at = [&](float x, float y) { return Vec2{x / side, y / side}; };
-        const u32 first = triangle(at(x0, y0), at(x1, y0), at(x1, y1));
-        const u32 second = triangle(at(x0, y0), at(x1, y1), at(x0, y1));
-        for (const char* name : names) {
-            members[name].push_back({first, {Vec2{0, 0}, Vec2{1, 0}, Vec2{1, 1}}});
-            members[name].push_back({second, {Vec2{0, 0}, Vec2{1, 1}, Vec2{0, 1}}});
-        }
-    }
-    void empty(const char* name) { members[name]; }
-    mesh::Input input() {
-        regions.clear();
-        for (const auto& [name, triangles] : members) regions.push_back({name, triangles});
-        return {indices, uvs, regions};
-    }
-};
 
 // The cube net of the plan on a 32x32 atlas, one 8x8 block per face:
 //        E
@@ -499,29 +424,6 @@ TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]")
     const auto input = host.input();
     CHECK(generate(restored, &input).pixels == generate(bytes, &input).pixels);
 }
-
-namespace {
-
-GenerationResult generateAll(const std::vector<u8>& bytes, const mesh::Input* input, u32 seed = 7, u32 size = 0) {
-    const auto file = loadFile(bytes);
-    validate(file);
-    GenerationInputs inputs;
-    inputs.seed = seed;
-    inputs.sizeX = size;
-    inputs.sizeY = size;
-    inputs.mesh = input;
-    VM vm(file, inputs);
-    vm.run();
-    return vm.takeResult();
-}
-
-const AuxImage* imageOf(const GenerationResult& result, AuxImageKind kind) {
-    for (const auto& image : result.images)
-        if (image.kind == kind) return &image;
-    return nullptr;
-}
-
-} // namespace
 
 TEST_CASE("a regional draw paints maps as draw does through an identity mapping", "[mesh-stage4]") {
     const std::string declarations = "  output roughness rough\n  output emission glow\n  output metallic metal\n";

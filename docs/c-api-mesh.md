@@ -48,6 +48,19 @@ A NULL mesh behaves as `iprop_generate_derived_normal`, and every other
 generation entry generates a mesh program as if the host supplied no region,
 so a required region fails there.
 
+## Levels of detail
+
+Geometry level of detail stays with the host. A mesh carries UVs only: vertex
+positions are not an input, so moving vertices never changes a texture.
+Generate once, from the mapping of any one level, and use the textures for
+every level that keeps the same global UV charts; switching levels is not a
+generation. The order of triangles and the vertex numbers do not matter, and
+a mesh that spells the same mapping with other triangles generates the same
+image up to rounding ([equivalent meshes](../spec/format.md#374-equivalent-meshes)).
+A level whose charts moved on the atlas needs a generation of its own.
+
+## Result
+
 The result is that of any generation. A regional draw can paint the value and
 colour [material maps](language/material-maps.md#regions) over its region; a
 derived normal map is derived from the finished image.
