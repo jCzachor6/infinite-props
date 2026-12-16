@@ -6,7 +6,8 @@ of its own, and the runtime maps
 that canvas into the image through the region's triangles. The image is the
 atlas the mesh's global UVs address. See the
 [mesh contract](../spec/format.md#37-mesh-region-contracts) for the exact
-rules. `IPROP_CAP_MESH_REGIONS` (bit 24) advertises everything below.
+rules and [mesh regions](language/mesh-regions.md) for writing such a prop.
+`IPROP_CAP_MESH_REGIONS` (bit 24) advertises everything below.
 
 ## What a program declares
 
@@ -67,3 +68,8 @@ A level whose charts moved on the atlas needs a generation of its own.
 The result is that of any generation. A regional draw can paint the value and
 colour [material maps](language/material-maps.md#regions) over its region; a
 derived normal map is derived from the finished image.
+
+A regional draw paints the texels whose centers its triangles cover and no
+others: the runtime adds no padding around a UV island. A host that filters
+or mipmaps the atlas keeps a gutter between islands or dilates the texture
+itself; what `draw { }` painted shows between them.

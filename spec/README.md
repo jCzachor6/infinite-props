@@ -7,7 +7,7 @@ host sees. Each topic document defines its instructions and rules completely.
 
 | Document | Contract |
 | --- | --- |
-| [Format and virtual machine](format.md) | Container, sections, types, encodings, instructions, execution, numeric, random and raster algorithms, validation, compression and host contracts |
+| [Format and virtual machine](format.md) | Container, sections, types, encodings, instructions, execution, numeric, random and raster algorithms, validation, compression, mesh regions and host contracts |
 | [Noise](noise.md) | Scalar noise kernels and direct noise masks |
 | [Geometry handles](geometry.md) | The five handle descriptors, shared ownership, wire storage and limits |
 | [Voronoi](voronoi.md) | Sites, placement, metrics, relaxation and topology |

@@ -189,6 +189,9 @@
     {"file": "skin-maps.ips", "expect": "pass"},
     {"file": "brushed-metal.ips", "expect": "pass"},
     {"file": "errors/anisotropy-direction.ips", "expect": "compile-error", "message": "color.anisotropy needs a finite nonzero direction and a strength from 0 to 1"},
-    {"file": "traps/anisotropy-colour-layer.ips", "expect": "trap", "message": "anisotropy output needs a direction layer"}
+    {"file": "traps/anisotropy-colour-layer.ips", "expect": "trap", "message": "anisotropy output needs a direction layer"},
+    {"file": "mesh-regions.ips", "expect": "pass"},
+    {"file": "traps/mesh-region-required.ips", "expect": "trap", "message": "mesh region 'front' is required but was not supplied"},
+    {"file": "errors/mesh-regions-directive.ips", "expect": "compile-error", "message": "'input mesh' requires 'enable mesh_regions;' in this file"}
   ]
 }

@@ -116,7 +116,7 @@ only known while running is clamped to 0 to 1.
 
 ## Regions
 
-In an asset with [mesh regions](grammar.md), `draw(region)` may assign the
+In an asset with [mesh regions](mesh-regions.md), `draw(region)` may assign the
 maps that hold a value or a colour. Its layer is drawn on the region's canvas
 and mapped over the region alone, in the order of the draw blocks: the rest
 of the map keeps what earlier blocks gave it, while `draw { }` replaces the

@@ -1,0 +1,11 @@
+// A region that is not optional must be in the host's mesh. The command-line
+// tools take no mesh, so they refuse this asset before any of it runs.
+enable mesh_regions
+
+asset badge {
+  size 16x16
+  input mesh { region front }
+  draw(front) {
+    rect(0, 0, 16, 16, #c0392b)
+  }
+}

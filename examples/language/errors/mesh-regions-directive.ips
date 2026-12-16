@@ -1,0 +1,8 @@
+// Regions need `enable mesh_regions` above the asset.
+asset badge {
+  size 16x16
+  input mesh { region front }
+  draw(front) {
+    rect(0, 0, 16, 16, #c0392b)
+  }
+}

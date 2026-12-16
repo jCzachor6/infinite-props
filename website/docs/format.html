@@ -25,8 +25,9 @@
 <p>The format is unversioned: the four header bytes after the magic are reserved and must be
 zero in a file, in a compressed envelope and in its expanded payload. C clients build for
 API 0.9 / ABI 0.6. Nothing limits how long a program runs: a host stops a long generation by
-cancelling it. A 2.0 runtime runs programs compiled by 1.x with the same image, outputs and
-random streams; programs compiled by 2.0 need a 2.0 runtime.</p>
+cancelling it. A 2.x runtime runs programs compiled by 1.x with the same image, outputs and
+random streams; programs compiled by 2.x need a 2.x runtime, and a program that enables mesh
+regions needs 2.1.</p>
 
 <h2 id="layout">The file layout</h2>
 <pre><code>header (20 bytes)              magic "IPRP", reserved, flags, section count
@@ -55,6 +56,7 @@ reference lowering; none of them changes the image or output bits.</p>
 <tr><td><code>parts</code></td><td>one entry per part instance with its name (the import alias path, such as <code>hilt.grip</code>) and its parent, forming the tree that maps outputs into caller coordinates</td></tr>
 <tr><td><code>samplers / distributions / steppers</code></td><td>immutable captured descriptions and point pools; sampler picks draw explicitly, steppers produce deterministic batches</td></tr>
 <tr><td><code>resource exports</code></td><td>internal mask/layer slots and function ownership, separate from host geometry outputs</td></tr>
+<tr><td><code>mesh</code></td><td>the regions a host's mesh must name and the regional draws in source order, only in a program that enables mesh regions</td></tr>
 </table>
 <p>Function 0 is the entry point <code>draw</code> with exactly one parameter per declared input, in declaration order starting at slot 0.</p>
 
