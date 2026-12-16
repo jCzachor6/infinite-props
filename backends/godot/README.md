@@ -159,7 +159,7 @@ for slot in asset.output_slots:
 Keep `output_slots` and `resources` together when retaining a result. Both
 remain valid after a later generation, reload or destruction of the asset;
 IDs belong to that particular result. Generation negotiates typed parts
-through C API 0.8 and publishes the image, outputs, resources and auxiliary images together.
+through C API 0.9 and publishes the image, outputs, resources and auxiliary images together.
 
 Names are decoded using their exact UTF-8 byte count. Godot 4.5.2's UTF-8 parser
 stops at embedded NUL, so the adapter decodes bounded non-NUL segments and
@@ -229,4 +229,4 @@ run concurrently with generation.
 On failure `generate` returns null and preserves the prior outputs/resources;
 `asset.last_error` exposes status, reason, stage, location flags, PC and
 message. Successful generation clears the error.
-This adapter builds against C API 0.8 on ABI line 0.6.
+This adapter builds against C API 0.9 on ABI line 0.6.

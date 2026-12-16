@@ -16,7 +16,9 @@ normal map of a prop that declares `output normal`;
 does not. `IPROP_CAP_MATERIAL_MAPS` adds the
 [material maps](../../docs/c-api-aux-images.md#reading-a-material-map) of a
 prop (kinds 2 and up), after its normal map; a client that does not know a
-kind skips it.
+kind skips it. `IPROP_CAP_MESH_REGIONS` advertises
+[mesh regions](../../docs/c-api-mesh.md): `iprop_generate_mesh` paints the
+named regions of a host mesh into the image.
 On Windows the static archive is named `ipropc_static` to avoid colliding
 with the DLL's import library. Shared consumers use the header's DLL import
 annotations; static consumers define `IPROP_CAPI_STATIC` (the CMake target
@@ -51,7 +53,7 @@ set them locally before exporting, following its README.
 
 The documentation manifest records separate product, source language, C API
 and C ABI versions. The generated handbook is
-`share/iprop/docs/language-v2.0.0.md`, named after the source language. See
+`share/iprop/docs/language-v2.1.0.md`, named after the source language. See
 [current export contracts](../../docs/export-contracts.md).
 
 The file format is unversioned, in plain or compressed form: the header bytes
@@ -137,6 +139,10 @@ C++ linker, while its source is still compiled as C99.
   `iprop_program_aux_image_count/get` list what a program declares, and
   `iprop_generate_derived_normal` adds an opt-in derived normal image. See
   [auxiliary images](../../docs/c-api-aux-images.md).
+- `iprop_program_mesh_contract`, `iprop_program_mesh_region_get` and
+  `iprop_program_mesh_draw_get` — the root's mesh regions and draws under
+  `IPROP_CAP_MESH_REGIONS`; `iprop_generate_mesh` generates through a host
+  mesh. See [mesh regions](../../docs/c-api-mesh.md).
 
 - `iprop_result_output_count/get/find` — every generated slot in original
   global order, exact owner/name lookup and sized views of legacy pointers.
@@ -156,15 +162,15 @@ message.
    guarantees; the C++ runtime, compiler and tools are implementation
    details and may change freely.
 2. **Independent versions.** `IPROP_API_VERSION_MAJOR`/`_MINOR` describe
-   the header's API feature set, currently `0.8`. Product, source language,
-   binary format and ABI loader identity are separate contracts. API `0.8`
+   the header's API feature set, currently `0.9`. Product, source language,
+   binary format and ABI loader identity are separate contracts. API `0.9`
    uses ABI line `0.6`; clients build with its header.
 3. **Opaque handles.** `iprop_program`/`iprop_result` are incomplete
    types to consumers; their layout is private.
 4. **Borrowed, not owned.** Pointers delivered to the host are valid
    until the owning handle's `_free`; handles are not shared between
    threads (no global state, so independent handles may run concurrently).
-5. **Current layouts.** API 0.8 layouts belong to ABI 0.6. Field offsets and
+5. **Current layouts.** API 0.9 layouts belong to ABI 0.6. Field offsets and
    array strides are checked by C99 clients against shared and static libraries.
 6. **Ownership is explicit.** Success hands exactly one handle to the
    caller to free; failure hands none.

@@ -244,8 +244,30 @@ std::vector<u8> Assembler::assemble() {
         for (const auto& function : plan_.functions)
             exports.writeU32(function.partOwner.value_or(kRootParent));
     }
+    Writer mesh;
+    if (!plan_.meshAssets.empty()) {
+        mesh.writeU32(kMeshRegionsCapability);
+        mesh.writeU32(static_cast<u32>(plan_.meshAssets.size()));
+        for (const auto& meshAsset : plan_.meshAssets) {
+            mesh.writeU32(plan_.pools.indexOf(meshAsset.path));
+            mesh.writeU32(static_cast<u32>(meshAsset.regions.size()));
+            mesh.writeU32(static_cast<u32>(meshAsset.draws.size()));
+            mesh.writeU32(meshAsset.entryPosition);
+            for (const auto& region : meshAsset.regions) {
+                mesh.writeU32(plan_.pools.indexOf(region.name));
+                mesh.writeU32(region.optional ? 1u : 0u);
+            }
+            for (const auto& draw : meshAsset.draws) {
+                mesh.writeU32(plan_.pools.indexOf(draw.region));
+                mesh.writeU32(draw.width.value_or(0));
+                mesh.writeU32(draw.height.value_or(0));
+                mesh.writeU32(draw.function);
+            }
+        }
+    }
     const u32 sectionCount = 4 + (plan_.parts.empty() ? 0u : 1u) + (types.size() ? 1u : 0u) +
-        (collections.size() ? 1u : 0u) + (samplers.size() ? 1u : 0u) + (steppers.size() ? 1u : 0u) + (distributions.size() ? 1u : 0u) + (exports.size() ? 1u : 0u);
+        (collections.size() ? 1u : 0u) + (samplers.size() ? 1u : 0u) + (steppers.size() ? 1u : 0u) +
+        (distributions.size() ? 1u : 0u) + (exports.size() ? 1u : 0u) + (mesh.size() ? 1u : 0u);
     // ---- file (spec §2) ----
     Writer file;
     for (const u8 magic : kMagic) {
@@ -272,6 +294,7 @@ std::vector<u8> Assembler::assemble() {
     if (distributions.size()) section(static_cast<u32>(SectionId::Distributions), distributions.data());
     if (exports.size()) section(static_cast<u32>(SectionId::ResourceExports), exports.data());
     if (steppers.size()) section(static_cast<u32>(SectionId::Steppers), steppers.data());
+    if (mesh.size()) section(static_cast<u32>(SectionId::Mesh), mesh.data());
     section(static_cast<u32>(SectionId::Debug), debug.data());
     file.writeBytes(meta.data());
     file.writeBytes(consts.data());
@@ -283,6 +306,7 @@ std::vector<u8> Assembler::assemble() {
     file.writeBytes(distributions.data());
     file.writeBytes(exports.data());
     file.writeBytes(steppers.data());
+    file.writeBytes(mesh.data());
     file.writeBytes(debug.data());
     return file.data();
 }

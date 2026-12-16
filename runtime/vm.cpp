@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -319,15 +320,90 @@ void Execution::scanControl(u16 functionIndex) {
 
 } // namespace detail
 
+// One draw block of a generation. Without a mesh contract the entry is the
+// only step; with one, steps follow the draw blocks' source order (spec §37).
+struct DrawStep {
+    bool entry = true;
+    u32 function = 0;
+    u32 region = 0; // index into VM::Impl::regions
+    bool sized = false; // the draw states its canvas size
+    u32 width = 0;
+    u32 height = 0;
+    Vec2 scale{};
+    u32 stream = 0;
+};
+
 struct VM::Impl {
     detail::Execution ex;
     bool finished = false;
     bool failed = false;
     bool taken = false;
     std::optional<DerivedNormalRequest> derivedNormal;
+    detail::Frame entryFrame;
+    std::vector<Value> inputValues; // the entry's parameters, for regional frames
+    std::vector<DrawStep> steps;
+    u32 seed = 0; // the generation seed: every draw block's initial seed
+    std::vector<mesh::PreparedRegion> regions;
 
     explicit Impl(const LoadedFile& file) : ex(file) {}
 };
+
+namespace {
+
+[[noreturn]] void meshArgument(const std::string& message) {
+    throw Trap(message, ErrorReason::InvalidArgument, ErrorStage::Arguments);
+}
+
+bool unplaced(const SurfaceMapping& mapping) { return mapping.transform.kind() == 0 && mapping.origin == RasterPoint{}; }
+
+// The pixels of a `width` x `height` canvas on which `layer` lies where its
+// placement puts it, for the mapper to sample: the layer painted flat onto a
+// clear canvas, without making that canvas. The canvas is transparent black
+// outside the layer and where the layer is transparent; source-over onto a
+// clear pixel leaves every other pixel as it is stored. An unplaced layer of
+// the canvas's size is read as it is; `placed` holds the reader of any other.
+// The layer holds colours: a map a regional draw writes takes no directions.
+mesh::Source layerOnCanvas(const LayerValue& layer, u32 width, u32 height, std::function<Color(u32, u32)>& placed) {
+    const Canvas& raster = layer.buffer->raster;
+    if (unplaced(layer.mapping) && raster.width == width && raster.height == height) return {&raster, nullptr};
+    placed = [pixels = LayerPixels(layer)](u32 x, u32 y) {
+        const Color pixel = pixels.at(x, y);
+        return pixel.a == 0 ? Color{} : pixel;
+    };
+    return {nullptr, &placed};
+}
+
+// A map a regional draw assigned: the image-size surface that holds the map,
+// and the assigned layer, which the mapper reads through `placed` when it does
+// not lie unplaced over the whole canvas.
+struct RegionalMap {
+    std::size_t slot = 0;
+    std::shared_ptr<SurfaceBuffer> surface;
+    LayerValue assigned;
+    std::function<Color(u32, u32)> placed;
+};
+
+// The surface a regional draw paints a map on: what the map held, at the
+// image's size, for the draw to composite the region's texels over. An
+// unplaced, image-size layer that no other value holds is painted in place,
+// so a map keeps one surface however many draws paint it; a regional draw's
+// own maps are always such. Any other layer is first copied onto a new
+// surface, which like the image is not generation data.
+std::shared_ptr<SurfaceBuffer> regionalMapSurface(detail::Execution& ex, LayerValue held) {
+    const Canvas& image = ex.canvas();
+    if (held.buffer && held.buffer.use_count() == 1 && unplaced(held.mapping) &&
+        held.buffer->raster.width == image.width && held.buffer->raster.height == image.height) {
+        // Every surface is made mutable (RenderTarget::create, makeSurface);
+        // values only share it as const, and this one is shared by none.
+        return std::const_pointer_cast<SurfaceBuffer>(std::move(held.buffer));
+    }
+    auto surface = RenderTarget::create(image.width, image.height, {image.scaleX, image.scaleY},
+        CompositionMode::SourceOver, ex.workMeter.get()).buffer;
+    if (held.buffer) detail::paintFlat(ex, surface, held);
+    return surface;
+}
+
+} // namespace
 
 ErrorReason checkGenerationArguments(const AssetMeta& meta, u32 sizeX, u32 sizeY) noexcept {
     // The size cap is a runtime defense: a corrupt meta or host request must
@@ -429,7 +505,10 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
     }
     root.stream = inputs.seed;
     root.initialSeed = inputs.seed;
-    impl_->ex.frames.push_back(std::move(root));
+    impl_->inputValues.assign(root.locals.begin(), root.locals.begin() + static_cast<std::ptrdiff_t>(file.meta.inputs.size()));
+    impl_->entryFrame = std::move(root);
+    impl_->seed = inputs.seed;
+    planDraws(file, inputs, targetW, targetH);
 
     // Global output slots, resolved names, and slot owners: root outputs
     // first, then each part's outputs in part order (spec §4.3/§9.9).
@@ -457,6 +536,62 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
     }
 }
 
+// The draw schedule and the host mesh checks, all before any code runs. A
+// required region must be supplied with triangles; an optional one that is
+// missing or empty skips its draws. Each regional draw keeps its stream
+// whether or not other draws run.
+void VM::planDraws(const LoadedFile& file, const GenerationInputs& inputs, u32 targetW, u32 targetH) {
+    auto& impl = *impl_;
+    const MeshAssetContract* contract = rootMeshContract(file.mesh);
+    if (contract == nullptr) {
+        if (inputs.mesh != nullptr) meshArgument("the program does not enable mesh_regions; it takes no mesh");
+        impl.steps.push_back({});
+        return;
+    }
+    const mesh::Input none{};
+    const mesh::Input& input = inputs.mesh != nullptr ? *inputs.mesh : none;
+    mesh::validate(input);
+    std::map<std::string, u32> prepared;
+    for (const auto& region : contract->regions) {
+        impl.ex.work();
+        const mesh::Region* supplied = mesh::findRegion(input, region.name);
+        const bool present = supplied != nullptr && !supplied->triangles.empty();
+        if (!present && !region.optional)
+            meshArgument("mesh region '" + region.name + "' is required but " +
+                         (supplied == nullptr ? "was not supplied" : "has no triangles"));
+        bool drawn = false;
+        for (const auto& draw : contract->draws) drawn = drawn || draw.region == region.name;
+        if (!present || !drawn) continue;
+        prepared.emplace(region.name, static_cast<u32>(impl.regions.size()));
+        impl.regions.push_back(mesh::prepareRegion(input, *supplied, targetW, targetH));
+    }
+    mesh::checkOverlaps(impl.regions, [&](u64 texels) { impl.ex.work(texels); });
+
+    std::map<std::string, u32> ordinals;
+    for (std::size_t i = 0; i <= contract->draws.size(); ++i) {
+        if (i == contract->entryPosition) impl.steps.push_back({});
+        if (i == contract->draws.size()) break;
+        const auto& draw = contract->draws[i];
+        const u32 ordinal = ordinals[draw.region]++;
+        const auto found = prepared.find(draw.region);
+        if (found == prepared.end()) continue;
+        DrawStep step;
+        step.entry = false;
+        step.function = draw.function;
+        step.region = found->second;
+        // A sized canvas is its own coordinate space; otherwise the canvas is
+        // the image's size in the asset's coordinates.
+        step.sized = draw.width.has_value();
+        step.width = draw.width.value_or(targetW);
+        step.height = draw.height.value_or(targetH);
+        step.scale = step.sized ? Vec2{1.f, 1.f}
+                                : Vec2{static_cast<f32>(targetW) / static_cast<f32>(file.meta.sizeX),
+                                       static_cast<f32>(targetH) / static_cast<f32>(file.meta.sizeY)};
+        step.stream = detail::regionalStream(inputs.seed, draw.region, ordinal);
+        impl.steps.push_back(step);
+    }
+}
+
 VM::~VM() = default;
 VM::VM(VM&&) noexcept = default;
 VM& VM::operator=(VM&&) noexcept = default;
@@ -468,14 +603,9 @@ void VM::deriveNormal(const DerivedNormalRequest& request) {
     impl_->derivedNormal = request;
 }
 
-void VM::run() {
-    if (impl_->taken) throw std::logic_error("VM result already consumed");
-    if (impl_->failed) throw std::logic_error("VM generation failed");
-    if (impl_->finished) return;
+// Interprets until the frame stack is empty.
+void VM::drainFrames() {
     detail::Execution& ex = impl_->ex;
-    try {
-    ex.workMeter->stage = ErrorStage::Execute;
-    ex.workMeter->poll();
     while (!ex.frames.empty()) {
         detail::Frame& frame = ex.frames.back();
         const auto& fn = ex.file.code.functions[frame.functionIndex];
@@ -506,6 +636,24 @@ void VM::run() {
             ex.trap("reserved opcode", ErrorReason::RuntimeViolation);
         }
     }
+}
+
+void VM::run() {
+    if (impl_->taken) throw std::logic_error("VM result already consumed");
+    if (impl_->failed) throw std::logic_error("VM generation failed");
+    if (impl_->finished) return;
+    detail::Execution& ex = impl_->ex;
+    try {
+    ex.workMeter->stage = ErrorStage::Execute;
+    ex.workMeter->poll();
+    for (const DrawStep& step : impl_->steps) {
+        if (step.entry) {
+            ex.frames.push_back(std::move(impl_->entryFrame));
+            drainFrames();
+        } else {
+            runRegionalDraw(step);
+        }
+    }
     ex.workMeter->poll();
     if (!ex.resourceSlots.empty() || impl_->derivedNormal)
         detail::publishAuxImages(ex, impl_->derivedNormal ? &*impl_->derivedNormal : nullptr);
@@ -515,6 +663,7 @@ void VM::run() {
     } catch (...) {
         {
             impl_->failed = true;
+            ex.regionalDraw = false;
             ex.frames.clear(); ex.entryStack.clear(); ex.partCalls.clear(); ex.layerScopes.clear();
             ex.target = ex.rootTarget;
             ex.resourceSlots.clear();
@@ -524,6 +673,103 @@ void VM::run() {
         }
         throw;
     }
+}
+
+// A regional draw paints a fresh canvas in the image's composition mode, as a
+// part does; the mapper then composites its samples into the image like a
+// part's pixels, and the layers the draw assigned to maps into those maps, in
+// one scan of the region. A canvas of the image's size stands in for the
+// image while the draw runs and, like the image, is not generation data. A
+// canvas whose size the draw states is the program's choice, not the host's:
+// it is generation data like a part's canvas, charged while the draw runs.
+void VM::runRegionalDraw(const DrawStep& step) {
+    detail::Execution& ex = impl_->ex;
+    const auto& fn = ex.file.code.functions[step.function];
+    // Nothing of the draw has run yet: what fails before its first
+    // instruction is reported there, not where the draw before it ended.
+    ex.activeInstruction = ErrorLocation::instruction(fn.fileOffset, step.function, 0);
+    std::shared_ptr<SurfaceBuffer> buffer;
+    if (step.sized) {
+        const u64 bytes = static_cast<u64>(step.width) * step.height * sizeof(Color);
+        ex.allocateResource(bytes);
+        buffer = ex.resources.makeSurface(bytes);
+    } else {
+        buffer = std::make_shared<SurfaceBuffer>();
+    }
+    RenderTarget local = RenderTarget::create(std::move(buffer), step.width, step.height, step.scale,
+        ex.target.mode, ex.workMeter.get());
+    RenderTarget image = std::move(ex.target);
+    ex.target = std::move(local);
+
+    detail::Frame frame = ex.spareFrame();
+    frame.locals.reserve(impl_->inputValues.size() + fn.locals.size());
+    for (const Value& value : impl_->inputValues) { ex.work(); frame.locals.push_back(value); }
+    ex.zeroLocals(frame, fn);
+    frame.functionIndex = static_cast<u16>(step.function);
+    frame.stream = step.stream;
+    frame.initialSeed = impl_->seed;
+    std::vector<Value> entryStack = std::move(ex.entryStack);
+    // The root's maps start each regional draw unassigned; what they held
+    // waits in `before` until the draw ends.
+    std::vector<std::pair<std::size_t, Value>> before;
+    for (std::size_t i = 0; i < ex.file.resourceExports.size() && i < ex.resourceSlots.size(); ++i) {
+        if (!regionalMap(ex.file.resourceExports[i].owner, ex.file.resourceExports[i].image)) continue;
+        before.emplace_back(i, std::exchange(ex.resourceSlots[i], Value(LayerValue{})));
+    }
+    ex.regionalDraw = true;
+    ex.frames.push_back(std::move(frame));
+    drainFrames();
+    ex.regionalDraw = false;
+    ex.entryStack = std::move(entryStack);
+
+    RenderTarget painted = std::move(ex.target);
+    ex.target = std::move(image);
+    // The maps the draw assigned, each with the surface it is painted on; a
+    // map it left alone gets back what it held. What a slot held is released
+    // before the next slot is looked at, so of two slots that held one layer
+    // the first is copied and the second keeps the layer. The assigned layers
+    // all live until the pass ends: none can be a surface painted in place.
+    std::vector<RegionalMap> maps;
+    maps.reserve(before.size());
+    for (auto& [index, held] : before) {
+        LayerValue assigned = std::get<LayerValue>(std::exchange(ex.resourceSlots[index], Value(LayerValue{})));
+        if (!assigned.buffer) {
+            ex.resourceSlots[index] = std::move(held);
+            continue;
+        }
+        maps.push_back({index, regionalMapSurface(ex, std::get<LayerValue>(std::move(held))), std::move(assigned), {}});
+    }
+    // One scan of the region paints the image and every map: the first source
+    // is the draw's canvas, the others the assigned layers where they lie on
+    // it. A reader refers to its entry of `maps`, which no longer moves.
+    std::vector<mesh::Source> sources;
+    sources.reserve(maps.size() + 1);
+    sources.push_back({&painted.canvas(), nullptr});
+    for (RegionalMap& map : maps) sources.push_back(layerOnCanvas(map.assigned, step.width, step.height, map.placed));
+    // The region lies on the image, so with no clip a run is composited
+    // straight into its row, as compositePixel would one texel at a time.
+    Canvas& atlas = ex.canvas();
+    const bool unclipped = ex.target.clips.empty();
+    mesh::paintRegionRuns(impl_->regions[step.region], step.width, step.height, sources,
+        [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
+            for (const mesh::Run& run : runs) {
+                ex.work(static_cast<u64>(run.count) * samples.size());
+                const Color* sample = samples[0].data() + run.first;
+                if (unclipped) {
+                    Color* texel = &atlas.at(run.x, run.y);
+                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], ex.target.mode);
+                } else {
+                    for (u32 i = 0; i < run.count; ++i)
+                        detail::compositePixel(ex, static_cast<i32>(run.x + i), static_cast<i32>(run.y), sample[i]);
+                }
+                for (std::size_t m = 0; m < maps.size(); ++m) {
+                    sample = samples[m + 1].data() + run.first;
+                    Color* texel = &maps[m].surface->raster.at(run.x, run.y);
+                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], CompositionMode::SourceOver);
+                }
+            }
+        }, [&](u64 texels) { ex.work(texels); });
+    for (RegionalMap& map : maps) ex.resourceSlots[map.slot] = LayerValue{std::move(map.surface), {}};
 }
 
 const Canvas& VM::canvas() const {

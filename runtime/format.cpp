@@ -73,7 +73,7 @@ FileLayout parseLayout(std::span<const u8> data) {
     }
 
     layout.sections.reserve(count);
-    bool seen[static_cast<u32>(SectionId::Steppers) + 1] = {};
+    bool seen[static_cast<u32>(SectionId::Mesh) + 1] = {};
     for (u32 i = 0; i < count; ++i) {
         const std::size_t entryAt = kHeaderSize + static_cast<std::size_t>(i) * 12;
         const u32 rawId = reader.readU32();
@@ -81,7 +81,7 @@ FileLayout parseLayout(std::span<const u8> data) {
         const u32 size = reader.readU32();
 
         // Section ids run from Meta to the newest section (spec §2.2).
-        if (rawId < static_cast<u32>(SectionId::Meta) || rawId > static_cast<u32>(SectionId::Steppers)) {
+        if (rawId < static_cast<u32>(SectionId::Meta) || rawId > static_cast<u32>(SectionId::Mesh)) {
             throw FormatError("unknown section id " + std::to_string(rawId), entryAt, ErrorReason::InvalidLayout);
         }
         if (seen[rawId]) {

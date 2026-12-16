@@ -1,0 +1,19 @@
+// The shared mesh fixture of the host bindings: two regions side by side. The
+// left one paints red and a roughness of 0x40 on an image-size canvas, the
+// optional right one green on a 2x2 canvas.
+enable mesh_regions
+
+asset panel {
+  size 8x4
+  output roughness rough
+  input mesh {
+    region left
+    region right optional
+  }
+  draw(left) {
+    rect(0, 0, 8, 4, #ff0000)
+    layer r(alpha = surface.source_over) { rect(0, 0, 8, 4, #404040) }
+    rough = r
+  }
+  draw(right, width = 2, height = 2) { rect(0, 0, 2, 2, #00ff00) }
+}

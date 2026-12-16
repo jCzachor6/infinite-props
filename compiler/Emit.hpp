@@ -94,4 +94,9 @@ private:
     PartRead partReadInfo(const ips::Expr& expr) const;
 };
 
+// Throws a located error when a regional draw writes an output, itself or
+// through a helper or part it calls: its coordinates are those of its own
+// canvas, not of the image. Runs on emitted code, before optimization.
+void rejectRegionalOutputs(const Plan& plan);
+
 } // namespace iprop::compiler

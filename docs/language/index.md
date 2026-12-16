@@ -5,10 +5,10 @@ programs generate deterministic raster images and structured geometry. The
 compiler produces a self-contained `.iprop` file; hosts execute it with a
 seed and optional declared input uniforms.
 
-This handbook describes source language **2.0.0** and product **2.0.0**.
+This handbook describes source language **2.1.0** and product **2.1.0**.
 Product, source, C API and ABI versions are independent, and the binary format
 is unversioned: `ipc --describe-language` reports the compiler's contracts.
-C API 0.8 uses ABI 0.6.
+C API 0.9 uses ABI 0.6.
 The generated book identifies its product, development/release status and source
 commit. Earlier documentation is available in Git history.
 
@@ -36,11 +36,12 @@ files; their contents are included in the generated book and tested by CI.
 18. [Captured layers, masks and clipping](surfaces.md)
 19. [Relief and normal maps](relief.md)
 20. [Material maps](material-maps.md)
-21. [Writing idiomatic props](idioms.md)
-22. [Compiler tools and diagnostics](tooling.md)
-23. [Grammar](grammar.md)
-24. [Maintaining this documentation](development.md)
-25. [Migrating from 1.1 to 2.0](migration.md)
+21. [Mesh regions](mesh-regions.md)
+22. [Writing idiomatic props](idioms.md)
+23. [Compiler tools and diagnostics](tooling.md)
+24. [Grammar](grammar.md)
+25. [Maintaining this documentation](development.md)
+26. [Migrating to 2.1](migration.md)
 
 The [format and VM specifications](../../spec/README.md) define binary
 encoding, exact numerical/raster algorithms, validation and deterministic

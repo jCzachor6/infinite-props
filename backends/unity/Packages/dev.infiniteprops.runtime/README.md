@@ -1,6 +1,6 @@
 # Infinite Props for Unity
 
-Typed part results require C API 0.8 / ABI 0.6. Part output slots expose
+Typed part results require C API 0.9 / ABI 0.6. Part output slots expose
 `Parts`; each snapshot references the generated image's shared `Resources`
 table by result-local IDs. Rings, hole assignments, exact A8/RGBA and effective
 transforms remain available independently of program disposal and later calls.

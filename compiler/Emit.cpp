@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "iprop/Compositor.hpp"
+#include "iprop/NormalMap.hpp"
 #include "ips/Fold.hpp"
 #include "ips/Literals.hpp"
 
@@ -304,6 +305,75 @@ void Emitter::emitOutputWrite(const ips::Program* owner,
         ins(output.isList ? Opcode::OutListCircle : Opcode::OutCircle, 0, slot());
         return;
     }
+}
+
+namespace {
+
+// Whether a regional draw may not run this output write. It may paint the
+// root's value and colour maps and a part's own mask and layer exports.
+bool forbiddenWrite(const Plan& plan, Instruction ins) {
+    switch (ins.opcode) {
+    case Opcode::OutPoint: case Opcode::OutRect: case Opcode::OutCircle:
+    case Opcode::OutListPoint: case Opcode::OutListRect: case Opcode::OutListCircle:
+    case Opcode::OutListPart:
+        return true;
+    case Opcode::OutMask: case Opcode::OutLayer: {
+        const auto& output = plan.resourceExports.at(ins.operand);
+        return !regionalDrawWrites(output.owner, output.image);
+    }
+    default:
+        return false;
+    }
+}
+
+// The declared name of the output an Out* instruction writes.
+std::string outputName(const Plan& plan, Instruction ins) {
+    if (ins.opcode == Opcode::OutMask || ins.opcode == Opcode::OutLayer) {
+        const auto& output = plan.resourceExports.at(ins.operand);
+        return output.owner == kRootParent ? output.name : plan.instances.at(output.owner).path + "." + output.name;
+    }
+    if (ins.operand < plan.rootSlots.size()) return plan.rootSlots[ins.operand].name;
+    for (const auto& [key, slot] : plan.partSlotIndex)
+        if (slot == ins.operand) return plan.instances.at(key.first).path + "." + key.second;
+    return "#" + std::to_string(ins.operand);
+}
+
+} // namespace
+
+void rejectRegionalOutputs(const Plan& plan) {
+    // Per function: the first output write it reaches, as "function writes 'output'".
+    std::vector<std::optional<std::string>> writer(plan.functions.size());
+    std::vector<bool> done(plan.functions.size());
+    const auto visit = [&](auto&& self, u32 index) -> const std::optional<std::string>& {
+        if (done[index]) return writer[index];
+        done[index] = true; // calls are acyclic; a revisit only ends the walk
+        const auto& function = plan.functions[index];
+        for (const auto ins : function.code) {
+            std::optional<u32> callee;
+            if (forbiddenWrite(plan, ins)) {
+                std::string what = "'" + function.name + "' writes '" + outputName(plan, ins) + "'";
+                const auto* info = ins.opcode == Opcode::OutLayer
+                    ? auxImageKindInfo(plan.resourceExports.at(ins.operand).image) : nullptr;
+                if (info) what += std::string(", a ") + info->name + " map whose directions the region's UV mapping would turn";
+                writer[index] = std::move(what);
+                break;
+            }
+            if (ins.opcode == Opcode::Call) callee = ins.operand;
+            if (ins.opcode == Opcode::PartDraw)
+                callee = plan.functionIndex.at(plan.instances.at(ins.operand).path + ".draw");
+            if (callee && *callee < plan.functions.size() && self(self, *callee)) {
+                writer[index] = writer[*callee];
+                break;
+            }
+        }
+        return writer[index];
+    };
+    for (const auto& asset : plan.meshAssets)
+        for (const auto& draw : asset.draws)
+            if (const auto& found = visit(visit, draw.function))
+                throw ips::SourceError{draw.location, "a regional draw cannot write outputs: " + *found +
+                    "; write outputs in 'draw { ... }'", {}, ips::DiagnosticCode::PlanError,
+                    ips::DiagnosticStage::Planning};
 }
 
 } // namespace iprop::compiler

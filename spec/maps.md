@@ -209,6 +209,17 @@ For a kind published as red in R, G and B, every pixel is then replaced by
 uncovered pixels keep the background, and partial coverage interpolates bytes
 without renormalizing a direction.
 
+With a [host mesh](format.md#37-mesh-region-contracts), a regional draw may
+write the root's value and colour slots. A write there replaces the slot only
+for that draw. When the draw ends, a written slot becomes an image-size layer:
+the layer it held before (none: transparent), painted source-over, with the
+written layer drawn on the regional canvas and mapped over the region's texels
+as the canvas is (format §37.3), composited source-over; texels outside the
+region keep the earlier layer. An unwritten slot keeps its earlier layer. A
+write in `draw { }` replaces the slot as without a mesh, so draw blocks
+combine in source order. Normal and anisotropy slots hold directions that a
+region's UV mapping would turn: a regional draw cannot write them.
+
 A [derived normal image](#91-derived-normal-map) is published only when no
 authored normal image was, and is inserted first, so a normal image is
 always at index 0.
@@ -225,6 +236,17 @@ arena until its last handle expires. A scratch plane of `8*W*H` bytes and,
 with smoothing, a ring of `8*W*r` bytes are charged for the duration of the
 instruction and released on success and on every error. The combined memory
 is checked before allocating; a failure publishes no result.
+
+A regional draw's canvas of the image's size stands in for the image while
+the draw runs and, like the image, is not charged to the arena; a canvas with
+a stated size is charged as a part's canvas
+([§37.2](format.md#372-draw-order-and-regional-draws)). A written map costs
+one image-size surface (§6): the layer it held
+is painted in place when it is unplaced, of the image's size and held by no
+other value, and copied onto a new surface otherwise. A new surface is root
+storage like the image, not charged to the arena, and a slot holds at most
+one. A written layer is mapped from where it lies on the canvas, whatever its
+placement and size, at no further cost.
 
 ## 8. Source language
 

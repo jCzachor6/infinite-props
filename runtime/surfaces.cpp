@@ -109,6 +109,14 @@ void paintRows(Execution& ex, const LayerValue& image, CompositionMode mode, Sto
 // placement rounding and D4's distinction between pixels and edge coordinates.
 // A direction buffer seen through a D4 view has its vectors re-oriented too
 // (spec normal maps v1.1).
+void paintFlat(Execution& ex, const std::shared_ptr<SurfaceBuffer>& buffer, const LayerValue& layer) {
+    RenderTarget flat{buffer, CompositionMode::SourceOver, {}};
+    std::swap(ex.target, flat);
+    try { paintSurface(ex, layer, CompositionMode::SourceOver); }
+    catch (...) { std::swap(ex.target, flat); throw; }
+    std::swap(ex.target, flat);
+}
+
 void paintSurface(Execution& ex, const LayerValue& image, CompositionMode mode) {
     mode = resolveComposition(mode, ex.target.mode);
     const u8 kind = image.buffer->encoding == SurfaceBuffer::Encoding::Direction

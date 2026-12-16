@@ -256,4 +256,94 @@ inline iprop_status_ex copyOutputValues(const iprop_result* result,
     return IPROP_EX_OK;
 }
 
+// A program's mesh-region contract (IPROP_CAP_MESH_REGIONS), copied out.
+struct MeshRegionInfo {
+    std::string name;
+    bool optional = false;
+};
+struct MeshDrawInfo {
+    std::uint32_t region = 0;
+    std::uint32_t width = 0, height = 0; // zero: the image's size
+};
+struct MeshContract {
+    bool present = false;
+    std::vector<MeshRegionInfo> regions;
+    std::vector<MeshDrawInfo> draws;
+};
+
+inline iprop_status_ex copyMeshContract(const iprop_program* program, MeshContract& out,
+                                        iprop_error_ex* error = nullptr) {
+    iprop_mesh_contract_ex contract{};
+    iprop_mesh_contract_ex_init(&contract, sizeof(contract));
+    auto status = iprop_program_mesh_contract(program, &contract, error);
+    if (status != IPROP_EX_OK) return status;
+    MeshContract candidate;
+    candidate.present = contract.has_contract != 0;
+    for (std::uint32_t i = 0; i < contract.region_count; ++i) {
+        iprop_mesh_region_info_ex region{};
+        iprop_mesh_region_info_ex_init(&region, sizeof(region));
+        status = iprop_program_mesh_region_get(program, i, &region, error);
+        if (status != IPROP_EX_OK) return status;
+        candidate.regions.push_back({std::string(region.name.data, region.name.byte_count), region.optional != 0});
+    }
+    for (std::uint32_t i = 0; i < contract.draw_count; ++i) {
+        iprop_mesh_draw_info_ex draw{};
+        iprop_mesh_draw_info_ex_init(&draw, sizeof(draw));
+        status = iprop_program_mesh_draw_get(program, i, &draw, error);
+        if (status != IPROP_EX_OK) return status;
+        candidate.draws.push_back({draw.region_index, draw.width, draw.height});
+    }
+    out = std::move(candidate);
+    return IPROP_EX_OK;
+}
+
+// A host mesh owned by the binding: three vertex indices per triangle, one
+// global (u, v) per index, and per region its triangles' places in the
+// index buffer with six local UVs each. descriptor() borrows this storage.
+struct HostMeshRegion {
+    std::string name;
+    std::vector<std::uint32_t> triangles;
+    std::vector<float> uvs;
+};
+struct HostMesh {
+    std::vector<std::uint32_t> indices;
+    std::vector<float> uvs;
+    std::vector<HostMeshRegion> regions;
+
+    // Fails when a region's UVs are not six per triangle or the global UVs
+    // not two per index; everything else is checked by the C API.
+    bool descriptor(iprop_mesh_ex& mesh) {
+        if (uvs.size() != indices.size() * 2) return false;
+        records_.clear();
+        triangles_.assign(regions.size(), {});
+        for (std::size_t r = 0; r < regions.size(); ++r) {
+            const auto& region = regions[r];
+            if (region.uvs.size() != region.triangles.size() * 6) return false;
+            auto& triangles = triangles_[r];
+            for (std::size_t t = 0; t < region.triangles.size(); ++t) {
+                iprop_mesh_triangle triangle{};
+                triangle.triangle_index = region.triangles[t];
+                std::memcpy(triangle.local_uv, region.uvs.data() + t * 6, sizeof(triangle.local_uv));
+                triangles.push_back(triangle);
+            }
+            iprop_mesh_region record{};
+            record.name = {region.name.data(), static_cast<std::uint32_t>(region.name.size())};
+            record.triangles = triangles.data();
+            record.triangle_count = triangles.size();
+            records_.push_back(record);
+        }
+        iprop_mesh_ex_init(&mesh, sizeof(mesh));
+        mesh.indices = indices.data();
+        mesh.index_count = indices.size();
+        mesh.global_uvs = uvs.data();
+        mesh.regions = records_.data();
+        mesh.region_count = static_cast<std::uint32_t>(records_.size());
+        return true;
+    }
+
+private:
+    std::vector<std::vector<iprop_mesh_triangle>> triangles_;
+    std::vector<iprop_mesh_region> records_;
+};
+
 } // namespace iprop::backend

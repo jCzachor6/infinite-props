@@ -5,6 +5,7 @@
 #include "iprop/Format.hpp"
 #include "iprop/Meta.hpp"
 #include "iprop/Collections.hpp"
+#include "iprop/MeshContract.hpp"
 #include "iprop/NormalMap.hpp"
 
 #include <span>
@@ -37,6 +38,9 @@ struct LoadedFile {
     CodeSection code;
     CollectionPool collections;
     std::vector<ResourceExport> resourceExports;
+    // Parsed mesh contract. Absent (present == false) when the file has no
+    // mesh section. Reading it does not generate an image.
+    MeshContract mesh;
     // Present with resource exports, in function-table order. Explicit ownership
     // also validates helper functions and instructions in unreachable code.
     std::vector<u32> functionOwners;
@@ -59,7 +63,12 @@ private:
 LoadedFile loadFile(std::span<const u8> data);
 bool hasPartOutputs(const LoadedFile& file) noexcept;
 void parseResourceExports(std::span<const u8> data, const Section& section, LoadedFile& file);
+void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFile& file);
+void validateMeshContract(const LoadedFile& file);
 void validateResourceOwnership(const LoadedFile& file);
+
+// The mesh contract of a loaded file. This does not generate an image.
+inline const MeshContract& readMeshContract(const LoadedFile& file) noexcept { return file.mesh; }
 
 // Static validation per spec §14, run to completion before any execution:
 // entry naming and signature, per-function structured control flow and stack

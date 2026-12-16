@@ -47,6 +47,10 @@ constexpr CompositionMode resolveComposition(CompositionMode requested, Composit
 // Inline: every raster kernel calls it once per written pixel.
 inline Color composePixel(Color dst, Color src, CompositionMode mode) {
     if (mode == CompositionMode::SourceOver) {
+        // An opaque source replaces the destination and a transparent one
+        // leaves it; the arithmetic below gives exactly these.
+        if (src.a == 255) return src;
+        if (src.a == 0) return dst.a == 0 ? Color{} : dst;
         // The denominator is at most 255 * 255 and a numerator at most 255
         // times that, so every intermediate fits in 32 bits.
         const u32 sourceAlpha = src.a;

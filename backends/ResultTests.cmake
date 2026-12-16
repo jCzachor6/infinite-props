@@ -23,13 +23,14 @@ endif()
 # The CLI-rendered normal and material map oracles of the shared binding fixtures.
 if(NOT TARGET backend_normal_fixtures)
     set(normal_fixture ${CMAKE_BINARY_DIR}/binding-fixtures/binding-normal.normal.rgba
-        ${CMAKE_BINARY_DIR}/binding-fixtures/binding-maps.emission.rgba)
+        ${CMAKE_BINARY_DIR}/binding-fixtures/binding-maps.emission.rgba
+        ${CMAKE_BINARY_DIR}/binding-fixtures/binding-mesh.iprop)
     add_custom_command(OUTPUT ${normal_fixture}
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/test/prepare-bindings.py
             $<TARGET_FILE_DIR:ipc> ${CMAKE_BINARY_DIR}/binding-fixtures --normal-only
         DEPENDS ipc ipgen ${CMAKE_CURRENT_LIST_DIR}/test/prepare-bindings.py
             ${CMAKE_CURRENT_LIST_DIR}/test/bindings.ips ${CMAKE_CURRENT_LIST_DIR}/test/binding-normal.ips
-            ${CMAKE_CURRENT_LIST_DIR}/test/binding-maps.ips)
+            ${CMAKE_CURRENT_LIST_DIR}/test/binding-maps.ips ${CMAKE_CURRENT_LIST_DIR}/test/binding-mesh.ips)
     add_custom_target(backend_normal_fixtures DEPENDS ${normal_fixture})
 endif()
 

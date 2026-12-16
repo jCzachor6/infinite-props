@@ -23,14 +23,6 @@ MaskValue originalMask(Execution& ex,const DynamicPartData& p){
         else return {source.buffer,source.mapping};
     },p.source);
 }
-Color sampleTexture(const LayerValue& image,i64 x,i64 y){
-    const auto& raster=image.buffer->raster;
-    const auto extent=image.mapping.transform.mapExtent(RasterPoint{static_cast<i32>(raster.width),static_cast<i32>(raster.height)});
-    x-=image.mapping.origin.x;y-=image.mapping.origin.y;
-    if(x<0||y<0||x>=extent.x||y>=extent.y)return {};
-    const auto point=image.mapping.transform.inverse().mapPixel({static_cast<i32>(x),static_cast<i32>(y)},extent);
-    return raster.at(static_cast<u32>(point.x),static_cast<u32>(point.y));
-}
 }
 MaskValue maskPart(Execution& ex,const Part2dValue& part){
     const auto& p=checked(ex,part);auto mask=originalMask(ex,p);
@@ -68,6 +60,7 @@ void drawPart(Execution& ex,const Part2dValue& part){
     const auto mask=originalMask(ex,p);const auto mapping=partSurfaceMapping(ex,p,*mask.buffer,mask.mapping);
     const auto& raster=mask.buffer->raster;
     const RasterPoint extent{static_cast<i32>(raster.width),static_cast<i32>(raster.height)};
+    const auto texture=p.fill?std::nullopt:std::optional<LayerPixels>(*p.texture);
     for(u32 y=0;y<raster.height;++y){ ex.work(); for(u32 x=0;x<raster.width;++x){
         ex.work();
         const auto at=static_cast<std::size_t>(y)*raster.width+x;
@@ -80,7 +73,7 @@ void drawPart(Execution& ex,const Part2dValue& part){
         if(p.fill)color=*p.fill;
         else{
             const auto original=mask.mapping.transform.mapPixel({static_cast<i32>(x),static_cast<i32>(y)},extent);
-            color=sampleTexture(*p.texture,static_cast<i64>(mask.mapping.origin.x)+original.x,
+            color=texture->at(static_cast<i64>(mask.mapping.origin.x)+original.x,
                 static_cast<i64>(mask.mapping.origin.y)+original.y);
         }
         color.a=multiplyCoverage(color.a,coverage);

@@ -35,6 +35,29 @@ struct MaskValue {
     std::shared_ptr<const SurfaceBuffer> buffer;
     SurfaceMapping mapping;
 };
+// A layer's pixels where its view places them on a target: the layer pixel
+// that the view's turn and origin put at a target position, and transparent
+// black outside the layer. The view's geometry is worked out once, for a
+// reader that asks pixel by pixel.
+class LayerPixels {
+public:
+    explicit LayerPixels(const LayerValue& layer)
+        : raster_(layer.buffer->raster), origin_(layer.mapping.origin), back_(layer.mapping.transform.inverse()),
+          extent_(layer.mapping.transform.mapExtent(
+              RasterPoint{static_cast<i32>(raster_.width), static_cast<i32>(raster_.height)})) {}
+    Color at(i64 x, i64 y) const {
+        x -= origin_.x;
+        y -= origin_.y;
+        if (x < 0 || y < 0 || x >= extent_.x || y >= extent_.y) return {};
+        const RasterPoint from = back_.mapPixel({static_cast<i32>(x), static_cast<i32>(y)}, extent_);
+        return raster_.at(static_cast<u32>(from.x), static_cast<u32>(from.y));
+    }
+private:
+    const Canvas& raster_;
+    RasterPoint origin_;
+    D4Transform back_;
+    RasterPoint extent_;
+};
 struct RenderTarget {
     std::shared_ptr<SurfaceBuffer> buffer;
     CompositionMode mode = CompositionMode::Legacy;

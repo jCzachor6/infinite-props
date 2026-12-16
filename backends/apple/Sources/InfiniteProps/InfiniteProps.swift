@@ -177,13 +177,15 @@ private func requireRuntime() throws {
     iprop_library_info_ex_init(&library, UInt32(MemoryLayout<iprop_library_info_ex>.size))
     try checked { iprop_library_query_ex(&library, $0) }
     // Bits 18-22: part outputs, result resources, execution limits
-    // (cancellation), auxiliary images and the derived normal image.
-    guard library.api_major == 0, library.api_minor >= 8,
+    // (cancellation), auxiliary images and the derived normal image; bit 24:
+    // mesh regions.
+    guard library.api_major == 0, library.api_minor >= 9,
           library.abi_major == 0, library.abi_minor == 6,
-          library.capabilities & (UInt64(31) << 18) == UInt64(31) << 18 else {
+          library.capabilities & (UInt64(31) << 18) == UInt64(31) << 18,
+          library.capabilities & (UInt64(1) << 24) != 0 else {
         throw IpropError(status: 4, reason: 4000, stage: 0, byteOffset: 0,
             locationFlags: 0, offsetSpace: 0, functionIndex: 0, pc: 0, debugLine: 0,
-            message: "InfiniteProps requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images", messageTruncated: false)
+            message: "InfiniteProps requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions", messageTruncated: false)
     }
 }
 
@@ -196,6 +198,9 @@ public final class Program: @unchecked Sendable {
     public let inputs: [Input]
     /// The auxiliary images this program can publish; empty for most programs.
     public let images: [DeclaredImage]
+    /// The regions this program paints through a host mesh, or nil when it
+    /// does not enable `mesh_regions`.
+    public let mesh: MeshContract?
 
     public convenience init(contentsOf url: URL) throws { try self.init(bytes: Data(contentsOf: url)) }
 
@@ -248,6 +253,7 @@ public final class Program: @unchecked Sendable {
                 declared.append(DeclaredImage(index: info.image_index, kind: kind, name: string(info.name)))
             }
             images = declared
+            mesh = try readMeshContract(loaded)
             handle = loaded
         } catch { iprop_program_free(loaded); throw error }
     }
@@ -259,17 +265,19 @@ public final class Program: @unchecked Sendable {
     }
 
     /// `deriveNormal` asks the runtime for a normal map when the program
-    /// publishes none of its own; an authored one always wins.
+    /// publishes none of its own; an authored one always wins. `mesh` paints
+    /// the regions of a program whose `mesh` contract is not nil.
     public func generate(seed: UInt32 = 0, width: UInt32 = 0, height: UInt32 = 0,
                          inputs: [String: InputValue] = [:], limits: ExecutionLimits = ExecutionLimits(),
-                         deriveNormal: DerivedNormal? = nil) throws -> GeneratedImage {
+                         deriveNormal: DerivedNormal? = nil, mesh: HostMesh? = nil) throws -> GeneratedImage {
         try generate(seed: seed, width: width, height: height,
-                     overrides: inputs.map { InputOverride($0.key, $0.value) }, limits: limits, deriveNormal: deriveNormal)
+                     overrides: inputs.map { InputOverride($0.key, $0.value) }, limits: limits, deriveNormal: deriveNormal,
+                     mesh: mesh)
     }
 
     public func generate(seed: UInt32 = 0, width: UInt32 = 0, height: UInt32 = 0,
                          overrides: [InputOverride], limits: ExecutionLimits = ExecutionLimits(),
-                         deriveNormal: DerivedNormal? = nil) throws -> GeneratedImage {
+                         deriveNormal: DerivedNormal? = nil, mesh: HostMesh? = nil) throws -> GeneratedImage {
         lock.lock(); defer { lock.unlock() }
         // Passing nil follows the checked API's structured invalid-handle path.
         var parameters: OpaquePointer?
@@ -313,11 +321,13 @@ public final class Program: @unchecked Sendable {
         }
         var result: OpaquePointer?
         try withExtendedLifetime(limits.cancellation) {
-            try checked { error in
-                // A nil request behaves exactly as iprop_generate_controlled.
-                deriveNormal == nil
-                    ? iprop_generate_derived_normal(handle, &options, parameters, &control, nil, &result, error)
-                    : iprop_generate_derived_normal(handle, &options, parameters, &control, &request, &result, error)
+            try withMeshDescriptor(mesh) { descriptor in
+                try checked { error in
+                    // Nil requests behave exactly as iprop_generate_controlled.
+                    deriveNormal == nil
+                        ? iprop_generate_mesh(handle, &options, parameters, &control, nil, descriptor, &result, error)
+                        : iprop_generate_mesh(handle, &options, parameters, &control, &request, descriptor, &result, error)
+                }
             }
         }
         defer { iprop_result_free(result) }

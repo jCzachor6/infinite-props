@@ -335,6 +335,19 @@ void advanceAndPushUnit(Execution& ex) {
 
 } // namespace
 
+u32 regionalStream(u32 seed, std::string_view region, u32 ordinal) {
+    // FNV-1a 32 and the tags as in the fork contract (spec named seeds).
+    const auto fnv1a32 = [](std::string_view bytes) {
+        u32 h = 2166136261u;
+        for (const char c : bytes) h = (h ^ static_cast<u8>(c)) * 16777619u;
+        return h;
+    };
+    const u32 regionTag = fnv1a32("iprop.mesh.draw/region/v1");
+    const u32 indexTag = fnv1a32("iprop.seed.fork/index/v1");
+    const u32 base = hash32(seed ^ hash32(regionTag ^ fnv1a32(region)));
+    return hash32(base ^ hash32(indexTag ^ ordinal));
+}
+
 f32 sampleNoise(Execution& ex, NoiseMode kind, Vec2 point, i32 octaves, u32 seed) {
     const auto [x, y] = point;
     switch (kind) {

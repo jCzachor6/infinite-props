@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace iprop::detail {
@@ -132,6 +133,9 @@ struct Execution {
     // Releasing a view or a resource never refunds an instance creation.
     u32 dynamicPartCreations = 0;
     u32 exportedParts = 0; // all slots/static calls share the append limit
+    // Set while a regional draw runs: its outputs would be in its own canvas's
+    // coordinates, so writing one traps.
+    bool regionalDraw = false;
 
     // Finished call frames, kept for their storage: a helper call reuses the
     // locals, stack and label buffers of an earlier one.
@@ -251,6 +255,8 @@ struct Execution {
 // Primitives, part blits and paint use the same rounded RGBA8 kernel.
 void compositePixel(Execution& ex, i32 x, i32 y, const Color& src,
     CompositionMode mode = CompositionMode::Inherited);
+// Paints `layer` source-over, through its view and with no clips, onto `buffer`.
+void paintFlat(Execution& ex, const std::shared_ptr<SurfaceBuffer>& buffer, const LayerValue& layer);
 void paintSurface(Execution& ex, const LayerValue& image,
     CompositionMode mode = CompositionMode::Inherited);
 u8 clipCoverage(Execution& ex, i32 x, i32 y);
@@ -302,6 +308,10 @@ bool stepBlur(Execution& ex, Instruction ins);
 bool stepNormalMap(Execution& ex, Instruction ins);
 bool stepResourceExports(Execution& ex, Instruction ins);
 Value drawSampler(Execution& ex, const SamplerData& sampler);
+// The stream a regional draw starts with (spec §37): the generation seed
+// keyed by the region name, then by the draw's ordinal among that region's
+// draws. Skipping another draw never moves it.
+u32 regionalStream(u32 seed, std::string_view region, u32 ordinal);
 
 // Samplers and steppers share their instruction mechanics (descriptions.cpp).
 // The checked description descriptor named by an instruction operand.

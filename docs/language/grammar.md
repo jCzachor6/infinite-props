@@ -8,7 +8,9 @@ types, restricted declaration constants, required declarations and acyclic calls
 apply after parsing. Strings are only valid as import paths and `.fork` keys after typing.
 
 ```ebnf
-program       = { import }, (asset | material_file), EOF ;  (* ";" may separate items at every level *)
+program       = { preamble }, (asset | material_file), EOF ;  (* ";" may separate items at every level *)
+preamble      = import | feature ;
+feature       = "enable", identifier, [ ";" ] ;  (* file-local; only "mesh_regions"; before the asset; not in a material file; the asset then declares at least one region in mesh_input *)
 import        = "import", name, "from", string, [ ";" ] ;
 material_file = material_item, { material_item } ; (* must contain at least one material *)
 material_item = material | palette | asset_constant ;
@@ -16,11 +18,13 @@ material      = "material", identifier, "{", { ";" | material_field }, "}" ;
 material_field = name, "=", expression, [ ";" ] ;
 material_type = name, ".", identifier ;
 asset         = "asset", identifier, "{", { ";" | declaration }, "}" ;
-declaration   = size | origin | input | output
-              | palette | asset_constant | draw | helper ;
+declaration   = size | origin | input | mesh_input | output
+              | palette | asset_constant | draw | regional_draw | helper ;
 size          = "size", integer, (integer | xdigits), [ ";" ] ;
 origin        = "origin", expression, ",", expression, [ ";" ] ;
 input         = "input", input_type, name, "=", declaration_constant, [ ";" ] ;
+mesh_input    = "input", "mesh", "{", { ";" | mesh_region }, "}" ;
+mesh_region   = "region", name, [ "optional" ], [ ";" ] ;  (* names unique in the contract *)
 input_type    = "color" | "f32" | "u32" | "i32" ;
 output        = "output", [ "list" ], output_kind, name, [ ";" ] ; (* part requires list; mask, layer and the image kinds forbid list *)
 output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
@@ -35,6 +39,9 @@ output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
 palette       = "palette", name, "=", "[", [ expressions ], "]", [ ";" ] ;
 asset_constant = "const", value_type, name, "=", expression, [ ";" ] ;  (* reserved "const" *)
 draw          = "draw", block ;
+regional_draw = "draw", "(", name, [ ",", draw_size ], ")", block ;  (* entry asset only; name is one of its regions; body matches draw; of its outputs it assigns only value and colour maps *)
+draw_size     = draw_axis, "=", integer, ",", draw_axis, "=", integer, [ "," ] ;  (* width and height, either order, each 1..16384; the canvas takes four bytes a pixel of the 64 MiB of generation data *)
+draw_axis     = "width" | "height" ;
 helper        = name, "(", [ parameters ], ")", [ "->", (value_type | "seed") ], block ;
 parameters    = parameter, { ",", parameter }, [ "," ] ;
 parameter     = name, ":", (value_type | material_type | "seed") ;  (* "seed": contextual type name *)

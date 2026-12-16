@@ -1,6 +1,6 @@
 # Python
 
-A Python 3.10+ package using stdlib `ctypes` and the native C API 0.8 / ABI 0.6.
+A Python 3.10+ package using stdlib `ctypes` and the native C API 0.9 / ABI 0.6.
 The runtime library is loaded separately; Pillow is an optional image-export
 dependency. See the [shared contract](../../docs/native-bindings.md).
 

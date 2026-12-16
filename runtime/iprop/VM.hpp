@@ -1,6 +1,7 @@
 #pragma once
 
 #include "iprop/Canvas.hpp"
+#include "iprop/MeshMap.hpp"
 #include "iprop/NormalMap.hpp"
 #include "iprop/Outputs.hpp"
 #include "iprop/PartOutput.hpp"
@@ -63,6 +64,10 @@ struct GenerationInputs {
     u32 sizeY = 0;
     std::map<std::string, UniformValue> uniforms;
     ExecutionLimits limits{};
+    // The host mesh of a program whose root enables mesh_regions (spec §37).
+    // The canvas is the atlas its global UVs address. Read only while the VM
+    // is constructed; null supplies no region.
+    const mesh::Input* mesh = nullptr;
 };
 
 // Host-argument checks of spec §8.1, for the requested canvas size;
@@ -70,6 +75,8 @@ struct GenerationInputs {
 // VM constructor, which keeps its legacy Trap, and strict C entries, which
 // reject before VM setup. Returns ErrorReason::None; never allocates or throws.
 ErrorReason checkGenerationArguments(const AssetMeta& meta, u32 sizeX, u32 sizeY) noexcept;
+
+struct DrawStep;
 
 // The VM executes a LoadedFile. The caller MUST have run validate() first
 // (spec §14: validation completes before execution); the VM does not
@@ -130,6 +137,9 @@ private:
 
     void setup(const LoadedFile& file, const GenerationInputs& inputs,
                const std::span<const UniformValue>* rootValues);
+    void planDraws(const LoadedFile& file, const GenerationInputs& inputs, u32 targetW, u32 targetH);
+    void drainFrames();
+    void runRegionalDraw(const DrawStep& step);
 };
 
 } // namespace iprop

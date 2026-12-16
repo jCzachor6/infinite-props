@@ -25,7 +25,12 @@ enum class SectionId : u32 {
     Distributions = 9, // v0.6: immutable point distribution constants
     ResourceExports = 10, // v0.6: internal mask/layer exports and function owners
     Steppers = 11, // v0.7: immutable stepper constants
+    Mesh = 12, // mesh region contracts and regional draw sizes (spec §37)
 };
+
+// The only mesh capability this runtime registers. Section 12 starts with it.
+// Any other value is unregistered and validation rejects the file.
+inline constexpr u32 kMeshRegionsCapability = 1;
 
 // Input (uniform) types (spec §4.1).
 enum class InputType : u8 {

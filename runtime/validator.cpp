@@ -840,6 +840,8 @@ LoadedFile loadFile(std::span<const u8> data) {
     }
     if (const auto* exports = file.layout.find(SectionId::ResourceExports))
         parseResourceExports(bytes, *exports, file);
+    if (const auto* mesh = file.layout.find(SectionId::Mesh))
+        parseMeshSection(bytes, *mesh, file);
     return file;
 }
 
@@ -853,6 +855,7 @@ void validate(const LoadedFile& file) {
     checkPartAcyclicity(file);
     checkPartHierarchy(file, slots);
     validateResourceOwnership(file);
+    validateMeshContract(file);
 }
 
 } // namespace iprop

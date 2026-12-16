@@ -117,6 +117,13 @@ add_custom_command(OUTPUT ${maps_fixture}
 add_custom_target(capi_maps_fixture DEPENDS ${maps_fixture})
 add_dependencies(capi_golden capi_maps_fixture)
 
+set(mesh_fixture ${golden}/mesh-regions.iprop)
+add_custom_command(OUTPUT ${mesh_fixture}
+    COMMAND $<TARGET_FILE:ipc> ${CMAKE_SOURCE_DIR}/backends/test/binding-mesh.ips --no-compress -o ${mesh_fixture}
+    DEPENDS ipc ${CMAKE_SOURCE_DIR}/backends/test/binding-mesh.ips)
+add_custom_target(capi_mesh_fixture DEPENDS ${mesh_fixture})
+add_dependencies(capi_golden capi_mesh_fixture)
+
 set(owner_fixture ${golden}/output-owners.iprop)
 add_custom_command(OUTPUT ${owner_fixture}
     COMMAND $<TARGET_FILE:ipc> ${CMAKE_CURRENT_SOURCE_DIR}/test/output-owners.ips -o ${owner_fixture}
@@ -229,6 +236,7 @@ endforeach()
 iprop_capi_test(capi_image_view test/image_view.c BOTH ARGS ${image_fixture})
 iprop_capi_test(capi_aux_images test/aux_images.c BOTH ARGS ${aux_fixture} ${image_fixture})
 iprop_capi_test(capi_material_maps test/material_maps.c BOTH ARGS ${maps_fixture} ${image_fixture})
+iprop_capi_test(capi_mesh_regions test/mesh_regions.c BOTH ARGS ${mesh_fixture} ${image_fixture})
 iprop_capi_test(capi_error_buffers test/error_buffers.c BOTH ARGS ${golden}/uniforms.iprop)
 iprop_capi_test(capi_checked test/checked.c BOTH ARGS ${golden}/uniforms.iprop)
 iprop_capi_test(capi_reflection test/reflection.c BOTH

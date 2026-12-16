@@ -3,7 +3,7 @@
 The [Apple](../backends/apple/README.md), [Unity](../backends/unity/README.md),
 [Android](../backends/android/README.md) and [Python](../backends/python/README.md)
 packages call the same [C API](../backends/capi/README.md). They require C API
-0.8 / ABI 0.6 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
+0.9 / ABI 0.6 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
 shipping assets. No compiler, server or network connection is needed at runtime.
 
 ## Shared contract
@@ -136,6 +136,29 @@ pixels, and `detail` (0.5), the share of brightness in the height. It leaves
 the main image and outputs untouched. Values out of
 range are argument errors before execution.
 
+## Mesh regions
+
+A prop whose root enables `mesh_regions` paints the named regions of a host
+mesh ([C API](c-api-mesh.md)). Every binding reports the program's contract, its
+regions and regional draws in source order, and takes a mesh for a
+generation: three vertex indices per triangle, one global (u, v) per index,
+and per region its name, its triangles' places in the index buffer and six
+local UVs per triangle.
+
+| Host | Contract | Generate through a mesh |
+| --- | --- | --- |
+| Python | `program.mesh` | `generate(mesh=HostMesh(indices, uvs, [HostMeshRegion(name, triangles, uvs)]))` |
+| Swift | `program.mesh` | `generate(mesh: HostMesh(indices:uvs:regions:))` |
+| C#/Unity | `program.Mesh` | `Generate(mesh: new HostMesh(indices, uvs, regions))` |
+| Kotlin/Android | `program.mesh` | `generate(mesh = HostMesh(indices, uvs, regions))` |
+| HTML5/WASM | `meshContract(bytes)` | `generate(bytes, {mesh: {indices, uvs, regions: [{name, triangles, uvs}]}})` |
+| Godot | `asset.mesh_contract` | `asset.mesh = {indices, uvs, regions}` with packed arrays |
+| SFML | `meshContract(program)` | `generate(..., &mesh)` with `iprop::backend::HostMesh` |
+
+A program whose root does not enable `mesh_regions` reports no contract
+(null, nil or empty) and refuses a mesh; a program with one generates without a mesh only when every region is
+optional. Mesh errors are argument errors before execution.
+
 ## Pixels and presentation
 
 Raw images preserve the runtime's **legacy destination** alpha tag (1).
@@ -192,11 +215,13 @@ This includes RGB underneath zero alpha. Ordered geometry values are compared
 by their binary32 bits as well; the focused fixtures separately verify owner IDs
 and Unicode/NUL names not exposed in WASM reflection.
 
-The complete Native/WASM suite records every successful generation, including
-all specialist suites and host overrides. It publishes `pixel-corpus.bin` and a
-SHA-256/count manifest only after all native CLI comparisons and independent
-pins pass. At this revision it contains 16,177 cases from 1,880 programs; future
-cases automatically enter the same artifact. Generate it with:
+The complete Native/WASM suite records every successful generation made
+without a host mesh, including all specialist suites and host overrides; a
+case carries no mesh, and each binding pins its own generation through one.
+It publishes `pixel-corpus.bin` and a SHA-256/count manifest only after all
+native CLI comparisons and independent pins pass. At this revision it contains
+22,330 cases from 5,319 programs; future cases automatically enter the same
+artifact. Generate it with:
 
 ```sh
 IPROP_PIXEL_CORPUS_DIR=build/pixel-corpus \

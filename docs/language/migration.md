@@ -1,17 +1,36 @@
-# Migrating from 1.1 to 2.0
+# Migrating to 2.1
 
-2.0 removes fuel, the work limit and the deadline. Nothing limits how long a
-program runs: a generation finishes, traps or is cancelled by its host. Sources
-compile unchanged, and a program compiled by 1.1 keeps its image, outputs and
-random streams on a 2.0 runtime. The [specification](../../spec/README.md)
-describes the current contract. The C API becomes **0.8** on ABI/SONAME
-**0.6**; the binary format has no version field.
+2.1 adds [mesh regions](mesh-regions.md) to 2.0 and removes nothing. 2.0
+removed fuel, the work limit and the deadline: nothing limits how long a
+program runs, and a generation finishes, traps or is cancelled by its host.
+The [specification](../../spec/README.md) describes the current contract. The
+C API is **0.9** on ABI/SONAME **0.6**; the binary format has no version
+field.
 
-## Sources
+## From 2.0
 
-Every 1.1 source compiles under 2.0 to the same instructions. Only eight
-reserved bytes of the program's metadata differ: 1.1 stored the default fuel
-budget of 25,000,000 there, 2.0 stores zero.
+Every 2.0 source compiles under 2.1 to the same bytes, and a 2.1 runtime runs
+every program that 2.0 compiled with the same image, outputs and random
+streams.
+
+- A program that enables mesh regions needs a 2.1 runtime: a 2.0 runtime
+  rejects it while loading, with `unknown section id 12`. Any other program
+  compiled by 2.1 still runs on 2.0.
+- C API 0.9 adds the [mesh entries](../c-api-mesh.md) to 0.8 and changes
+  nothing else: a C client built against 0.8 runs on the 2.1 library as it
+  is. The Python, Swift, Kotlin and C# wrappers of 2.1 need the 2.1 library
+  and refuse an older one when they load.
+
+## From 1.1
+
+Sources compile unchanged, and a program compiled by 1.1 keeps its image,
+outputs and random streams.
+
+### Sources
+
+Every 1.1 source compiles to the same instructions. Only eight reserved bytes
+of the program's metadata differ: 1.1 stored the default fuel budget of
+25,000,000 there, 2.0 and later store zero.
 
 A program that never ends no longer stops by running out of fuel; it runs
 until its host cancels it. See [cancellation](tooling.md#cancellation).
@@ -26,27 +45,27 @@ Two operations that only fuel bounded now have memory limits:
 An `.ipa` assembly file cannot name a fuel budget: `ipa` reports
 `unknown meta key 'fuel'`. Delete `fuel=` from its `meta:` line.
 
-## Compiled programs
+### Compiled programs
 
-A 2.0 runtime loads every program that 1.1 compiled and ignores its fuel
+The runtime loads every program that 1.1 compiled and ignores its fuel
 budget. Its image, outputs and random streams stay the same; only a program
 that relied on running out of fuel behaves differently.
 
-A program compiled by 2.0 needs a 2.0 runtime: a 1.1 runtime rejects it while
-loading, with `fuel budget must be at least 1`. Ship the runtime before the
-assets.
+A program compiled by 2.0 or later needs a 2.0 or later runtime: a 1.1 runtime
+rejects it while loading, with `fuel budget must be at least 1`. Ship the
+runtime before the assets.
 
 Runtime errors 3001 (out of fuel), 3015 (work limit) and 3017 (deadline) no
 longer occur. 3016 still reports a cancelled generation.
 
-## Hosts
+### Hosts
 
-Rebuild against C API 0.8. The library is `libipropc.so.0.6`,
+Rebuild against C API 0.9. The library is `libipropc.so.0.6`,
 `libipropc.0.6.dylib` or `ipropc-0.6.dll`, and CMake finds it with
-`find_package(iprop 2.0 CONFIG REQUIRED)`. A 2.0 wrapper refuses a 0.7 library
+`find_package(iprop 2.0 CONFIG REQUIRED)`. A wrapper refuses a 0.7 library
 when it loads.
 
-| C API 0.7 | C API 0.8 |
+| C API 0.7 | C API 0.9 |
 | --- | --- |
 | `iprop_meta.fuel`, `iprop_program_info_ex` fuel fields | Removed |
 | `iprop_result_stats_ex` fuel fields | Removed; image bytes and output elements remain |
@@ -71,7 +90,7 @@ A result's auxiliary images can now include [material maps](material-maps.md),
 image kinds 2 and up, after the normal map. Select images by kind and skip
 kinds you do not know.
 
-## Tools
+### Tools
 
 - `ipgen` loses `--work-limit`, `--timeout-ms` and `--work-stats`. Its result
   JSON reports no `fuel` and no `work`.

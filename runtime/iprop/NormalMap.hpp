@@ -1,6 +1,7 @@
 #pragma once
 
 #include "iprop/Canvas.hpp"
+#include "iprop/Constants.hpp"
 #include "iprop/ExecutionLimits.hpp"
 
 #include <string>
@@ -41,6 +42,18 @@ inline constexpr u32 kAuxImageKinds = static_cast<u32>(sizeof(kAuxImageKindInfo)
 // The row of a kind, or null for a value that names none.
 constexpr const AuxImageKindInfo* auxImageKindInfo(u32 kind) {
     return kind >= 1 && kind <= kAuxImageKinds ? &kAuxImageKindInfo[kind - 1] : nullptr;
+}
+// A root output a regional draw paints over its region: a value or colour map.
+// Normal and anisotropy maps hold directions the region's UV mapping would
+// turn (spec format §37.2).
+constexpr bool regionalMap(u32 owner, u32 image) {
+    const AuxImageKindInfo* info = auxImageKindInfo(image);
+    return owner == kRootParent && info && info->holds != AuxImageHolds::Direction;
+}
+// Whether a regional draw may write a mask or layer output: a part's own, or
+// a regional map of the root.
+constexpr bool regionalDrawWrites(u32 owner, u32 image) {
+    return owner != kRootParent || regionalMap(owner, image);
 }
 // The source spelling of a kind, or null.
 constexpr const char* auxImageKindName(u32 kind) {

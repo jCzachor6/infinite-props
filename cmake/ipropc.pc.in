@@ -3,7 +3,7 @@ libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
 includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 
 Name: ipropc
-Description: Infinite Props C API 0.8 (ABI 0.6)
+Description: Infinite Props C API 0.9 (ABI 0.6)
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -lipropc
 Cflags: -I${includedir}

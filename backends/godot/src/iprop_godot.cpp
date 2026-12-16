@@ -146,6 +146,9 @@ void IpropAsset::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_normal_rounding"), &IpropAsset::get_normal_rounding);
     ClassDB::bind_method(D_METHOD("set_normal_detail", "value"), &IpropAsset::set_normal_detail);
     ClassDB::bind_method(D_METHOD("get_normal_detail"), &IpropAsset::get_normal_detail);
+    ClassDB::bind_method(D_METHOD("get_mesh_contract"), &IpropAsset::get_mesh_contract);
+    ClassDB::bind_method(D_METHOD("set_mesh", "mesh"), &IpropAsset::set_mesh);
+    ClassDB::bind_method(D_METHOD("get_mesh"), &IpropAsset::get_mesh);
     BIND_CONSTANT(IMAGE_NORMAL);
     BIND_CONSTANT(IMAGE_ROUGHNESS);
     BIND_CONSTANT(IMAGE_METALLIC);
@@ -176,6 +179,8 @@ void IpropAsset::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "images"), "", "get_images");
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "normal_image", PROPERTY_HINT_RESOURCE_TYPE, "Image"), "", "get_normal_image");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "derive_normal"), "set_derive_normal", "get_derive_normal");
+    ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "mesh_contract"), "", "get_mesh_contract");
+    ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "mesh"), "set_mesh", "get_mesh");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "normal_depth"), "set_normal_depth", "get_normal_depth");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "normal_rounding"), "set_normal_rounding", "get_normal_rounding");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "normal_detail"), "set_normal_detail", "get_normal_detail");
@@ -349,6 +354,42 @@ Array IpropAsset::get_declared_images() const {
     return images;
 }
 
+Dictionary IpropAsset::get_mesh_contract() const {
+    Dictionary contract;
+    if (program_ == nullptr) return contract;
+    Failure failure;
+    iprop::backend::MeshContract copied;
+    if (iprop::backend::copyMeshContract(program_, copied, failure.get()) != IPROP_EX_OK) {
+        failure.print("mesh contract query");
+        return contract;
+    }
+    if (!copied.present) return contract;
+    Array regions, draws;
+    for (const auto& region : copied.regions) {
+        Dictionary entry;
+        String name;
+        if (!decodeName({region.name.data(), static_cast<uint32_t>(region.name.size())}, name)) return Dictionary();
+        entry["name"] = name;
+        entry["optional"] = region.optional;
+        regions.push_back(entry);
+    }
+    for (const auto& draw : copied.draws) {
+        Dictionary entry;
+        entry["region"] = static_cast<int64_t>(draw.region);
+        entry["width"] = static_cast<int64_t>(draw.width);
+        entry["height"] = static_cast<int64_t>(draw.height);
+        draws.push_back(entry);
+    }
+    contract["regions"] = regions;
+    contract["draws"] = draws;
+    return contract;
+}
+
+void IpropAsset::set_mesh(const Dictionary& mesh) {
+    mesh_ = mesh.duplicate(true);
+    emit_changed();
+}
+
 void IpropAsset::set_derive_normal(bool enabled) {
     if (derive_normal_ == enabled) return;
     derive_normal_ = enabled;
@@ -442,10 +483,48 @@ Ref<Image> IpropAsset::generate(int64_t seed, int64_t width, int64_t height, con
     request.depth = static_cast<float>(normal_depth_);
     request.rounding = static_cast<float>(normal_rounding_);
     request.detail = static_cast<float>(normal_detail_);
+    // The host mesh, copied out of its packed arrays; the C API checks the rest.
+    iprop::backend::HostMesh hostMesh;
+    iprop_mesh_ex mesh;
+    const bool meshed = !mesh_.is_empty();
+    if (meshed) {
+        if (mesh_.get("indices", Variant()).get_type() != Variant::PACKED_INT32_ARRAY ||
+            mesh_.get("uvs", Variant()).get_type() != Variant::PACKED_FLOAT32_ARRAY ||
+            mesh_.get("regions", Variant()).get_type() != Variant::ARRAY)
+            return invalid("mesh needs indices (PackedInt32Array), uvs (PackedFloat32Array) and regions (Array)");
+        const PackedInt32Array indices = mesh_["indices"];
+        const PackedFloat32Array uvs = mesh_["uvs"];
+        for (int64_t i = 0; i < indices.size(); ++i) {
+            if (indices[i] < 0) return invalid("mesh indices must not be negative");
+            hostMesh.indices.push_back(static_cast<uint32_t>(indices[i]));
+        }
+        hostMesh.uvs.assign(uvs.ptr(), uvs.ptr() + uvs.size());
+        const Array regions = mesh_["regions"];
+        for (int64_t r = 0; r < regions.size(); ++r) {
+            if (regions[r].get_type() != Variant::DICTIONARY) return invalid("mesh regions must be dictionaries");
+            const Dictionary region = regions[r];
+            if (region.get("name", Variant()).get_type() != Variant::STRING ||
+                region.get("triangles", Variant()).get_type() != Variant::PACKED_INT32_ARRAY ||
+                region.get("uvs", Variant()).get_type() != Variant::PACKED_FLOAT32_ARRAY)
+                return invalid("a mesh region needs name (String), triangles (PackedInt32Array) and uvs (PackedFloat32Array)");
+            const String regionName = region["name"];
+            const CharString name = regionName.utf8();
+            const PackedInt32Array triangles = region["triangles"];
+            const PackedFloat32Array local = region["uvs"];
+            iprop::backend::HostMeshRegion copied{std::string(name.get_data(), static_cast<std::size_t>(name.length())), {}, {}};
+            for (int64_t t = 0; t < triangles.size(); ++t) {
+                if (triangles[t] < 0) return invalid("mesh triangles must not be negative");
+                copied.triangles.push_back(static_cast<uint32_t>(triangles[t]));
+            }
+            copied.uvs.assign(local.ptr(), local.ptr() + local.size());
+            hostMesh.regions.push_back(std::move(copied));
+        }
+        if (!hostMesh.descriptor(mesh)) return invalid("a mesh needs two UVs per index and six per region triangle");
+    }
     Failure failure;
     iprop_result* result = nullptr;
-    if (iprop_generate_derived_normal(program_, &options, parameters_, &execution,
-                                      derive_normal_ ? &request : nullptr, &result, failure.get()) != IPROP_EX_OK) {
+    if (iprop_generate_mesh(program_, &options, parameters_, &execution, derive_normal_ ? &request : nullptr,
+                            meshed ? &mesh : nullptr, &result, failure.get()) != IPROP_EX_OK) {
         last_error_ = failure.details();
         failure.print("generate");
         return Ref<Image>();

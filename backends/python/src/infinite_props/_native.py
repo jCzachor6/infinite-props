@@ -1,4 +1,4 @@
-"""C API 0.8 / ABI 0.6. Pointer-bearing records use native alignment."""
+"""C API 0.9 / ABI 0.6. Pointer-bearing records use native alignment."""
 import ctypes as c
 from ctypes.util import find_library
 import os
@@ -71,6 +71,32 @@ class AuxImage(c.Structure):
 class DerivedNormal(c.Structure):
     _fields_ = [("struct_size", c.c_uint32), ("flags", c.c_uint32),
         ("depth", c.c_float), ("rounding", c.c_float), ("detail", c.c_float)]
+
+
+class MeshContract(c.Structure):
+    _fields_ = [(name, c.c_uint32) for name in ("struct_size", "flags", "has_contract", "region_count", "draw_count")]
+
+
+class MeshRegionInfo(c.Structure):
+    _fields_ = [(name, c.c_uint32) for name in ("struct_size", "flags", "region_index", "optional")] + [("name", View)]
+
+
+class MeshDrawInfo(c.Structure):
+    _fields_ = [(name, c.c_uint32) for name in ("struct_size", "flags", "draw_index", "region_index", "width", "height")]
+
+
+class MeshTriangle(c.Structure):
+    _fields_ = [("triangle_index", c.c_uint32), ("local_uv", c.c_float * 6)]
+
+
+class MeshRegion(c.Structure):
+    _fields_ = [("name", View), ("triangles", c.POINTER(MeshTriangle)), ("triangle_count", c.c_uint64)]
+
+
+class Mesh(c.Structure):
+    _fields_ = [("struct_size", c.c_uint32), ("flags", c.c_uint32), ("indices", c.POINTER(c.c_uint32)),
+        ("index_count", c.c_uint64), ("global_uvs", c.POINTER(c.c_float)), ("regions", c.POINTER(MeshRegion)),
+        ("region_count", c.c_uint32)]
 
 
 class Stats(c.Structure):
@@ -154,6 +180,11 @@ class Native:
             "generate_ex": [p, c.POINTER(Options), p, c.POINTER(p), error],
             "generate_controlled": [p, c.POINTER(Options), p, c.POINTER(Limits), c.POINTER(p), error],
             "generate_derived_normal": [p, c.POINTER(Options), p, c.POINTER(Limits), c.POINTER(DerivedNormal), c.POINTER(p), error],
+            "generate_mesh": [p, c.POINTER(Options), p, c.POINTER(Limits), c.POINTER(DerivedNormal), c.POINTER(Mesh),
+                              c.POINTER(p), error],
+            "program_mesh_contract": [p, c.POINTER(MeshContract), error],
+            "program_mesh_region_get": [p, u, c.POINTER(MeshRegionInfo), error],
+            "program_mesh_draw_get": [p, u, c.POINTER(MeshDrawInfo), error],
             "program_aux_image_count": [p, c.POINTER(u), error],
             "program_aux_image_get": [p, u, c.POINTER(AuxInfo), error],
             "result_aux_image_count": [p, c.POINTER(u), error],
@@ -178,10 +209,11 @@ class Native:
         info = sized(LibraryInfo)
         self.call("library_query_ex", c.byref(info))
         # Bits 18-22: part outputs, result resources, execution limits
-        # (cancellation), auxiliary images and the derived normal image.
-        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 8
-                or info.capabilities & (31 << 18) != 31 << 18):
-            raise RuntimeError("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation and auxiliary images")
+        # (cancellation), auxiliary images and the derived normal image; bit
+        # 24: mesh regions.
+        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 9
+                or info.capabilities & (31 << 18) != 31 << 18 or not info.capabilities & (1 << 24)):
+            raise RuntimeError("Infinite Props requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions")
         for name, args in signatures.items():
             function = getattr(self.library, "iprop_" + name)
             function.argtypes, function.restype = args, u

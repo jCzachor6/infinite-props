@@ -86,6 +86,14 @@ void writeCircle(Execution& ex, u16 index, f32 x, f32 y, f32 r, bool list) {
 // append in program order.
 bool stepOutputs(Execution& ex, Instruction ins) {
     switch (ins.opcode) {
+    case Opcode::OutListPart: case Opcode::OutPoint: case Opcode::OutRect: case Opcode::OutCircle:
+    case Opcode::OutListPoint: case Opcode::OutListRect: case Opcode::OutListCircle:
+        if (ex.regionalDraw) ex.trap("a regional draw cannot write outputs", ErrorReason::InvalidOutput);
+        break;
+    default:
+        break;
+    }
+    switch (ins.opcode) {
     case Opcode::OutListPart: {
         if (ins.aux) ex.trap("part export aux must be zero", ErrorReason::InvalidInstruction);
         checkSlot(ex, ins.operand, OutputKind::Part, true);

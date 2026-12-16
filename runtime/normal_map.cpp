@@ -280,11 +280,7 @@ void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived) {
             initializeWork(buffer->raster.pixels, pixels, info.background, work);
             // One source-over paint with no clips onto the background: the
             // ordinary paint, including the re-orientation of a D4 view.
-            RenderTarget flat{buffer, CompositionMode::SourceOver, {}};
-            std::swap(ex.target, flat);
-            try { paintSurface(ex, *layer, CompositionMode::SourceOver); }
-            catch (...) { std::swap(ex.target, flat); throw; }
-            std::swap(ex.target, flat);
+            paintFlat(ex, buffer, *layer);
             if (info.holds == AuxImageHolds::Value)
                 for (Color& pixel : buffer->raster.pixels) { work.add(); pixel = Color{pixel.r, pixel.r, pixel.r, 255}; }
             AuxImage image;

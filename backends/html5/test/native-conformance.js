@@ -134,7 +134,7 @@ function run(iprop, toolsDir, geometryProbes = {}) {
     let listMethodEvidence = {};
     let samplerEvidence = {};
     let stepperEvidence = {};
-    let blurEvidence = {}, compatibility = {}, noise = {}, noiseMasks = {}, geometry = {}, voronoi = {}, contours = {}, regions = {}, gapBevel = {}, dynamicParts = {}, partExports = {}, normalMaps = {}, materialMaps = {}, namedSeeds = {};
+    let blurEvidence = {}, compatibility = {}, noise = {}, noiseMasks = {}, geometry = {}, voronoi = {}, contours = {}, regions = {}, gapBevel = {}, dynamicParts = {}, partExports = {}, normalMaps = {}, materialMaps = {}, meshRegions = {}, namedSeeds = {};
     let samplingPaletteEvidence = {}, pointDistributionEvidence = {}, densityEvidence = {}, surfaceEvidence = {}, sourceOverEvidence = {}, maskEvidence = {}, resourceExportEvidence = {};
     const failures = [];
     // The WASM API names an option it does not know.
@@ -480,13 +480,14 @@ function run(iprop, toolsDir, geometryProbes = {}) {
         partExports = require("./part-exports-conformance.js").run(iprop, tool, temporary, {wasm:geometryProbes.partExportsWasm});
         normalMaps = require("./normal-map-conformance.js").run(iprop, tool, temporary);
         materialMaps = require("./material-map-conformance.js").run(iprop, tool, temporary);
+        if (iprop) meshRegions = require("./mesh-conformance.js").run(iprop, tool, temporary);
         namedSeeds = require("./named-seeds-conformance.js").run(iprop, tool, temporary);
     } finally {
         fs.rmSync(temporary, { recursive: true, force: true });
     }
     return { passed: failures.length === 0, failures, comparisons, trapComparisons, vectorComparisons,
         vectorOverloads, colorComparisons, mathComparisons, constantComparisons, constantOverloads, collections: collectionEvidence, listMethods: listMethodEvidence,
-        samplers: samplerEvidence, steppers: stepperEvidence, samplingPalettes: samplingPaletteEvidence, pointDistributions: pointDistributionEvidence, density: densityEvidence, surfaces: surfaceEvidence, sourceOver: sourceOverEvidence, masks: maskEvidence, blur: blurEvidence, resourceExports: resourceExportEvidence, compatibility, noise, noiseMasks, geometry, voronoi, contours, regions, gapBevel, dynamicParts, partExports, normalMaps, materialMaps, namedSeeds };
+        samplers: samplerEvidence, steppers: stepperEvidence, samplingPalettes: samplingPaletteEvidence, pointDistributions: pointDistributionEvidence, density: densityEvidence, surfaces: surfaceEvidence, sourceOver: sourceOverEvidence, masks: maskEvidence, blur: blurEvidence, resourceExports: resourceExportEvidence, compatibility, noise, noiseMasks, geometry, voronoi, contours, regions, gapBevel, dynamicParts, partExports, normalMaps, materialMaps, meshRegions, namedSeeds };
 }
 
 module.exports = { run, checkImage, nativeOutputs, wasmOutputs, wasmOutputBits };

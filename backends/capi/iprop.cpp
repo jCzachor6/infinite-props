@@ -95,7 +95,8 @@ iprop_status iprop_generate(const iprop_program* program,
 
 static iprop_status_ex generateChecked(const iprop_program* program, const iprop_generate_options_ex* options,
     const iprop_parameters* parameters, const iprop_execution_limits_ex* limits,
-    const iprop_derived_normal_ex* derived, iprop_result** out_result, iprop_error_ex* error) {
+    const iprop_derived_normal_ex* derived, const iprop_mesh_ex* mesh, iprop_result** out_result,
+    iprop_error_ex* error) {
     using namespace iprop::capi;
     // These owners survive the guarded callable and every diagnostic catch.
     std::unique_ptr<iprop_result> result;
@@ -106,7 +107,8 @@ static iprop_status_ex generateChecked(const iprop_program* program, const iprop
         ProtectedSpan{parameters != nullptr ? parameters->values.data() : nullptr,
                       parameters != nullptr ? parameters->values.size() * sizeof(iprop::UniformValue) : 0},
         ProtectedSpan{limits, queryCapacity(limits)},
-        ProtectedSpan{derived, queryCapacity(derived)}};
+        ProtectedSpan{derived, queryCapacity(derived)},
+        ProtectedSpan{mesh, queryCapacity(mesh)}};
     return checkedBoundary(error, out_result, sizeof(iprop_result*), context, [&] {
         if (program == nullptr) return CallOutcome::argument("program is null");
         if (out_result == nullptr) return CallOutcome::argument("out_result is null");
@@ -131,7 +133,14 @@ static iprop_status_ex generateChecked(const iprop_program* program, const iprop
             if (!iprop::validDerivedNormalRequest(derivation))
                 return CallOutcome::argument("derived normal depth, rounding or detail is out of range");
         }
+        // The host mesh is copied out before any VM state exists, too.
+        MeshCopy meshCopy;
+        if (mesh != nullptr) {
+            const auto read = readMesh(mesh, meshCopy);
+            if (!read.succeeded) return read;
+        }
         iprop::GenerationInputs inputs;
+        inputs.mesh = mesh != nullptr ? &meshCopy.input : nullptr;
         inputs.seed = request.seed;
         inputs.sizeX = request.sizeX;
         inputs.sizeY = request.sizeY;
@@ -146,19 +155,26 @@ static iprop_status_ex generateChecked(const iprop_program* program, const iprop
 
 iprop_status_ex iprop_generate_ex(const iprop_program* program, const iprop_generate_options_ex* options,
     const iprop_parameters* parameters, iprop_result** out_result, iprop_error_ex* error) {
-    return generateChecked(program, options, parameters, nullptr, nullptr, out_result, error);
+    return generateChecked(program, options, parameters, nullptr, nullptr, nullptr, out_result, error);
 }
 
 iprop_status_ex iprop_generate_controlled(const iprop_program* program, const iprop_generate_options_ex* options,
     const iprop_parameters* parameters, const iprop_execution_limits_ex* limits,
     iprop_result** out_result, iprop_error_ex* error) {
-    return generateChecked(program, options, parameters, limits, nullptr, out_result, error);
+    return generateChecked(program, options, parameters, limits, nullptr, nullptr, out_result, error);
 }
 
 iprop_status_ex iprop_generate_derived_normal(const iprop_program* program, const iprop_generate_options_ex* options,
     const iprop_parameters* parameters, const iprop_execution_limits_ex* limits,
     const iprop_derived_normal_ex* derived, iprop_result** out_result, iprop_error_ex* error) {
-    return generateChecked(program, options, parameters, limits, derived, out_result, error);
+    return generateChecked(program, options, parameters, limits, derived, nullptr, out_result, error);
+}
+
+iprop_status_ex iprop_generate_mesh(const iprop_program* program, const iprop_generate_options_ex* options,
+    const iprop_parameters* parameters, const iprop_execution_limits_ex* limits,
+    const iprop_derived_normal_ex* derived, const iprop_mesh_ex* mesh, iprop_result** out_result,
+    iprop_error_ex* error) {
+    return generateChecked(program, options, parameters, limits, derived, mesh, out_result, error);
 }
 
 void iprop_result_free(iprop_result* result) { delete result; }

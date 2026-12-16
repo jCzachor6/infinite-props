@@ -108,6 +108,10 @@ add_executable(iprop_tests
     bezier_kernel_test.cpp
     seeded_test.cpp
     canvas_test.cpp
+    mesh_map_test.cpp
+    mesh_contract_test.cpp
+    mesh_draw_test.cpp
+    mesh_integration_test.cpp
     outputs_test.cpp
     parts_test.cpp
     part_geometry_test.cpp

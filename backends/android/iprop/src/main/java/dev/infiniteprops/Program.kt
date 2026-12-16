@@ -35,6 +35,23 @@ data class DeclaredImage(val index: UInt, val kind: ImageKind, val name: String)
  * longer side / 32 and 0.5. */
 data class DerivedNormal @JvmOverloads constructor(val depth: Float = 0f, val rounding: Float = 0f, val detail: Float = 0f)
 
+/** A named region of a host mesh: its triangles' places in the index buffer
+ * and, six per triangle, the (u, v) of their corners on the region's canvas.
+ * UV (0, 0) is the top-left corner and v grows downward. */
+class HostMeshRegion(val name: String, val triangles: IntArray, val uvs: FloatArray)
+
+/** A host mesh: three vertex indices per triangle and one global (u, v) per
+ * index, in index order, addressing the generated image. */
+class HostMesh(val indices: IntArray, val uvs: FloatArray, val regions: List<HostMeshRegion>)
+
+/** The regions a program paints through a host mesh and its regional draws,
+ * in source order. A draw's width and height are zero when it takes the
+ * image's size. */
+data class MeshContract(val regions: List<Region>, val draws: List<Draw>) {
+    data class Region(val name: String, val optional: Boolean)
+    data class Draw(val region: UInt, val width: UInt, val height: UInt)
+}
+
 /** An image published beside the main one, owned by its result. A normal map
  * stores one direction per pixel: R is x rightward, G is y upward and B is z
  * toward the viewer, each byte b decoding as b / 127.5 - 1. Roughness,
@@ -70,6 +87,9 @@ class Program(bytes: ByteArray) : AutoCloseable {
     val inputs: List<Input>
     /** The auxiliary images this program can publish; empty for most programs. */
     val images: List<DeclaredImage>
+    /** The regions this program paints through a host mesh, or null when it
+     * does not enable `mesh_regions`. */
+    val mesh: MeshContract?
     init {
         try {
             val m = Native.metadata(handle)
@@ -92,15 +112,26 @@ class Program(bytes: ByteArray) : AutoCloseable {
                     DeclaredImage(info[0].toUInt(), it, Native.declaredImageName(handle, index).toString(Charsets.UTF_8))
                 }
             }
+            val contract = Native.meshContract(handle)
+            mesh = if (contract[0] == 0L) null else MeshContract(
+                (0 until contract[1].toInt()).map { index ->
+                    MeshContract.Region(Native.meshRegionName(handle, index).toString(Charsets.UTF_8), Native.meshRegionOptional(handle, index))
+                },
+                (0 until contract[2].toInt()).map { index ->
+                    val draw = Native.meshDrawInfo(handle, index)
+                    MeshContract.Draw(draw[0].toUInt(), draw[1].toUInt(), draw[2].toUInt())
+                })
         } catch (failure: Throwable) { close(); throw failure }
     }
 
     /** [deriveNormal] asks the runtime for a normal map when the program
-     * publishes none of its own; an authored one always wins. */
+     * publishes none of its own; an authored one always wins. [mesh] paints
+     * the regions of a program whose [Program.mesh] is not null. */
     @Synchronized
     @JvmOverloads
     fun generate(seed: UInt = 0u, inputs: Map<String, InputValue> = emptyMap(), width: UInt = 0u, height: UInt = 0u,
-                 limits: ExecutionLimits = ExecutionLimits(), deriveNormal: DerivedNormal? = null): GeneratedImage {
+                 limits: ExecutionLimits = ExecutionLimits(), deriveNormal: DerivedNormal? = null,
+                 mesh: HostMesh? = null): GeneratedImage {
         check(handle != 0L) { "Program is closed" }
         Native.begin(handle)
         try {
@@ -115,7 +146,9 @@ class Program(bytes: ByteArray) : AutoCloseable {
             }
             val request = deriveNormal ?: DerivedNormal()
             val invoke = { token: Long -> Native.generate(handle, seed.toInt(), width.toInt(), height.toInt(), token,
-                deriveNormal != null, request.depth.toRawBits(), request.rounding.toRawBits(), request.detail.toRawBits()) }
+                deriveNormal != null, request.depth.toRawBits(), request.rounding.toRawBits(), request.detail.toRawBits(),
+                mesh?.indices, mesh?.uvs, mesh?.regions?.map { it.name.toByteArray(Charsets.UTF_8) }?.toTypedArray(),
+                mesh?.regions?.map { it.triangles }?.toTypedArray(), mesh?.regions?.map { it.uvs }?.toTypedArray()) }
             val result = limits.cancellation?.withHandle(invoke) ?: invoke(0L)
             try {
                 val info = Native.imageInfo(result)
@@ -164,7 +197,12 @@ internal object Native {
     external fun end(program: Long)
     external fun set(program: Long, name: ByteArray, type: Int, bits: Int)
     external fun generate(program: Long, seed: Int, width: Int, height: Int, cancellation: Long,
-        derive: Boolean, depthBits: Int, roundingBits: Int, detailBits: Int): Long
+        derive: Boolean, depthBits: Int, roundingBits: Int, detailBits: Int, indices: IntArray?, uvs: FloatArray?,
+        names: Array<ByteArray>?, triangles: Array<IntArray>?, locals: Array<FloatArray>?): Long
+    external fun meshContract(program: Long): LongArray
+    external fun meshRegionOptional(program: Long, index: Int): Boolean
+    external fun meshRegionName(program: Long, index: Int): ByteArray
+    external fun meshDrawInfo(program: Long, index: Int): LongArray
     external fun declaredImageCount(program: Long): Int
     external fun declaredImageInfo(program: Long, index: Int): LongArray
     external fun declaredImageName(program: Long, index: Int): ByteArray

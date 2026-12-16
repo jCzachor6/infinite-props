@@ -36,13 +36,13 @@ extern "C" {
 #endif
 
 /* Header API feature version, independent of the product/file versions.
- * API 0.8 uses ABI line 0.6. Declarations, enum values, layouts and
+ * API 0.9 uses ABI line 0.6. Declarations, enum values, layouts and
  * ownership cannot change in an additive API release. Later APIs add
  * symbols and separate sized descriptors; they do not append fields to
  * these structs. See docs/c-api-abi.md for the policy.
  * These macros describe this header, not a loaded library's capabilities. */
 #define IPROP_API_VERSION_MAJOR 0
-#define IPROP_API_VERSION_MINOR 8
+#define IPROP_API_VERSION_MINOR 9
 
 /* Opaque handles. */
 typedef struct iprop_program iprop_program; /* a loaded, validated .iprop */
@@ -208,6 +208,7 @@ typedef struct {
 #define IPROP_CAP_AUX_IMAGES (UINT64_C(1) << 21)
 #define IPROP_CAP_DERIVED_NORMAL (UINT64_C(1) << 22)
 #define IPROP_CAP_MATERIAL_MAPS (UINT64_C(1) << 23)
+#define IPROP_CAP_MESH_REGIONS (UINT64_C(1) << 24)
 
 /* All fields except struct_size are output-only. Set struct_size to the
  * actual caller capacity, at least sizeof(uint32_t). Only complete fields
@@ -1078,6 +1079,99 @@ IPROP_API iprop_status_ex iprop_generate_derived_normal(const iprop_program* pro
     const iprop_generate_options_ex* options, const iprop_parameters* parameters,
     const iprop_execution_limits_ex* limits, const iprop_derived_normal_ex* derived,
     iprop_result** out_result, iprop_error_ex* error);
+
+/* API 0.9, IPROP_CAP_MESH_REGIONS (spec format §37). A program whose root file
+ * starts with `enable mesh_regions` paints the regions its `input mesh`
+ * names on a host mesh: each `draw(region)` draws on a canvas of its own
+ * that is mapped into the image through the region's triangles, and the
+ * image is the atlas the mesh's global UVs address. program_mesh_* describe
+ * the root's contract, so a host can see what to supply before generating:
+ * has_contract is 1 when the root opted in, with at least one region, and
+ * 0 otherwise, regions
+ * and draws are in source order, a draw names its region by index, and a
+ * draw's width and height are both zero when it takes the image's size.
+ * Descriptors follow the sized policy of the auxiliary image descriptors;
+ * names are byte-counted UTF-8 borrowed from the program until it is freed. */
+typedef struct {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t has_contract;
+    uint32_t region_count;
+    uint32_t draw_count;
+} iprop_mesh_contract_ex;
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t region_index;
+    uint32_t optional; /* 0 required, 1 optional */
+    iprop_utf8_view name;
+} iprop_mesh_region_info_ex;
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t draw_index;
+    uint32_t region_index;
+    uint32_t width, height;
+} iprop_mesh_draw_info_ex;
+
+IPROP_API iprop_status_ex iprop_mesh_contract_ex_init(iprop_mesh_contract_ex* out, uint32_t capacity);
+IPROP_API iprop_status_ex iprop_mesh_region_info_ex_init(iprop_mesh_region_info_ex* out, uint32_t capacity);
+IPROP_API iprop_status_ex iprop_mesh_draw_info_ex_init(iprop_mesh_draw_info_ex* out, uint32_t capacity);
+IPROP_API iprop_status_ex iprop_program_mesh_contract(const iprop_program* program,
+    iprop_mesh_contract_ex* out, iprop_error_ex* error);
+IPROP_API iprop_status_ex iprop_program_mesh_region_get(const iprop_program* program, uint32_t region_index,
+    iprop_mesh_region_info_ex* out, iprop_error_ex* error);
+IPROP_API iprop_status_ex iprop_program_mesh_draw_get(const iprop_program* program, uint32_t draw_index,
+    iprop_mesh_draw_info_ex* out, iprop_error_ex* error);
+
+/* A host mesh. indices hold three vertex indices per triangle; global_uvs
+ * hold one (u, v) pair per index, in the same order. A region names its
+ * triangles by their place in the index buffer, each with its three corners'
+ * (u, v) on the region's canvas. UV (0, 0) is an image's top-left corner and
+ * v grows downward; every UV is finite and in [0, 1]. Region names are
+ * unique, and a region lists a triangle at most once. The two leaf records
+ * are frozen. Every buffer is borrowed for the call, read before any program
+ * code runs and never written; a pointer may be NULL only with a zero count,
+ * and every count must fit the platform's size_t. flags must be zero. */
+typedef struct {
+    uint32_t triangle_index;
+    float local_uv[6];
+} iprop_mesh_triangle;
+
+typedef struct {
+    iprop_utf8_view name;
+    const iprop_mesh_triangle* triangles;
+    uint64_t triangle_count;
+} iprop_mesh_region;
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t flags;
+    const uint32_t* indices;
+    uint64_t index_count;
+    const float* global_uvs;
+    const iprop_mesh_region* regions;
+    uint32_t region_count;
+} iprop_mesh_ex;
+
+IPROP_API iprop_status_ex iprop_mesh_ex_init(iprop_mesh_ex* out, uint32_t capacity);
+
+/* generate_mesh is generate_derived_normal with one more optional descriptor.
+ * Before any program code runs, a required region must be supplied with
+ * triangles (an optional one that is missing or empty skips its draws),
+ * supplied regions the program does not declare are ignored, and two
+ * different triangles of drawn regions must not cover one image texel. A
+ * malformed mesh, a missing required region, an overlap, or a mesh given to
+ * a program without a contract fails as E_ARGUMENT at the ARGUMENTS stage.
+ * A NULL mesh behaves exactly as generate_derived_normal, which, like every
+ * other generation entry, generates a program with a contract as if the host
+ * supplied no region. */
+IPROP_API iprop_status_ex iprop_generate_mesh(const iprop_program* program,
+    const iprop_generate_options_ex* options, const iprop_parameters* parameters,
+    const iprop_execution_limits_ex* limits, const iprop_derived_normal_ex* derived,
+    const iprop_mesh_ex* mesh, iprop_result** out_result, iprop_error_ex* error);
 
 #ifdef __cplusplus
 } /* extern "C" */

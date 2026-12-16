@@ -20,6 +20,7 @@
       "surfaces",
       "relief",
       "material-maps",
+      "mesh-regions",
       "procedural",
       "limits",
       "grammar",
@@ -273,6 +274,19 @@
         {
           "heading": "At a glance"
         }
+      ]
+    },
+    {
+      "id": "mesh-regions",
+      "title": "Mesh regions",
+      "chapter": "mesh-regions.md",
+      "parts": [
+        {
+          "heading": "At a glance"
+        }
+      ],
+      "examples": [
+        "mesh-regions.ips"
       ]
     },
     {

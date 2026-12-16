@@ -312,14 +312,25 @@ inline void setParameter(iprop_parameters* parameters, std::string_view name, st
     }
 }
 
+// The regions a program paints through a host mesh and its regional draws,
+// in source order; `present` is false when the root does not enable mesh_regions.
+inline backend::MeshContract meshContract(const iprop_program* program) {
+    Error error;
+    backend::MeshContract contract;
+    error.check(backend::copyMeshContract(program, contract, error.get()), "iprop_program_mesh_contract");
+    return contract;
+}
+
 // Generates one seed tuple from the given parameters,
 // or the stored defaults when none are given; throws on failure. The
 // returned handle must be freed by the caller. A non-null `derive` asks for a
-// derived normal image when the program publishes none of its own.
+// derived normal image when the program publishes none of its own, and a
+// non-null `mesh` paints the regions of a program with a mesh contract.
 inline iprop_result* generate(const iprop_program* program, std::uint32_t seed,
                               const iprop_parameters* parameters = nullptr,
                               std::uint32_t width = 0, std::uint32_t height = 0,
-                              ExecutionLimits limits = {}, const DerivedNormal* derive = nullptr) {
+                              ExecutionLimits limits = {}, const DerivedNormal* derive = nullptr,
+                              backend::HostMesh* mesh = nullptr) {
     Error error;
     iprop_generate_options_ex options;
     error.check(iprop_generate_options_ex_init(&options, sizeof(options)), "iprop_generate_options_ex_init");
@@ -334,11 +345,14 @@ inline iprop_result* generate(const iprop_program* program, std::uint32_t seed,
     if (derive != nullptr) {
         request.depth = derive->depth; request.rounding = derive->rounding; request.detail = derive->detail;
     }
+    iprop_mesh_ex descriptor;
+    if (mesh != nullptr && !mesh->descriptor(descriptor))
+        throw std::invalid_argument("a mesh needs two UVs per index and six per region triangle");
     iprop_result* result = nullptr;
-    // A null request behaves exactly as iprop_generate_controlled.
-    error.check(iprop_generate_derived_normal(program, &options, parameters, &execution,
-                                              derive != nullptr ? &request : nullptr, &result, error.get()),
-                "iprop_generate_derived_normal");
+    // Null requests behave exactly as iprop_generate_controlled.
+    error.check(iprop_generate_mesh(program, &options, parameters, &execution, derive != nullptr ? &request : nullptr,
+                                    mesh != nullptr ? &descriptor : nullptr, &result, error.get()),
+                "iprop_generate_mesh");
     return result;
 }
 

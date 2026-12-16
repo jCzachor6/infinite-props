@@ -6,7 +6,7 @@ Texture2D/Sprite helpers. Unity 2022.3+; native targets are macOS arm64/x86_64,
 Windows/Linux x86_64, Android and iOS arm64. WebGL uses the separate
 [HTML5/WASM backend](../html5/README.md).
 
-The native wrapper requires C API 0.8 / ABI 0.6 and negotiates typed part
+The native wrapper requires C API 0.9 / ABI 0.6 and negotiates typed part
 resources before loading. `OutputKind.Part` slots expose ordered `Parts` and
 empty float `Values`. `GeneratedImage.Resources` owns one copy per result-local
 ID; `image.Resource(id)` returns that shared object, or null for an invalid ID.

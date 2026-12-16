@@ -6,6 +6,7 @@
 
 #include "ips/ParserDetail.hpp"
 #include "ips/Types.hpp"
+#include "iprop/Constants.hpp"
 
 namespace iprop::ips {
 namespace detail {
@@ -22,7 +23,9 @@ ParseResult ParserImpl::parseRecoveringProgram(std::size_t limit) {
             if (match(TokenKind::Semi)) continue;
             const auto start = pos_;
             try {
-                if (kind() == TokenKind::KeywordImport && !hasAsset && program.materials.empty()) {
+                if (!hasAsset && atFeatureDirective()) {
+                    parseFeatureDirective(program);
+                } else if (kind() == TokenKind::KeywordImport && !hasAsset && program.materials.empty()) {
                     auto import = parseImport();
                     result.imports.push_back(import);
                     program.imports.push_back(std::move(import));
@@ -50,6 +53,8 @@ ParseResult ParserImpl::parseRecoveringProgram(std::size_t limit) {
                 } else if (kind() == TokenKind::KeywordAsset) {
                     failHere("multiple asset blocks in one file");
                 } else if (hasAsset) {
+                    if (atFeatureDirective())
+                        failHere("'enable mesh_regions;' must appear before the asset");
                     failExpected("end of file");
                 } else {
                     failExpected("an 'asset' block");
@@ -78,6 +83,10 @@ ParseResult ParserImpl::parseRecoveringProgram(std::size_t limit) {
             failExpected("an 'asset' block");
         }
         program.isMaterialFile = !hasAsset && !program.materials.empty();
+        if (program.isMaterialFile && program.meshRegions && result.diagnostics.empty()) {
+            throw SourceError{program.meshDirective,
+                              "'enable mesh_regions;' is not valid in a material file"};
+        }
         if (result.diagnostics.empty()) {
             program.sourceTokens = std::move(tokens_);
             result.program = std::move(program);
@@ -107,7 +116,7 @@ void ParserImpl::recordError(SourceError error) {
 bool ParserImpl::recoveryStart(RecoveryScope scope) const {
     if (scope == RecoveryScope::Program) {
         if (kind() == TokenKind::KeywordImport || kind() == TokenKind::KeywordAsset ||
-            kind() == TokenKind::KeywordConst) return true;
+            kind() == TokenKind::KeywordConst || atFeatureDirective()) return true;
         // Material files also declare top-level materials and palettes.
         return kind() == TokenKind::Identifier && kind(1) == TokenKind::Identifier &&
                (peek().text == "material" || peek().text == "palette");
@@ -193,6 +202,25 @@ void ParserImpl::synchronize(std::size_t start, RecoveryScope scope) {
 
 // ---- declarations -----------------------------------------------------------
 
+bool ParserImpl::atFeatureDirective() const {
+    return kind() == TokenKind::Identifier && peek().text == "enable";
+}
+
+void ParserImpl::parseFeatureDirective(Program& program) {
+    const auto start = pos_;
+    const Token enable = advance();
+    if (program.meshRegions)
+        throw SourceError{enable.location, "duplicate 'enable mesh_regions;' directive"};
+    const Token feature = expectName("a feature name");
+    match(TokenKind::Semi);
+    if (feature.text != "mesh_regions")
+        throw SourceError{feature.location, "unknown feature '" + feature.text + "'"};
+    program.meshRegions = true;
+    program.meshDirective = enable.location;
+    program.meshDirectiveRange = {start, pos_};
+    meshEnabled_ = true;
+}
+
 Import ParserImpl::parseImport() {
     const auto start = pos_;
     const SourceLocation at = advance().location; // 'import'
@@ -266,8 +294,13 @@ void ParserImpl::parseDeclaration(Asset& asset) {
     const auto start = pos_;
     switch (kind()) {
     case TokenKind::KeywordInput:
-        asset.inputs.push_back(parseInput());
-        asset.inputs.back().sourceRange = {start, pos_};
+        if (atMeshInput()) {
+            parseMeshInput(asset);
+            asset.meshInputRange = {start, pos_};
+        } else {
+            asset.inputs.push_back(parseInput());
+            asset.inputs.back().sourceRange = {start, pos_};
+        }
         break;
     case TokenKind::KeywordOutput:
         asset.outputs.push_back(parseOutput());
@@ -284,8 +317,13 @@ void ParserImpl::parseDeclaration(Asset& asset) {
         break;
     }
     case TokenKind::KeywordDraw:
-        asset.functions.push_back(parseFunction());
-        asset.functions.back().sourceRange = {start, pos_};
+        if (kind(1) == TokenKind::LParen) {
+            asset.meshDraws.push_back(parseMeshDraw());
+            asset.meshDraws.back().sourceRange = {start, pos_};
+        } else {
+            asset.functions.push_back(parseFunction());
+            asset.functions.back().sourceRange = {start, pos_};
+        }
         break;
     case TokenKind::Identifier: {
         const Token declaration = advance();
@@ -299,6 +337,8 @@ void ParserImpl::parseDeclaration(Asset& asset) {
                 throw SourceError{declaration.location, "duplicate 'origin' declaration"};
             parseOrigin(asset);
             asset.metadataSyntax.push_back({MetadataSyntax::Kind::Origin, {start, pos_}});
+        } else if (declaration.text == "enable" && kind() != TokenKind::LParen) {
+            throw SourceError{declaration.location, "'enable mesh_regions;' must appear before the asset"};
         } else if (declaration.text == "palette") {
             asset.palettes.push_back(parsePalette());
             asset.palettes.back().sourceRange = {start, pos_};
@@ -353,6 +393,83 @@ void ParserImpl::parseOrigin(Asset& asset) {
     expect(TokenKind::Comma, "',' between origin coordinates");
     asset.originY = parseExpr();
     match(TokenKind::Semi);
+}
+
+bool ParserImpl::atMeshInput() const {
+    return kind() == TokenKind::KeywordInput && kind(1) == TokenKind::Identifier && peek(1).text == "mesh";
+}
+
+void ParserImpl::parseMeshInput(Asset& asset) {
+    const SourceLocation at = advance().location; // 'input'
+    advance(); // 'mesh'
+    if (!meshEnabled_)
+        throw SourceError{at, "'input mesh' requires 'enable mesh_regions;' in this file"};
+    if (asset.hasMeshInput)
+        throw SourceError{at, "an asset declares 'input mesh' only once"};
+    expect(TokenKind::LBrace, "'{'");
+    asset.hasMeshInput = true;
+    while (kind() != TokenKind::RBrace) {
+        if (kind() == TokenKind::End) failHere("unterminated 'input mesh' block (missing '}')");
+        if (match(TokenKind::Semi)) continue;
+        if (!(kind() == TokenKind::Identifier && peek().text == "region"))
+            failExpected("'region'");
+        const auto regionStart = pos_;
+        advance(); // 'region'
+        const Token name = expectName("a region name");
+        const bool optional = kind() == TokenKind::Identifier && peek().text == "optional";
+        if (optional) advance();
+        match(TokenKind::Semi);
+        asset.meshRegions.push_back(MeshRegion{name.text, optional, name.location, {regionStart, pos_}});
+    }
+    advance(); // '}'
+    match(TokenKind::Semi);
+}
+
+MeshDraw ParserImpl::parseMeshDraw() {
+    const Token draw = advance(); // 'draw'
+    if (!meshEnabled_)
+        throw SourceError{draw.location, "'draw' takes no declared parameters; use 'draw { ... }', "
+                                          "or 'enable mesh_regions;' in this file"};
+    expect(TokenKind::LParen, "'('");
+    const Token region = expectName("a region name");
+    std::optional<std::uint32_t> width;
+    std::optional<std::uint32_t> height;
+    if (match(TokenKind::Comma)) {
+        const auto axis = [&](std::optional<std::uint32_t>& slot, const char* name, const SourceLocation& at) {
+            if (slot) throw SourceError{at, std::string("duplicate mesh draw size '") + name + "'"};
+            expect(TokenKind::Assign, "'=' and an integer literal");
+            if (kind() != TokenKind::Int)
+                throw SourceError{peek().location, std::string("mesh draw ") + name + " must be an integer literal"};
+            const Token literal = advance();
+            const auto value = toU32(literal, name);
+            if (value < 1 || value > kMaxCanvasSide)
+                throw SourceError{literal.location, std::string("mesh draw ") + name + " must be from 1 through 16384"};
+            if (kind() != TokenKind::Comma && kind() != TokenKind::RParen)
+                throw SourceError{peek().location, std::string("mesh draw ") + name + " must be an integer literal"};
+            slot = value;
+        };
+        const auto take = [&]() {
+            if (!isNameKind(kind())) failExpected("'width' or 'height'");
+            const Token name = advance();
+            if (name.text == "width") axis(width, "width", name.location);
+            else if (name.text == "height") axis(height, "height", name.location);
+            else throw SourceError{name.location, "expected 'width' or 'height'"};
+        };
+        take();
+        if (!match(TokenKind::Comma))
+            throw SourceError{peek().location, "mesh draw size requires both width and height"};
+        take();
+        if (match(TokenKind::Comma) && kind() != TokenKind::RParen)
+            throw SourceError{peek().location, "mesh draw size has no other arguments"};
+    }
+    expect(TokenKind::RParen, "')'");
+    MeshDraw parsed;
+    parsed.region = region.text;
+    parsed.width = width;
+    parsed.height = height;
+    parsed.function = Function{"draw", {}, std::nullopt, parseBlock(), draw.location};
+    parsed.location = draw.location;
+    return parsed;
 }
 
 InputDecl ParserImpl::parseInput() {

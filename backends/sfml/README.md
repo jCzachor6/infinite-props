@@ -123,7 +123,7 @@ the image of a kind, or null. Every map is linear data except emission, the
 colour of the glow, encoded like the main image (sRGB); a map that holds one
 value keeps it in R, G and B.
 
-The adapter opts into typed generation and cancellation through C API 0.8
+The adapter opts into typed generation and cancellation through C API 0.9
 (ABI 0.6). Image-only viewers
 can continue using `queryImage` without copying the resource payload. The
 installed SDK includes `Host.hpp` and its shared query dependency under

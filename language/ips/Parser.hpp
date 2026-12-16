@@ -47,7 +47,8 @@ ParseResult parseRecovering(std::string_view source,
 
 // The parser grammar (reference):
 //
-//   program    := import* asset | materialFile
+//   program    := (import | feature)* asset | materialFile
+//   feature    := "enable" identifier ";"?   // file-local; only mesh_regions
 //   materialFile := (material | "palette" paletteBody | constDecl)+
 //   material   := "material" Ident "{" (ident "=" expr ";"?)* "}"
 //   import     := "import" ident "from" string ";"?

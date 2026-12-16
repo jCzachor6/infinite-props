@@ -35,6 +35,8 @@ set(IPROP_RUNTIME_SOURCES
     math/color.cpp
     seeded.cpp
     canvas.cpp
+    mesh_map.cpp
+    mesh_contract.cpp
     surfaces.cpp
     geometry.cpp
     voronoi.cpp

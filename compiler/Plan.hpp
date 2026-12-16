@@ -73,6 +73,34 @@ struct SlotInfo {
     std::string name;
 };
 
+struct PlannedMeshRegion {
+    std::string name;
+    bool optional = false;
+};
+
+// One regional draw of the entry, compiled as the draw-like function `function`.
+struct PlannedMeshDraw {
+    std::string region;
+    std::optional<u32> width;
+    std::optional<u32> height;
+    u32 function = 0;
+    ips::SourceLocation location;
+};
+
+// One opted-in asset. `path` is empty for the entry and the alias path for a
+// part; only the entry has draws. `entryPosition` counts the draws that run
+// before `draw { }`.
+struct PlannedMeshAsset {
+    std::string path;
+    std::vector<PlannedMeshRegion> regions;
+    std::vector<PlannedMeshDraw> draws;
+    u32 entryPosition = 0;
+};
+
+// The function name of the entry's regional draw `ordinal` of `region`:
+// "draw(head)", then "draw(head)#1". Names are informational only.
+std::string regionalDrawName(const std::string& region, u32 ordinal);
+
 struct PlannedResourceExport {
     u32 owner = kRootParent;
     std::string name;
@@ -115,6 +143,10 @@ struct Plan {
 
     std::vector<PlannedFunction> functions;
     std::map<std::string, u32> functionIndex;
+    // Empty draw shells for assets whose only draws are regional. Shared across
+    // plan copies so the entry function still has a stable AST.
+    std::vector<std::shared_ptr<ips::Function>> meshShells;
+    std::vector<PlannedMeshAsset> meshAssets;
 
     // The emitter adds literal constants during emission; the assembler
     // writes the pools. Names were registered during planning.
@@ -170,6 +202,9 @@ private:
     void planParts();
     void planFunctions();
     void registerNames();
+    const ips::Function* meshDrawShell(const ips::Program& owner);
+    std::vector<std::string> regionalDrawNames(const ips::Program& owner) const;
+    void recordMesh();
     void prepareFunction(const std::string& name);
     void prepareFunctionBody(const std::string& name);
 

@@ -41,6 +41,50 @@ TEST_CASE("source-over agrees with exact rational pins for every alpha pair", "[
     CHECK(composePixel({17,34,51,0},{255,0,0,128},CompositionMode::Legacy) == Color{136,16,25,0});
 }
 
+TEST_CASE("source-over of an opaque or a transparent source equals the general arithmetic", "[source-over]") {
+    // The kernel answers these two source alphas without dividing. This is the
+    // arithmetic it skips, for every destination alpha and every channel pair.
+    const auto general = [](Color dst, Color src) {
+        const u32 weight = static_cast<u32>(dst.a) * (255u - src.a);
+        const u32 denominator = src.a * 255u + weight;
+        if (denominator == 0) return Color{};
+        const auto channel = [&](u8 source, u8 destination) {
+            return static_cast<u8>((static_cast<u32>(source) * src.a * 255u + static_cast<u32>(destination) * weight +
+                                    denominator / 2u) / denominator);
+        };
+        return Color{channel(src.r, dst.r), channel(src.g, dst.g), channel(src.b, dst.b),
+                     static_cast<u8>((denominator + 127u) / 255u)};
+    };
+    bool same = true;
+    for (const unsigned sourceAlpha : {0u, 255u})
+        for (unsigned alpha = 0; alpha < 256; ++alpha)
+            for (unsigned s = 0; s < 256; ++s)
+                for (unsigned d = 0; d < 256; ++d) {
+                    const Color dst{static_cast<u8>(d), static_cast<u8>(255 - d), static_cast<u8>(d ^ 0x5a),
+                                    static_cast<u8>(alpha)};
+                    const Color src{static_cast<u8>(s), static_cast<u8>(s ^ 0xa5), static_cast<u8>(255 - s),
+                                    static_cast<u8>(sourceAlpha)};
+                    same = same && composePixel(dst, src, CompositionMode::SourceOver) == general(dst, src);
+                }
+    CHECK(same);
+}
+
+TEST_CASE("source-over onto a clear pixel gives the source as it is stored", "[source-over]") {
+    // A layer painted onto a clear canvas is its own pixels, whatever their
+    // alpha; only a transparent pixel loses its hidden RGB. Reading a placed
+    // layer where it lies, instead of painting it flat first, relies on this.
+    bool same = true;
+    for (unsigned alpha = 0; alpha < 256; ++alpha)
+        for (unsigned s = 0; s < 256; ++s)
+            for (const unsigned hidden : {0u, 77u, 255u}) {
+                const Color src{static_cast<u8>(s), static_cast<u8>(s ^ 0xa5), static_cast<u8>(255 - s),
+                                static_cast<u8>(alpha)};
+                const Color clear{static_cast<u8>(hidden), static_cast<u8>(hidden), static_cast<u8>(hidden), 0};
+                same = same && composePixel(clear, src, CompositionMode::SourceOver) == (alpha == 0 ? Color{} : src);
+            }
+    CHECK(same);
+}
+
 TEST_CASE("source-over captures round each draw and paint without changing root defaults", "[source-over]") {
     const std::string source = R"(asset t{size 6x1
       echo(image:layer)->layer{return image}

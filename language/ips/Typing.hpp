@@ -99,7 +99,7 @@ public:
     void declareInvalidLocal(const std::string& name);
 
     Scope saveScope() const;
-    void restoreScope(Scope scope);
+    void restoreScope(Scope&& scope) noexcept; // moves into the typer: runs while an error unwinds
 
     const std::map<std::string, ValueType>& locals() const { return locals_; }
 
