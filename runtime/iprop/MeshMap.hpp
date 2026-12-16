@@ -70,13 +70,15 @@ struct Source {
     const Canvas* canvas = nullptr;
     const std::function<Color(u32 x, u32 y)>* pixel = nullptr;
 };
-// Neighbouring texels of one row, (x, y) to (x + count - 1, y). Their samples
-// are the `count` entries from `first` on in each source's span.
+// Neighbouring texels of one row, (x, y) to (x + count - 1, y), that one
+// triangle covers: the region's triangle at `triangle`. Their samples are the
+// `count` entries from `first` on in each source's span.
 struct Run {
     u32 x = 0;
     u32 y = 0;
     u32 first = 0;
     u32 count = 0;
+    u32 triangle = 0;
 };
 // A batch of runs in the order their texels are covered, with one span of
 // samples for each source: texel (run.x + i, run.y) gets
@@ -110,6 +112,30 @@ void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint&
 // row before the batch that holds its texels is handed over.
 void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::span<const Source> sources,
                      const PaintRuns& paint, const Work& work = {});
+
+// K, the derivative of a triangle's map from atlas pixels to canvas pixels:
+// constant on the triangle, it turns the directions sampled there into the
+// atlas (spec maps §6.1). Pixel axes, y downward.
+struct Turn {
+    double xx = 1.0; // canvas x per atlas x
+    double xy = 0.0; // canvas x per atlas y
+    double yx = 0.0; // canvas y per atlas x
+    double yy = 1.0; // canvas y per atlas y
+
+    constexpr bool operator==(const Turn&) const = default;
+};
+
+// The turn of a placed triangle for a canvas of `width` x `height` pixels.
+Turn turnOf(const AtlasTriangle& triangle, u32 width, u32 height);
+
+// A normal's lean turns as a slope, an anisotropy direction as a vector along
+// the surface.
+enum class DirectionKind : u8 { Slope, Vector };
+
+// A direction sample turned into the atlas: R and G turn, keeping the length
+// of the lean; B and A stay. A transparent sample, and one whose R and G are
+// each 127 or 128 (no lean the encoding can tell), keep their bytes.
+Color turnDirection(Color sample, const Turn& k, DirectionKind kind);
 
 // Rasterize `regionName` from `local` into a new atlas. Checks run before the
 // atlas is allocated: a failure throws and the caller gets no image. Besides

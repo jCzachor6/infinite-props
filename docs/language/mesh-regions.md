@@ -23,8 +23,8 @@ and seed paint every mesh that names the same regions.
   its own.
 - Draw blocks run in source order, `draw { }` among them. A later block paints
   over an earlier one where their triangles meet in the image.
-- A regional draw may assign [material maps](material-maps.md#regions), but
-  writes no other output.
+- A regional draw may assign the [normal map](relief.md) and
+  [material maps](material-maps.md#regions), but writes no other output.
 
 ## The canvas
 
@@ -68,8 +68,6 @@ the generation's seed in every draw block.
   rect, circle or part output, nor the asset's `mask` and `layer` outputs.
   Write those in `draw { }`. A part it calls may write its own `mask` and
   `layer` outputs.
-- A regional draw cannot assign `normal` or `anisotropy`: the region's
-  mapping would turn their directions.
 
 ## Without a mesh
 

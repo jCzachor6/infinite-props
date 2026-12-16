@@ -2,6 +2,7 @@
 
 #include "iprop/Compositor.hpp"
 #include "iprop/Constants.hpp"
+#include "iprop/NormalMap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -384,7 +385,8 @@ void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::s
     std::size_t texels = 0; // in the open batch
     std::size_t runs = 0;   // closed in the open batch
     Weights w{};
-    for (const Prepared& triangle : region.triangles) {
+    for (std::size_t place = 0; place < region.triangles.size(); ++place) {
+        const Prepared& triangle = region.triangles[place];
         const TexelRange range = texelRange(triangle, region.atlasWidth, region.atlasHeight);
         for (int y = range.yBegin; y <= range.yEnd; ++y) {
             const RowSpan span = rowSpan(triangle, range, y);
@@ -394,7 +396,7 @@ void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::s
             const auto close = [&] {
                 if (texels == first) return;
                 rows[runs++] = {static_cast<u32>(left), static_cast<u32>(y), static_cast<u32>(first),
-                                static_cast<u32>(texels - first)};
+                                static_cast<u32>(texels - first), static_cast<u32>(place)};
                 first = texels;
             };
             for (int x = span.begin; x <= span.end; ++x) {
@@ -420,6 +422,54 @@ void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::s
         }
     }
     if (texels != 0) hand(texels, runs);
+}
+
+Turn turnOf(const AtlasTriangle& triangle, u32 width, u32 height) {
+    // The edges from corner 0 on the atlas and on the canvas; a prepared
+    // triangle is wound so that its doubled area `d` is positive. On the
+    // grids of spec format §37.4 every product and difference is exact, so
+    // each entry is one rounding of a number the mapping alone decides,
+    // whatever corner the triangle starts at and however a quad is split.
+    const AtlasCorner& a = triangle.v[0];
+    const AtlasCorner& b = triangle.v[1];
+    const AtlasCorner& c = triangle.v[2];
+    const double w = static_cast<double>(width);
+    const double h = static_cast<double>(height);
+    const double e1x = b.x - a.x, e1y = b.y - a.y, e2x = c.x - a.x, e2y = c.y - a.y;
+    const double f1x = (b.u - a.u) * w, f1y = (b.v - a.v) * h;
+    const double f2x = (c.u - a.u) * w, f2y = (c.v - a.v) * h;
+    const double d = e1x * e2y - e1y * e2x;
+    return {(f1x * e2y - f2x * e1y) / d, (f2x * e1x - f1x * e2x) / d,
+            (f1y * e2y - f2y * e1y) / d, (f2y * e1x - f1y * e2x) / d};
+}
+
+Color turnDirection(Color sample, const Turn& k, DirectionKind kind) {
+    // R and G each 127 or 128 hold a lean the encoding cannot tell from none.
+    const auto small = [](u8 value) { return value == 127 || value == 128; };
+    if (sample.a == 0 || (small(sample.r) && small(sample.g))) return sample;
+    // The lean, y upward, as a reader decodes it.
+    const double x = static_cast<double>(sample.r) / 127.5 - 1.0;
+    const double y = static_cast<double>(sample.g) / 127.5 - 1.0;
+    double tx = 0.0;
+    double ty = 0.0;
+    if (kind == DirectionKind::Slope) {
+        // A slope is a gradient: it maps through the transpose of K, with y
+        // flipped on the way into pixel axes and back.
+        tx = k.xx * x - k.yx * y;
+        ty = k.yy * y - k.xy * x;
+    } else {
+        // A vector along the surface maps through the inverse of K: its
+        // adjugate, signed by its determinant.
+        const double sign = k.xx * k.yy - k.xy * k.yx < 0.0 ? -1.0 : 1.0;
+        tx = sign * (k.yy * x + k.xy * y);
+        ty = sign * (k.yx * x + k.xx * y);
+    }
+    const double turned = std::sqrt(tx * tx + ty * ty);
+    // A triangle whose canvas corners are collinear can take the lean to
+    // nothing: no lean is left to turn.
+    if (!(turned > 0.0)) return {128, 128, sample.b, sample.a};
+    const double scale = std::sqrt(x * x + y * y) / turned;
+    return {detail::directionByte(tx * scale), detail::directionByte(ty * scale), sample.b, sample.a};
 }
 
 void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work) {

@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -360,27 +361,40 @@ bool unplaced(const SurfaceMapping& mapping) { return mapping.transform.kind() =
 // placement puts it, for the mapper to sample: the layer painted flat onto a
 // clear canvas, without making that canvas. The canvas is transparent black
 // outside the layer and where the layer is transparent; source-over onto a
-// clear pixel leaves every other pixel as it is stored. An unplaced layer of
-// the canvas's size is read as it is; `placed` holds the reader of any other.
-// The layer holds colours: a map a regional draw writes takes no directions.
+// clear pixel leaves every other pixel as it is stored, and a direction
+// layer's D4 view re-orients its vectors as painting it would. An unplaced
+// layer of the canvas's size is read as it is; `placed` holds the reader of
+// any other.
 mesh::Source layerOnCanvas(const LayerValue& layer, u32 width, u32 height, std::function<Color(u32, u32)>& placed) {
     const Canvas& raster = layer.buffer->raster;
     if (unplaced(layer.mapping) && raster.width == width && raster.height == height) return {&raster, nullptr};
-    placed = [pixels = LayerPixels(layer)](u32 x, u32 y) {
+    const u8 kind = layer.buffer->encoding == SurfaceBuffer::Encoding::Direction ? layer.mapping.transform.kind()
+                                                                                 : u8{0};
+    placed = [pixels = LayerPixels(layer), kind](u32 x, u32 y) {
         const Color pixel = pixels.at(x, y);
-        return pixel.a == 0 ? Color{} : pixel;
+        return pixel.a == 0 ? Color{} : reorientDirection(pixel, kind);
     };
     return {nullptr, &placed};
 }
 
+// How the directions of a root image slot turn with a region's mapping: a
+// normal's lean as a slope, an anisotropy direction as a vector. A value or
+// colour map does not turn.
+std::optional<mesh::DirectionKind> turnsAs(u32 image) {
+    if (image == static_cast<u32>(AuxImageKind::Normal)) return mesh::DirectionKind::Slope;
+    if (image == static_cast<u32>(AuxImageKind::Anisotropy)) return mesh::DirectionKind::Vector;
+    return std::nullopt;
+}
+
 // A map a regional draw assigned: the image-size surface that holds the map,
-// and the assigned layer, which the mapper reads through `placed` when it does
-// not lie unplaced over the whole canvas.
+// the assigned layer, which the mapper reads through `placed` when it does
+// not lie unplaced over the whole canvas, and how its directions turn.
 struct RegionalMap {
     std::size_t slot = 0;
     std::shared_ptr<SurfaceBuffer> surface;
     LayerValue assigned;
     std::function<Color(u32, u32)> placed;
+    std::optional<mesh::DirectionKind> turns;
 };
 
 // The surface a regional draw paints a map on: what the map held, at the
@@ -388,8 +402,9 @@ struct RegionalMap {
 // unplaced, image-size layer that no other value holds is painted in place,
 // so a map keeps one surface however many draws paint it; a regional draw's
 // own maps are always such. Any other layer is first copied onto a new
-// surface, which like the image is not generation data.
-std::shared_ptr<SurfaceBuffer> regionalMapSurface(detail::Execution& ex, LayerValue held) {
+// surface, which like the image is not generation data; a direction map's
+// surface holds directions.
+std::shared_ptr<SurfaceBuffer> regionalMapSurface(detail::Execution& ex, LayerValue held, bool directions) {
     const Canvas& image = ex.canvas();
     if (held.buffer && held.buffer.use_count() == 1 && unplaced(held.mapping) &&
         held.buffer->raster.width == image.width && held.buffer->raster.height == image.height) {
@@ -399,6 +414,7 @@ std::shared_ptr<SurfaceBuffer> regionalMapSurface(detail::Execution& ex, LayerVa
     }
     auto surface = RenderTarget::create(image.width, image.height, {image.scaleX, image.scaleY},
         CompositionMode::SourceOver, ex.workMeter.get()).buffer;
+    if (directions) surface->encoding = SurfaceBuffer::Encoding::Direction;
     if (held.buffer) detail::paintFlat(ex, surface, held);
     return surface;
 }
@@ -737,11 +753,14 @@ void VM::runRegionalDraw(const DrawStep& step) {
             ex.resourceSlots[index] = std::move(held);
             continue;
         }
-        maps.push_back({index, regionalMapSurface(ex, std::get<LayerValue>(std::move(held))), std::move(assigned), {}});
+        const auto turns = turnsAs(ex.file.resourceExports[index].image);
+        maps.push_back({index, regionalMapSurface(ex, std::get<LayerValue>(std::move(held)), turns.has_value()),
+                        std::move(assigned), {}, turns});
     }
     // One scan of the region paints the image and every map: the first source
     // is the draw's canvas, the others the assigned layers where they lie on
-    // it. A reader refers to its entry of `maps`, which no longer moves.
+    // it. A reader refers to its entry of `maps`, which no longer moves. A
+    // direction map's samples turn with the triangle of their run.
     std::vector<mesh::Source> sources;
     sources.reserve(maps.size() + 1);
     sources.push_back({&painted.canvas(), nullptr});
@@ -750,7 +769,8 @@ void VM::runRegionalDraw(const DrawStep& step) {
     // straight into its row, as compositePixel would one texel at a time.
     Canvas& atlas = ex.canvas();
     const bool unclipped = ex.target.clips.empty();
-    mesh::paintRegionRuns(impl_->regions[step.region], step.width, step.height, sources,
+    const mesh::PreparedRegion& region = impl_->regions[step.region];
+    mesh::paintRegionRuns(region, step.width, step.height, sources,
         [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
             for (const mesh::Run& run : runs) {
                 ex.work(static_cast<u64>(run.count) * samples.size());
@@ -765,7 +785,15 @@ void VM::runRegionalDraw(const DrawStep& step) {
                 for (std::size_t m = 0; m < maps.size(); ++m) {
                     sample = samples[m + 1].data() + run.first;
                     Color* texel = &maps[m].surface->raster.at(run.x, run.y);
-                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], CompositionMode::SourceOver);
+                    if (const auto& turns = maps[m].turns) {
+                        const mesh::Turn turn = mesh::turnOf(region.triangles[run.triangle], step.width, step.height);
+                        for (u32 i = 0; i < run.count; ++i)
+                            texel[i] = composePixel(texel[i], mesh::turnDirection(sample[i], turn, *turns),
+                                                    CompositionMode::SourceOver);
+                    } else {
+                        for (u32 i = 0; i < run.count; ++i)
+                            texel[i] = composePixel(texel[i], sample[i], CompositionMode::SourceOver);
+                    }
                 }
             }
         }, [&](u64 texels) { ex.work(texels); });

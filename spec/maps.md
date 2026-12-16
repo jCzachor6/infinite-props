@@ -210,15 +210,15 @@ uncovered pixels keep the background, and partial coverage interpolates bytes
 without renormalizing a direction.
 
 With a [host mesh](format.md#37-mesh-region-contracts), a regional draw may
-write the root's value and colour slots. A write there replaces the slot only
-for that draw. When the draw ends, a written slot becomes an image-size layer:
+write any of the root's image slots. A write there replaces the slot only for
+that draw. When the draw ends, a written slot becomes an image-size layer:
 the layer it held before (none: transparent), painted source-over, with the
 written layer drawn on the regional canvas and mapped over the region's texels
 as the canvas is (format §37.3), composited source-over; texels outside the
-region keep the earlier layer. An unwritten slot keeps its earlier layer. A
-write in `draw { }` replaces the slot as without a mesh, so draw blocks
-combine in source order. Normal and anisotropy slots hold directions that a
-region's UV mapping would turn: a regional draw cannot write them.
+region keep the earlier layer. A normal or anisotropy sample is turned with
+its triangle first (§6.1), and the layer is a direction layer. An unwritten
+slot keeps its earlier layer. A write in `draw { }` replaces the slot as
+without a mesh, so draw blocks combine in source order.
 
 A [derived normal image](#91-derived-normal-map) is published only when no
 authored normal image was, and is inserted first, so a normal image is
@@ -228,6 +228,47 @@ Publication is part of result packing. It polls for
 [cancellation](cancellation.md) as the paint does, and a cancellation during
 it fails the generation: no image is published. Slots owned by parts are
 never published; a parent reads them and paints or assigns them.
+
+### 6.1 Turning directions over a region
+
+A direction a regional draw writes lies on its canvas, and a triangle of the
+region carries it into the image as it carries the canvas. Take the
+triangle's corners in index order, the last two swapped when `d` below would
+otherwise be negative: corner `i` lies at atlas pixel `Pi` (format §37.3) and
+has local UV `Li`, on a canvas of `w × h` pixels. In binary64, each operation
+rounded as written:
+
+```
+e1 = P1 - P0                              e2 = P2 - P0
+f1 = ((L1.u - L0.u)*w, (L1.v - L0.v)*h)   f2 = ((L2.u - L0.u)*w, (L2.v - L0.v)*h)
+d   = e1.x*e2.y - e1.y*e2.x
+Kxx = (f1.x*e2.y - f2.x*e1.y) / d         Kxy = (f2.x*e1.x - f1.x*e2.x) / d
+Kyx = (f1.y*e2.y - f2.y*e1.y) / d         Kyy = (f2.y*e1.x - f1.y*e2.x) / d
+```
+
+`K` is the derivative of the triangle's map from atlas pixels to canvas
+pixels, y downward. Each texel's sample (format §37.3) is turned once, before
+it is composited:
+
+1. A sample of zero alpha keeps its bytes, and so does one whose R and G are
+   each 127 or 128: a lean the encoding cannot tell from none.
+2. Otherwise `x = R/127.5 - 1` and `y = G/127.5 - 1`. A normal's lean is a
+   slope and turns with the transpose of `K`, y flipped into pixel axes and
+   back: `tx = Kxx*x - Kyx*y`, `ty = Kyy*y - Kxy*x`. An anisotropy direction
+   lies along the surface and turns with the inverse of `K`: with `s = -1`
+   when `Kxx*Kyy - Kxy*Kyx < 0` and `s = 1` otherwise,
+   `tx = s*(Kyy*x + Kxy*y)` and `ty = s*(Kyx*x + Kxx*y)`.
+3. `t = sqrt(tx*tx + ty*ty)`. When `t` is 0, the canvas triangle being a point
+   or a line across the lean, R and G become 128. Otherwise
+   `m = sqrt(x*x + y*y) / t`, R becomes `byte(tx*m)` and G `byte(ty*m)` of
+   §2: the lean keeps its length.
+4. B and A are kept: a normal keeps its z, an anisotropy direction its
+   strength.
+
+A triangle that scales the canvas evenly and turns or mirrors it gives the R
+and G that [painting a direction layer](#31-painting-a-direction-layer)
+through the same D4 kind gives, except that rule 1 keeps the middle bytes
+where painting complements them.
 
 ## 7. Memory
 

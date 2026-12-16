@@ -116,12 +116,16 @@ only known while running is clamped to 0 to 1.
 
 ## Regions
 
-In an asset with [mesh regions](mesh-regions.md), `draw(region)` may assign the
-maps that hold a value or a colour. Its layer is drawn on the region's canvas
-and mapped over the region alone, in the order of the draw blocks: the rest
-of the map keeps what earlier blocks gave it, while `draw { }` replaces the
-whole map. A regional draw cannot assign `normal` or `anisotropy`, whose
-directions the region's UV mapping would turn.
+In an asset with [mesh regions](mesh-regions.md), `draw(region)` may assign
+any map. Its layer is drawn on the region's canvas and mapped over the region
+alone, in the order of the draw blocks: the rest of the map keeps what
+earlier blocks gave it, while `draw { }` replaces the whole map. The
+directions of `normal` and `anisotropy` turn with each triangle, as they turn
+with a part: paint them as they lie on the canvas, and a lean toward the
+canvas's right edge leans toward wherever the triangle lays that edge in the
+image. Where a triangle stretches or slants the canvas, a normal turns as the
+slope of the stretched relief and an anisotropy direction as a line drawn on
+it; both keep their length.
 
 ## Parts
 

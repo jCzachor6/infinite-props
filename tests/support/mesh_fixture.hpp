@@ -6,6 +6,7 @@
 #include "iprop/VM.hpp"
 #include "iprop/Validator.hpp"
 
+#include <array>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -48,7 +49,9 @@ inline void rejected(const Files& files, std::string_view snippet) {
 }
 
 // A host mesh on a square atlas of `side` pixels. `quad` adds an axis-aligned
-// quad of two triangles whose local UVs span the whole regional canvas.
+// quad of two triangles whose local UVs span the whole regional canvas, or
+// take the local UVs `local` gives its top-left, top-right, bottom-right and
+// bottom-left corners.
 struct HostMesh {
     float side = 32.f;
     std::vector<u32> indices;
@@ -62,13 +65,14 @@ struct HostMesh {
         uvs.insert(uvs.end(), {a, b, c});
         return base / 3;
     }
-    void quad(std::initializer_list<const char*> names, float x0, float y0, float x1, float y1) {
+    void quad(std::initializer_list<const char*> names, float x0, float y0, float x1, float y1,
+              std::array<Vec2, 4> local = {Vec2{0, 0}, Vec2{1, 0}, Vec2{1, 1}, Vec2{0, 1}}) {
         const auto at = [&](float x, float y) { return Vec2{x / side, y / side}; };
         const u32 first = triangle(at(x0, y0), at(x1, y0), at(x1, y1));
         const u32 second = triangle(at(x0, y0), at(x1, y1), at(x0, y1));
         for (const char* name : names) {
-            members[name].push_back({first, {Vec2{0, 0}, Vec2{1, 0}, Vec2{1, 1}}});
-            members[name].push_back({second, {Vec2{0, 0}, Vec2{1, 1}, Vec2{0, 1}}});
+            members[name].push_back({first, {local[0], local[1], local[2]}});
+            members[name].push_back({second, {local[0], local[2], local[3]}});
         }
     }
     void empty(const char* name) { members[name]; }
