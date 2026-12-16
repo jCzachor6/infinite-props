@@ -3494,7 +3494,12 @@ corners are placed at `(u × width, v × height)` atlas pixels of their global
 UVs. A texel belongs to the triangle when its center `(x + 0.5, y + 0.5)` is
 inside it; a center on an edge belongs to the triangle for which that edge is
 a top edge (horizontal, interior below) or a left edge, so a shared edge is
-covered once, whatever the winding. At each covered texel the barycentric
+covered once, whatever the winding. The side of an edge a center lies on MUST
+be computed from the edge's corner with the smaller `x`, or the smaller `y`
+when `x` ties, for both triangles that share the edge: they then read exact
+opposites, and rounding gives no center to both or to neither.
+
+At each covered texel the barycentric
 weights of its center interpolate the corners' local UVs, and the canvas is
 sampled there bilinearly between texel centers, clamped at its borders, with
 colour weighted by alpha; a sample of zero alpha is transparent black. The

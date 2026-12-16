@@ -177,12 +177,21 @@ TexelRange texelRange(const Prepared& triangle, u32 atlasWidth, u32 atlasHeight)
 
 using Weights = std::array<double, 3>;
 
+// The edge function of a→b at `point`. Two triangles walk a shared edge in
+// opposite directions, and the rounded products depend on which end they
+// start from. Starting from the same end for both makes their values exact
+// opposites, so a center within rounding of the edge goes to exactly one.
+double edge(const Vert& a, const Vert& b, const Vert& point) {
+    const bool forward = a.x < b.x || (a.x == b.x && a.y <= b.y);
+    return forward ? cross(a, b, point) : -cross(b, a, point);
+}
+
 // Edge weights at texel (x, y)'s center; false when the fill rule leaves it out.
 bool weigh(const Prepared& triangle, int x, int y, Weights& w) {
     const Vert point{static_cast<double>(x) + 0.5, static_cast<double>(y) + 0.5, 0, 0};
-    w[0] = cross(triangle.v[1], triangle.v[2], point);
-    w[1] = cross(triangle.v[2], triangle.v[0], point);
-    w[2] = cross(triangle.v[0], triangle.v[1], point);
+    w[0] = edge(triangle.v[1], triangle.v[2], point);
+    w[1] = edge(triangle.v[2], triangle.v[0], point);
+    w[2] = edge(triangle.v[0], triangle.v[1], point);
     return accepts(w[0], triangle.v[1], triangle.v[2]) && accepts(w[1], triangle.v[2], triangle.v[0]) &&
            accepts(w[2], triangle.v[0], triangle.v[1]);
 }

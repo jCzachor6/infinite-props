@@ -226,6 +226,36 @@ TEST_CASE("a shared edge is covered once so a translucent sample is not blended 
     for (const Color pixel : atlas.pixels) REQUIRE(pixel == (Color{255, 0, 0, 128}));
 }
 
+TEST_CASE("a center within rounding of a shared edge goes to exactly one triangle", "[mesh]") {
+    // Float UVs on a 512 atlas. The edge a-b passes 2^-40 texels from a texel
+    // center; read from a, the edge function rounds to zero, read from b it
+    // does not. The two triangles must still agree on who owns the center.
+    struct Case {
+        Vec2 a, b, third, fourth;
+        u32 x, y;
+    };
+    const Case cases[]{
+        // Rounding gave this center to neither triangle.
+        {{0x1.e28428p-9f, 0x1.bbd894p-9f}, {0x1.d5ffd6p-4f, 0x1.d1c026p-2f}, {0.5f, 0.25f}, {0.f, 0.5f}, 37, 146},
+        // Rounding gave this center to both.
+        {{0x1.2622fap-9f, 0x1.6c0f62p-1f}, {0x1.aafac6p-3f, 0x1.369d02p-4f}, {0.5f, 0.75f}, {0.f, 0.f}, 57, 190},
+    };
+    Canvas local;
+    local.resize(1, 1);
+    local.at(0, 0) = {255, 0, 0, 128};
+    for (const Case& c : cases) {
+        INFO(c.x << ", " << c.y);
+        const std::vector<u32> indices{0, 1, 2, 3, 4, 5};
+        const std::vector<Vec2> uvs{c.a, c.b, c.third, c.b, c.a, c.fourth};
+        const std::vector<RegionTriangle> both{corner(0, kTl, kTl, kTl), corner(1, kTl, kTl, kTl)};
+        const Region regions[]{Region{"pair", both}};
+        // A center claimed twice is an overlap; one claimed by neither is a hole.
+        const Canvas atlas = mapRegion(Input{indices, uvs, regions}, "pair", local, 512, 512);
+        for (u32 y = c.y - 1; y <= c.y + 1; ++y)
+            for (u32 x = c.x - 1; x <= c.x + 1; ++x) CHECK(atlas.at(x, y) == (Color{255, 0, 0, 128}));
+    }
+}
+
 TEST_CASE("reordering separated triangles does not change the atlas", "[mesh]") {
     Mesh mesh;
     std::vector<RegionTriangle> leftTris;
