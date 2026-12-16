@@ -1,6 +1,6 @@
 # Apple / Swift
 
-A Swift package over C API 0.8 / ABI 0.6 for macOS 12+ and iOS 15+.
+A Swift package over C API 0.9 / ABI 0.6 for macOS 12+ and iOS 15+.
 It provides typed inputs, metadata, owned RGBA/geometry/statistics results,
 structured errors and CGImage, SpriteKit and Metal helpers. It has no game
 dependencies. See the [shared binding contract](../../docs/native-bindings.md).

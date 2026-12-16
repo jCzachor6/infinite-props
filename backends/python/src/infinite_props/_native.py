@@ -1,4 +1,4 @@
-"""C API 0.8 / ABI 0.6. Pointer-bearing records use native alignment."""
+"""C API 0.9 / ABI 0.6. Pointer-bearing records use native alignment."""
 import ctypes as c
 from ctypes.util import find_library
 import os
@@ -211,9 +211,9 @@ class Native:
         # Bits 18-22: part outputs, result resources, execution limits
         # (cancellation), auxiliary images and the derived normal image; bit
         # 24: mesh regions.
-        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 8
+        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 9
                 or info.capabilities & (31 << 18) != 31 << 18 or not info.capabilities & (1 << 24)):
-            raise RuntimeError("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions")
+            raise RuntimeError("Infinite Props requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions")
         for name, args in signatures.items():
             function = getattr(self.library, "iprop_" + name)
             function.argtypes, function.restype = args, u

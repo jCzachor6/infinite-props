@@ -149,7 +149,7 @@ disassemble, render and compare seeds**.
 | [Website build](website/README.md) | [Changelog](CHANGELOG.md) |
 
 **Product 2.0.0 · Source language 2.0.0.** The binary format is unversioned;
-C API 0.8 uses ABI/SONAME 0.6. Nothing limits how long a program runs: a host
+C API 0.9 uses ABI/SONAME 0.6. Nothing limits how long a program runs: a host
 stops a long generation by cancelling it. Coming from 1.1, see
 [migrating from 1.1 to 2.0](docs/language/migration.md).
 

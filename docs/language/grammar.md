@@ -10,7 +10,7 @@ apply after parsing. Strings are only valid as import paths and `.fork` keys aft
 ```ebnf
 program       = { preamble }, (asset | material_file), EOF ;  (* ";" may separate items at every level *)
 preamble      = import | feature ;
-feature       = "enable", identifier, [ ";" ] ;  (* file-local; only "mesh_regions"; before the asset; not in a material file *)
+feature       = "enable", identifier, [ ";" ] ;  (* file-local; only "mesh_regions"; before the asset; not in a material file; the asset then declares at least one region in mesh_input *)
 import        = "import", name, "from", string, [ ";" ] ;
 material_file = material_item, { material_item } ; (* must contain at least one material *)
 material_item = material | palette | asset_constant ;

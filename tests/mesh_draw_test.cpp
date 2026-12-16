@@ -437,6 +437,7 @@ asset t {
     fails(clean, first, 1, "signature differs from the entry");
     fails(clean, second, 2, "two mesh draws name one function");
     fails(clean, mesh + 20, 3, "entry position exceeds the draw count");
+    fails(clean, mesh + 12, 0, "a mesh asset record declares no region");
 
     std::size_t partMesh = 0;
     const auto withPart = expanded(bytesOf({{"root.ips", R"(enable mesh_regions

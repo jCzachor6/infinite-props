@@ -19,7 +19,7 @@ The binary format is unversioned, so operations carry no minimum format version.
 | `c_abi_soversion` | The runtime C library's SOVERSION string from `cmake/CAbi.cmake`, equal to `abi_version` as `major.minor`. Producers emit it; readers validate consistency when present. |
 
 The current values are product `2.0.0`, source language `2.0.0`,
-C header API `0.8` and ABI line/SOVERSION `0.6`. These values are
+C header API `0.9` and ABI line/SOVERSION `0.6`. These values are
 independent: signed source inputs do not introduce a new binary input type.
 The C versions describe the bundled contract without loading the C library;
 query a loaded library with `iprop_library_query` for its actual capabilities.

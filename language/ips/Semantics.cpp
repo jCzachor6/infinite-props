@@ -315,6 +315,14 @@ private:
     }
 
     void checkMeshContract() {
+        // Opting in records a contract the host must honour: it names regions.
+        if (program_.meshRegions && program_.asset.meshRegions.empty())
+            recover([&] {
+                error(program_.meshDirective, program_.asset.hasMeshInput
+                    ? "'input mesh' declares no region; add 'region <name>' for each part of the mesh this asset paints"
+                    : "'enable mesh_regions;' needs an 'input mesh { region <name> }' block; declare the regions "
+                      "this asset paints, or remove the directive");
+            });
         std::set<std::string> names;
         for (const auto& region : program_.asset.meshRegions) {
             if (atLimit()) return;

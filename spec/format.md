@@ -3364,7 +3364,7 @@ resources ([parts](parts.md)) and optional auxiliary images
 Use the typed host APIs; the JSON result of `ipgen` rejects part outputs
 unless the explicit `--omit-part-outputs` preview option omits them.
 
-The bundled C API 0.8 uses ABI/SONAME line 0.6, with earliest compatible
+The bundled C API 0.9 uses ABI/SONAME line 0.6, with earliest compatible
 product 2.0.0. Layouts are stable within the line; capabilities are negotiated
 through sized descriptors, and auxiliary images are reached through their own
 entry points. Generation options and metadata descriptors contain no
@@ -3388,8 +3388,10 @@ See the [C API contract](../docs/c-api-contracts.md),
 ## 37. Mesh region contracts
 
 Section id 12 (`mesh`) is optional. A writer emits it when at least one asset in
-the program opted in with the file-local source directive `enable mesh_regions`.
-A program that did not opt in has no `mesh` section and no mesh capability.
+the program opted in with the file-local source directive `enable mesh_regions`;
+a compiler rejects a file that opts in without declaring a region in its
+asset's `input mesh`, so every asset record has at least one region. A program
+that did not opt in has no `mesh` section and no mesh capability.
 The capability is this section. Writers MUST NOT record it only in the eight
 reserved `meta` bytes at offset 16, which readers ignore. The section carries
 no mesh, indices or UVs; the host supplies them at generation (§37.1).
@@ -3405,7 +3407,7 @@ An asset record:
 | Size | Field |
 | ---- | ----- |
 | 4 | asset path — string index. The empty string is the root. Any other path MUST name a part instance |
-| 4 | `regionCount` |
+| 4 | `regionCount` — at least 1 |
 | 4 | `drawCount` — `0` for a part |
 | 4 | `entryPosition` — how many draw records run before the entry function, `0`…`drawCount` |
 | — | region records, in source order |

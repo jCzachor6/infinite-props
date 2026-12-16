@@ -36,13 +36,13 @@ extern "C" {
 #endif
 
 /* Header API feature version, independent of the product/file versions.
- * API 0.8 uses ABI line 0.6. Declarations, enum values, layouts and
+ * API 0.9 uses ABI line 0.6. Declarations, enum values, layouts and
  * ownership cannot change in an additive API release. Later APIs add
  * symbols and separate sized descriptors; they do not append fields to
  * these structs. See docs/c-api-abi.md for the policy.
  * These macros describe this header, not a loaded library's capabilities. */
 #define IPROP_API_VERSION_MAJOR 0
-#define IPROP_API_VERSION_MINOR 8
+#define IPROP_API_VERSION_MINOR 9
 
 /* Opaque handles. */
 typedef struct iprop_program iprop_program; /* a loaded, validated .iprop */
@@ -1080,14 +1080,14 @@ IPROP_API iprop_status_ex iprop_generate_derived_normal(const iprop_program* pro
     const iprop_execution_limits_ex* limits, const iprop_derived_normal_ex* derived,
     iprop_result** out_result, iprop_error_ex* error);
 
-/* IPROP_CAP_MESH_REGIONS (spec format §37). A program whose root file
+/* API 0.9, IPROP_CAP_MESH_REGIONS (spec format §37). A program whose root file
  * starts with `enable mesh_regions` paints the regions its `input mesh`
  * names on a host mesh: each `draw(region)` draws on a canvas of its own
  * that is mapped into the image through the region's triangles, and the
  * image is the atlas the mesh's global UVs address. program_mesh_* describe
  * the root's contract, so a host can see what to supply before generating:
- * has_contract is 1 when the root opted in (its region list may be empty)
- * and 0 otherwise, regions
+ * has_contract is 1 when the root opted in, with at least one region, and
+ * 0 otherwise, regions
  * and draws are in source order, a draw names its region by index, and a
  * draw's width and height are both zero when it takes the image's size.
  * Descriptors follow the sized policy of the auxiliary image descriptors;

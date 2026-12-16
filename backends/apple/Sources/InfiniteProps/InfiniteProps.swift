@@ -179,13 +179,13 @@ private func requireRuntime() throws {
     // Bits 18-22: part outputs, result resources, execution limits
     // (cancellation), auxiliary images and the derived normal image; bit 24:
     // mesh regions.
-    guard library.api_major == 0, library.api_minor >= 8,
+    guard library.api_major == 0, library.api_minor >= 9,
           library.abi_major == 0, library.abi_minor == 6,
           library.capabilities & (UInt64(31) << 18) == UInt64(31) << 18,
           library.capabilities & (UInt64(1) << 24) != 0 else {
         throw IpropError(status: 4, reason: 4000, stage: 0, byteOffset: 0,
             locationFlags: 0, offsetSpace: 0, functionIndex: 0, pc: 0, debugLine: 0,
-            message: "InfiniteProps requires C API 0.8 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions", messageTruncated: false)
+            message: "InfiniteProps requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions", messageTruncated: false)
     }
 }
 

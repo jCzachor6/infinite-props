@@ -78,22 +78,29 @@ const char* kPart = R"(asset piece { size 4x4 draw {} })";
 TEST_CASE("mesh_regions is a file-local preamble directive", "[mesh-stage2]") {
     expectFailure({{"root.ips", "asset t { size 4x4 }"}}, "missing 'draw");
     CHECK(accepted({{"root.ips", "asset t { size 4x4 draw {} }"}}).mesh.present == false);
-    CHECK(accepted({{"root.ips", "enable mesh_regions;\nasset t { size 4x4 draw {} }"}}).mesh.present);
+    CHECK(accepted({{"root.ips", "enable mesh_regions;\nasset t { size 4x4 input mesh { region face } draw {} }"}}).mesh.present);
+    // Opting in promises regions: the directive alone, or an empty block, is an error.
+    expectFailure({{"root.ips", "enable mesh_regions;\nasset t { size 4x4 draw {} }"}},
+                  "'enable mesh_regions;' needs an 'input mesh { region <name> }' block");
+    expectFailure({{"root.ips", "enable mesh_regions;\nasset t { size 4x4 input mesh { } draw {} }"}},
+                  "'input mesh' declares no region");
+    expectFailure({{"root.ips", "import piece from \"part.ips\"\nasset t { size 4x4 draw { piece.draw(seed, at = {0, 0}) } }"},
+                   {"part.ips", "enable mesh_regions;\nasset piece { size 4x4 draw {} }"}}, "part.ips");
 
     const auto commented = accepted({{"root.ips",
-        "\n  /* lead */\n// note\nenable mesh_regions\nasset t { size 4x4 draw {} }\n"}});
+        "\n  /* lead */\n// note\nenable mesh_regions\nasset t { size 4x4 input mesh { region face } draw {} }\n"}});
     CHECK(commented.mesh.present);
     CHECK(commented.mesh.assets.size() == 1);
     CHECK(commented.mesh.assets[0].path.empty());
 
     const auto before = accepted({
-        {"root.ips", "enable mesh_regions;\nimport piece from \"part.ips\"\nasset t { size 4x4 draw { piece.draw(seed, at = {0, 0}) } }"},
+        {"root.ips", "enable mesh_regions;\nimport piece from \"part.ips\"\nasset t { size 4x4 input mesh { region face } draw { piece.draw(seed, at = {0, 0}) } }"},
         {"part.ips", kPart}});
     CHECK(before.mesh.assets.size() == 1);
     CHECK(before.mesh.assets[0].path.empty());
 
     const auto after = accepted({
-        {"root.ips", "import piece from \"part.ips\"\nenable mesh_regions;\nasset t { size 4x4 draw { piece.draw(seed, at = {0, 0}) } }"},
+        {"root.ips", "import piece from \"part.ips\"\nenable mesh_regions;\nasset t { size 4x4 input mesh { region face } draw { piece.draw(seed, at = {0, 0}) } }"},
         {"part.ips", kPart}});
     CHECK(after.mesh.assets.size() == 1);
     CHECK(after.mesh.assets[0].path.empty());
@@ -116,11 +123,11 @@ TEST_CASE("mesh_regions is a file-local preamble directive", "[mesh-stage2]") {
 
 TEST_CASE("mesh_regions does not cross an import", "[mesh-stage2]") {
     expectFailure({
-        {"root.ips", "enable mesh_regions;\nimport hair from \"hair.ips\"\nasset t { size 4x4 draw { hair.draw(seed, at = {0, 0}) } }"},
+        {"root.ips", "enable mesh_regions;\nimport hair from \"hair.ips\"\nasset t { size 4x4 input mesh { region face } draw { hair.draw(seed, at = {0, 0}) } }"},
         {"hair.ips", "asset hair { size 4x4 input mesh { region head; } draw {} }"}},
         "mesh_regions");
     const auto parentLeak = compile({
-        {"root.ips", "enable mesh_regions;\nimport hair from \"hair.ips\"\nasset t { size 4x4 draw { hair.draw(seed, at = {0, 0}) } }"},
+        {"root.ips", "enable mesh_regions;\nimport hair from \"hair.ips\"\nasset t { size 4x4 input mesh { region face } draw { hair.draw(seed, at = {0, 0}) } }"},
         {"hair.ips", "asset hair { size 4x4 input mesh { region head; } draw {} }"}});
     CHECK(messages(parentLeak).find("hair.ips") != std::string::npos);
 

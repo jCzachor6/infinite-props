@@ -1,4 +1,4 @@
-# C API 0.8 and ABI line 0.6
+# C API 0.9 and ABI line 0.6
 
 Product 2.0.0 uses C ABI line 0.6; the earliest compatible product is 2.0.0.
 Clients build with the current header. No adapter library or compatibility
@@ -12,7 +12,7 @@ have prefix/tail canaries and complete-field reads and writes.
 The shared library uses SOVERSION/install identity 0.6. Windows uses the DLL
 name `ipropc-0.6.dll`; imported CMake targets resolve the current artifact.
 Package version selection rejects product requests before 2.0.0. Runtime
-queries report API 0.8 and ABI 0.6 independently; the file format is
+queries report API 0.9 and ABI 0.6 independently; the file format is
 unversioned, so the library's format fields are reserved zeros.
 
 Capability bits advertise the feature groups beyond the legacy entries.

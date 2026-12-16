@@ -48,6 +48,7 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
         if (pathIndex >= file.pool.strings.size()) bad(reader, "mesh asset path is outside the string pool");
         MeshAssetContract asset;
         asset.path = file.pool.strings[pathIndex];
+        if (regionCount == 0) bad(reader, "a mesh asset record declares no region");
         if (!asset.path.empty() && drawCount != 0) bad(reader, "only the root asset has regional draws");
         if (u64{regionCount} * 8 + u64{drawCount} * 16 > reader.remaining())
             bad(reader, "mesh region or draw count exceeds the section");

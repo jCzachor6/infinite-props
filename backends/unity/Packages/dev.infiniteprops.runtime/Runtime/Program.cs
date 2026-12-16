@@ -224,9 +224,9 @@ namespace InfiniteProps
                 // Bits 18-22: part outputs, result resources, execution limits
                 // (cancellation), auxiliary images and the derived normal image;
                 // bit 24: mesh regions.
-                if (library.ApiMajor != 0 || library.ApiMinor < 8 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
+                if (library.ApiMajor != 0 || library.ApiMinor < 9 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
                     (library.Capabilities & (31UL << 18)) != (31UL << 18) || (library.Capabilities & (1UL << 24)) == 0)
-                    throw new NotSupportedException("Infinite Props requires C API 0.8 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions");
+                    throw new NotSupportedException("Infinite Props requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions");
                 IntPtr pointer;
                 error.Check(Native.iprop_program_load_ex(bytes.Length == 0 ? new byte[1] : bytes,
                     (ulong)bytes.LongLength, out pointer, ref error.Value));

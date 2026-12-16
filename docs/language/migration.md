@@ -41,12 +41,12 @@ longer occur. 3016 still reports a cancelled generation.
 
 ## Hosts
 
-Rebuild against C API 0.8. The library is `libipropc.so.0.6`,
+Rebuild against C API 0.9. The library is `libipropc.so.0.6`,
 `libipropc.0.6.dylib` or `ipropc-0.6.dll`, and CMake finds it with
 `find_package(iprop 2.0 CONFIG REQUIRED)`. A 2.0 wrapper refuses a 0.7 library
 when it loads.
 
-| C API 0.7 | C API 0.8 |
+| C API 0.7 | C API 0.9 |
 | --- | --- |
 | `iprop_meta.fuel`, `iprop_program_info_ex` fuel fields | Removed |
 | `iprop_result_stats_ex` fuel fields | Removed; image bytes and output elements remain |

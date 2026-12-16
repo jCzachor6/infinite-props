@@ -132,9 +132,9 @@ JNI_METHOD(jlong, load)(JNIEnv* env, jobject, jbyteArray data) {
         f.check(iprop_library_query_ex(&library, &f.error));
         const std::uint64_t required = IPROP_CAP_PART_OUTPUTS | IPROP_CAP_RESULT_RESOURCES | IPROP_CAP_EXECUTION_LIMITS |
             IPROP_CAP_AUX_IMAGES | IPROP_CAP_DERIVED_NORMAL | IPROP_CAP_MESH_REGIONS;
-        if (library.api_major != 0 || library.api_minor < 8 || library.abi_major != 0 || library.abi_minor != 6 ||
+        if (library.api_major != 0 || library.api_minor < 9 || library.abi_major != 0 || library.abi_minor != 6 ||
             (library.capabilities & required) != required)
-            throw std::invalid_argument("C API 0.8 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions required");
+            throw std::invalid_argument("C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions required");
         auto owner = std::make_unique<Context>();
         const auto count = env->GetArrayLength(data);
         std::vector<std::uint8_t> buffer(static_cast<std::size_t>(count) + 1);

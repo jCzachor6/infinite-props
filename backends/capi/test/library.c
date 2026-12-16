@@ -34,7 +34,7 @@ int main(void) {
     CHECK(info.product_major == IPROP_TEST_PRODUCT_MAJOR);
     CHECK(info.product_minor == IPROP_TEST_PRODUCT_MINOR);
     CHECK(info.product_patch == IPROP_TEST_PRODUCT_PATCH);
-    CHECK(info.api_major == 0 && info.api_minor == 8);
+    CHECK(info.api_major == 0 && info.api_minor == 9);
     CHECK(info.abi_major == 0 && info.abi_minor == 6);
     /* The file format is unversioned: these fields are reserved zeros. */
     CHECK(info.format_major == 0 && info.format_minor_min == 0 && info.format_minor_max == 0);

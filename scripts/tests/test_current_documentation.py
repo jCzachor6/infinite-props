@@ -69,7 +69,7 @@ class CurrentDocumentationTest(unittest.TestCase):
         release = metadata(ROOT, "v" + self.product)
         self.assertEqual(release["product_version"], "2.0.0")
         self.assertEqual(release["language_version"], "2.0.0")
-        self.assertEqual(release["c_api_version"], "0.8")
+        self.assertEqual(release["c_api_version"], "0.9")
         self.assertEqual(release["c_abi_soversion"], "0.6")
         # The handbook and the export contracts name the versions they describe.
         for name in ("docs/language/index.md", "docs/export-contracts.md"):
