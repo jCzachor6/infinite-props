@@ -604,6 +604,63 @@ asset t {
                       ContainsSubstring("generation data exceeds 64 MiB"));
 }
 
+TEST_CASE("a regional canvas of a stated size is generation data", "[mesh-stage4]") {
+    // The host chooses the image's size and the program the size of a sized
+    // canvas, so a sized canvas is charged to the 64 MiB cap while its draw
+    // runs, four bytes a pixel like a part's canvas: 4096 x 4096 is the cap.
+    HostMesh host;
+    host.side = 8.f;
+    host.quad({"all"}, 0, 0, 8, 8);
+    const auto input = host.input();
+    const auto program = [](const std::string& draws) {
+        return bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 8x8\n  input mesh { region all }\n" +
+                                         draws + "}\n"}});
+    };
+    const auto sized = [](u32 width, u32 height, const std::string& body = "") {
+        return "  draw(all, width = " + std::to_string(width) + ", height = " + std::to_string(height) + ") { " +
+               body + "}\n";
+    };
+    const auto refused = ContainsSubstring("generation data exceeds 64 MiB");
+
+    // A canvas of exactly the cap fits and one more row does not. The charge
+    // ends with the draw: a second canvas of the cap's size fits after it.
+    // The image's first texel samples the canvas around (255.5, 255.5).
+    const std::string mark = "rect(250, 250, 12, 12, #ff0000) ";
+    CHECK(generate(program(sized(4096, 4096, mark) + sized(4096, 4096)), &input).at(0, 0) == kRed);
+    CHECK_THROWS_WITH(generate(program(sized(4096, 4097)), &input), refused);
+    // The largest canvas a draw can state, 1 GiB, is refused unallocated.
+    CHECK_THROWS_WITH(generate(program(sized(16384, 16384)), &input), refused);
+
+    // A capture has its canvas's size and shares the cap with it: beside a
+    // 2048 x 2048 canvas, 16 MiB, two fit and a third does not. On a canvas
+    // of the image's size, which is not charged, the three fit.
+    const auto captures = [](int count) {
+        std::string body;
+        for (int i = 0; i < count; ++i)
+            body += "layer l" + std::to_string(i) + "(alpha = surface.source_over) { pixel(0, 0, #ffffff) } ";
+        return body;
+    };
+    CHECK_NOTHROW(generate(program(sized(2048, 2048, captures(2))), &input));
+    CHECK_THROWS_WITH(generate(program(sized(2048, 2048, captures(3))), &input), refused);
+    CHECK_NOTHROW(generate(program("  draw(all) { " + captures(3) + "}\n"), &input, 7, 2048));
+
+    // The refusal is reported at the draw that states the canvas, not where
+    // the draw before it ended.
+    const auto file = loadFile(program(sized(8, 8, mark) + sized(16384, 16384)));
+    validate(file);
+    GenerationInputs inputs;
+    inputs.mesh = &input;
+    VM vm(file, inputs);
+    try {
+        vm.run();
+        FAIL("the canvas was not refused");
+    } catch (const Trap& error) {
+        CHECK(error.reason == ErrorReason::OutOfMemory);
+        CHECK(error.location.functionIndex == file.mesh.assets.at(0).draws.at(1).function);
+        CHECK(error.location.pc == 0);
+    }
+}
+
 TEST_CASE("one regional draw writing several maps equals a draw for each map", "[mesh-stage4]") {
     // A regional draw paints the image and every map it assigned in one scan
     // of the region. Here the same maps are written by one draw, and by one

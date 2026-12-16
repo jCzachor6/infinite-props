@@ -326,6 +326,7 @@ struct DrawStep {
     bool entry = true;
     u32 function = 0;
     u32 region = 0; // index into VM::Impl::regions
+    bool sized = false; // the draw states its canvas size
     u32 width = 0;
     u32 height = 0;
     Vec2 scale{};
@@ -580,9 +581,10 @@ void VM::planDraws(const LoadedFile& file, const GenerationInputs& inputs, u32 t
         step.region = found->second;
         // A sized canvas is its own coordinate space; otherwise the canvas is
         // the image's size in the asset's coordinates.
+        step.sized = draw.width.has_value();
         step.width = draw.width.value_or(targetW);
         step.height = draw.height.value_or(targetH);
-        step.scale = draw.width ? Vec2{1.f, 1.f}
+        step.scale = step.sized ? Vec2{1.f, 1.f}
                                 : Vec2{static_cast<f32>(targetW) / static_cast<f32>(file.meta.sizeX),
                                        static_cast<f32>(targetH) / static_cast<f32>(file.meta.sizeY)};
         step.stream = detail::regionalStream(inputs.seed, draw.region, ordinal);
@@ -676,13 +678,26 @@ void VM::run() {
 // A regional draw paints a fresh canvas in the image's composition mode, as a
 // part does; the mapper then composites its samples into the image like a
 // part's pixels, and the layers the draw assigned to maps into those maps, in
-// one scan of the region. The canvas stands in for the image while the draw
-// runs and, like the image, is not generation data; its sides are capped as
-// the image's.
+// one scan of the region. A canvas of the image's size stands in for the
+// image while the draw runs and, like the image, is not generation data. A
+// canvas whose size the draw states is the program's choice, not the host's:
+// it is generation data like a part's canvas, charged while the draw runs.
 void VM::runRegionalDraw(const DrawStep& step) {
     detail::Execution& ex = impl_->ex;
     const auto& fn = ex.file.code.functions[step.function];
-    RenderTarget local = RenderTarget::create(step.width, step.height, step.scale, ex.target.mode, ex.workMeter.get());
+    // Nothing of the draw has run yet: what fails before its first
+    // instruction is reported there, not where the draw before it ended.
+    ex.activeInstruction = ErrorLocation::instruction(fn.fileOffset, step.function, 0);
+    std::shared_ptr<SurfaceBuffer> buffer;
+    if (step.sized) {
+        const u64 bytes = static_cast<u64>(step.width) * step.height * sizeof(Color);
+        ex.allocateResource(bytes);
+        buffer = ex.resources.makeSurface(bytes);
+    } else {
+        buffer = std::make_shared<SurfaceBuffer>();
+    }
+    RenderTarget local = RenderTarget::create(std::move(buffer), step.width, step.height, step.scale,
+        ex.target.mode, ex.workMeter.get());
     RenderTarget image = std::move(ex.target);
     ex.target = std::move(local);
 

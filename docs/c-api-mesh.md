@@ -14,8 +14,11 @@ rules. `IPROP_CAP_MESH_REGIONS` (bit 24) advertises everything below.
 has whenever it opted in, and how many regions and draws it has. `iprop_program_mesh_region_get` reports a
 region's name and whether it is optional, and `iprop_program_mesh_draw_get` a
 draw's region index and canvas size, both in source order. A width and height
-of zero mean the draw takes the image's size. Names are byte-counted UTF-8
-borrowed from the program.
+of zero mean the draw takes the image's size. A canvas of a stated size
+counts toward the program's 64 MiB of generation data, four bytes a pixel: a
+draw that states more than is left fails when it is reached, as
+`IPROP_EX_E_TRAP` with `IPROP_REASON_OUT_OF_MEMORY`. Names are byte-counted
+UTF-8 borrowed from the program.
 
 ## Generating through a mesh
 

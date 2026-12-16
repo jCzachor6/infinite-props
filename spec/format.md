@@ -3457,8 +3457,11 @@ A regional draw runs its function in a fresh frame with the generation's input
 values as its parameters, on a fresh transparent canvas. A record with a size
 gives a canvas of that many pixels whose coordinates span them (raster scale
 1). Without one the canvas has the generation's canvas size and the asset's
-coordinates, at the image's raster scale. Its composition mode is the image's,
-as for a part's canvas (§10). It sees nothing drawn before it: blending and
+coordinates, at the image's raster scale. A canvas with a stated size charges
+four bytes per pixel to the generation arena before allocation, as a part's
+canvas does (§24.1), and releases the charge when the draw has been mapped; a
+canvas without one is root storage like the image, outside that limit (§14).
+Its composition mode is the image's, as for a part's canvas (§10). It sees nothing drawn before it: blending and
 `weather` read only its own canvas. Its initial seed
 (`seed.initial`) is the generation seed, and its stream starts at
 
