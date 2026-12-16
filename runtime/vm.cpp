@@ -365,17 +365,8 @@ bool unplaced(const SurfaceMapping& mapping) { return mapping.transform.kind() =
 mesh::Source layerOnCanvas(const LayerValue& layer, u32 width, u32 height, std::function<Color(u32, u32)>& placed) {
     const Canvas& raster = layer.buffer->raster;
     if (unplaced(layer.mapping) && raster.width == width && raster.height == height) return {&raster, nullptr};
-    // The turned layer covers `extent` on the canvas from its origin; a canvas
-    // pixel there comes from the layer pixel the turn maps onto it.
-    const D4Transform turn = layer.mapping.transform;
-    const RasterPoint size{static_cast<i32>(raster.width), static_cast<i32>(raster.height)};
-    const RasterPoint extent = turn.mapExtent(size);
-    placed = [&raster, origin = layer.mapping.origin, back = turn.inverse(), extent](u32 x, u32 y) {
-        const i64 px = static_cast<i64>(x) - origin.x;
-        const i64 py = static_cast<i64>(y) - origin.y;
-        if (px < 0 || py < 0 || px >= extent.x || py >= extent.y) return Color{};
-        const RasterPoint from = back.mapPixel({static_cast<i32>(px), static_cast<i32>(py)}, extent);
-        const Color pixel = raster.at(static_cast<u32>(from.x), static_cast<u32>(from.y));
+    placed = [pixels = LayerPixels(layer)](u32 x, u32 y) {
+        const Color pixel = pixels.at(x, y);
         return pixel.a == 0 ? Color{} : pixel;
     };
     return {nullptr, &placed};
