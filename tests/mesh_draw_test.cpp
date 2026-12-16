@@ -594,36 +594,55 @@ asset t {
     }
 }
 
-TEST_CASE("a placed or smaller layer is drawn flat before it is mapped", "[mesh-stage4]") {
-    // A 4x4 part placed at (5, 7) on a 16x16 canvas: its layer is neither
-    // unplaced nor of the canvas's size, so it is painted flat first. Through
-    // an identity quad the map matches the same body in draw { }.
-    const auto files = [](const std::string& draw) {
+TEST_CASE("a placed, turned or smaller layer is mapped where it lies on the canvas", "[mesh-stage4]") {
+    // A 4x3 part placed on a 16x16 canvas in each of the eight turns: its
+    // layer is neither unplaced nor of the canvas's size. It holds opaque,
+    // translucent and transparent pixels, and partly leaves the canvas when
+    // placed at a corner. Through an identity quad the map matches the same
+    // body in draw { }, which paints the layer flat.
+    const auto files = [](const std::string& draw, int x, int y, int rot, int mirror) {
         return bytesOf({{"root.ips", std::string("import tile from \"tile.ips\"\n") +
                              (draw == "draw" ? "" : "enable mesh_regions\n") + "asset t {\n  size 16x16\n"
                              "  output roughness rough\n" + (draw == "draw" ? "" : "  input mesh { region all }\n") +
-                             "  " + draw + " { tile.draw(seed, at = {5, 7}) rough = tile.outputs.finish }\n}\n"},
-                        {"tile.ips", R"(asset tile {
-  size 4x4
-  output roughness finish
-  draw { layer f(alpha = surface.source_over) { rect(0, 0, 4, 4, #303030) rect(1, 1, 2, 1, #90909080) } finish = f }
-})"}});
+                             "  " + draw + " { tile.draw(seed, at = {" + std::to_string(x) + ", " + std::to_string(y) +
+                             "}, rot = " + std::to_string(rot) + ", mirror_x = " + std::to_string(mirror) +
+                             ") rough = tile.outputs.finish }\n}\n"},
+                        {"tile.ips", "asset tile {\n  size 4x3\n  output roughness finish\n  draw { "
+                                     "layer f(alpha = surface.source_over) { rect(0, 0, 3, 3, #303030) "
+                                     "rect(2, 1, 2, 1, #90909080) pixel(3, 0, #f0f0f0) } finish = f }\n}\n"}});
     };
     HostMesh host;
     host.side = 16.f;
     host.quad({"all"}, 0, 0, 16, 16);
     const auto input = host.input();
-    for (const u32 size : {0u, 32u}) {
-        INFO("size " << size);
-        const auto mapped = generateAll(files("draw(all)"), &input, 7, size);
-        const auto drawn = generateAll(files("draw"), nullptr, 7, size);
-        const auto* left = imageOf(mapped, AuxImageKind::Roughness);
-        const auto* right = imageOf(drawn, AuxImageKind::Roughness);
-        REQUIRE(left);
-        REQUIRE(right);
-        CHECK(left->image.pixels == right->image.pixels);
-        CHECK(left->image.at(size ? 10 : 5, size ? 14 : 7) == (Color{0x30, 0x30, 0x30, 255}));
-    }
+    std::vector<std::vector<Color>> turns;
+    for (const auto& [x, y] : {std::pair{5, 7}, std::pair{-2, -1}, std::pair{14, 15}})
+        for (const int rot : {0, 90, 180, 270})
+            for (const int mirror : {0, 1})
+                for (const u32 size : {0u, 32u}) {
+                    INFO("at " << x << ", " << y << ", rot " << rot << ", mirror " << mirror << ", size " << size);
+                    const auto mapped = generateAll(files("draw(all)", x, y, rot, mirror), &input, 7, size);
+                    const auto drawn = generateAll(files("draw", x, y, rot, mirror), nullptr, 7, size);
+                    const auto* left = imageOf(mapped, AuxImageKind::Roughness);
+                    const auto* right = imageOf(drawn, AuxImageKind::Roughness);
+                    REQUIRE(left);
+                    REQUIRE(right);
+                    CHECK(left->image.pixels == right->image.pixels);
+                    if (size == 0 && x == 5) turns.push_back(left->image.pixels);
+                }
+    // The eight maps differ from one another: every turn was really made.
+    REQUIRE(turns.size() == 8);
+    for (std::size_t i = 0; i < turns.size(); ++i)
+        for (std::size_t j = i + 1; j < turns.size(); ++j) CHECK(turns[i] != turns[j]);
+    // Unturned at (5, 7): the opaque corner, the translucent pixel over the
+    // map's white ground, and the ground where the layer is transparent.
+    const auto plain = generateAll(files("draw(all)", 5, 7, 0, 0), &input);
+    const auto& rough = imageOf(plain, AuxImageKind::Roughness)->image;
+    CHECK(rough.at(5, 7) == (Color{0x30, 0x30, 0x30, 255}));
+    CHECK(rough.at(8, 7) == (Color{0xf0, 0xf0, 0xf0, 255}));
+    CHECK(rough.at(8, 8) != (Color{0x90, 0x90, 0x90, 255}));
+    CHECK(rough.at(8, 8) != rough.at(8, 9));
+    CHECK(rough.at(8, 9) == rough.at(4, 7));
 }
 
 TEST_CASE("a regional draw repaints a map in place unless a value shares it", "[mesh-stage4]") {

@@ -69,6 +69,22 @@ TEST_CASE("source-over of an opaque or a transparent source equals the general a
     CHECK(same);
 }
 
+TEST_CASE("source-over onto a clear pixel gives the source as it is stored", "[source-over]") {
+    // A layer painted onto a clear canvas is its own pixels, whatever their
+    // alpha; only a transparent pixel loses its hidden RGB. Reading a placed
+    // layer where it lies, instead of painting it flat first, relies on this.
+    bool same = true;
+    for (unsigned alpha = 0; alpha < 256; ++alpha)
+        for (unsigned s = 0; s < 256; ++s)
+            for (const unsigned hidden : {0u, 77u, 255u}) {
+                const Color src{static_cast<u8>(s), static_cast<u8>(s ^ 0xa5), static_cast<u8>(255 - s),
+                                static_cast<u8>(alpha)};
+                const Color clear{static_cast<u8>(hidden), static_cast<u8>(hidden), static_cast<u8>(hidden), 0};
+                same = same && composePixel(clear, src, CompositionMode::SourceOver) == (alpha == 0 ? Color{} : src);
+            }
+    CHECK(same);
+}
+
 TEST_CASE("source-over captures round each draw and paint without changing root defaults", "[source-over]") {
     const std::string source = R"(asset t{size 6x1
       echo(image:layer)->layer{return image}

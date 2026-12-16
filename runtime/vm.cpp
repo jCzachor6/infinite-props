@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -354,17 +355,42 @@ namespace {
 
 bool unplaced(const SurfaceMapping& mapping) { return mapping.transform.kind() == 0 && mapping.origin == RasterPoint{}; }
 
+// The pixels of a `width` x `height` canvas on which `layer` lies where its
+// placement puts it, for the mapper to sample: the layer painted flat onto a
+// clear canvas, without making that canvas. The canvas is transparent black
+// outside the layer and where the layer is transparent; source-over onto a
+// clear pixel leaves every other pixel as it is stored. An unplaced layer of
+// the canvas's size is read as it is; `placed` holds the reader of any other.
+// The layer holds colours: a map a regional draw writes takes no directions.
+mesh::Source layerOnCanvas(const LayerValue& layer, u32 width, u32 height, std::function<Color(u32, u32)>& placed) {
+    const Canvas& raster = layer.buffer->raster;
+    if (unplaced(layer.mapping) && raster.width == width && raster.height == height) return {&raster, nullptr};
+    // The turned layer covers `extent` on the canvas from its origin; a canvas
+    // pixel there comes from the layer pixel the turn maps onto it.
+    const D4Transform turn = layer.mapping.transform;
+    const RasterPoint size{static_cast<i32>(raster.width), static_cast<i32>(raster.height)};
+    const RasterPoint extent = turn.mapExtent(size);
+    placed = [&raster, origin = layer.mapping.origin, back = turn.inverse(), extent](u32 x, u32 y) {
+        const i64 px = static_cast<i64>(x) - origin.x;
+        const i64 py = static_cast<i64>(y) - origin.y;
+        if (px < 0 || py < 0 || px >= extent.x || py >= extent.y) return Color{};
+        const RasterPoint from = back.mapPixel({static_cast<i32>(px), static_cast<i32>(py)}, extent);
+        const Color pixel = raster.at(static_cast<u32>(from.x), static_cast<u32>(from.y));
+        return pixel.a == 0 ? Color{} : pixel;
+    };
+    return {nullptr, &placed};
+}
+
 // What a map holds after a regional draw assigned it `assigned`: the image-size
 // map it held, with `assigned` drawn on the region's canvas of `width` x
 // `height` and mapped over that region's texels. Texels outside the region
 // keep their value. An unplaced, image-size map that no program value shares
 // is painted in place, so a map costs one image surface however many draws
 // paint it; any other is copied into a new one first: the draw's own canvas
-// when `spare` still holds it, else a charged surface. An unplaced layer of
-// the canvas's size is sampled as it is: painting it flat onto transparent
-// first would give the same samples.
+// when `spare` still holds it, else a charged surface. The assigned layer is
+// sampled where it lies on the canvas.
 LayerValue mapRegionalLayer(detail::Execution& ex, LayerValue held, const LayerValue& assigned,
-                            const mesh::PreparedRegion& region, u32 width, u32 height, Vec2 scale,
+                            const mesh::PreparedRegion& region, u32 width, u32 height,
                             std::shared_ptr<SurfaceBuffer>& spare) {
     const Canvas& image = ex.canvas();
     std::shared_ptr<SurfaceBuffer> map;
@@ -390,16 +416,8 @@ LayerValue mapRegionalLayer(detail::Execution& ex, LayerValue held, const LayerV
         if (held.buffer) detail::paintFlat(ex, map, held);
     }
     held = {};
-    std::shared_ptr<const SurfaceBuffer> source = assigned.buffer;
-    if (!unplaced(assigned.mapping) || source->raster.width != width || source->raster.height != height) {
-        const u64 localBytes = surfaceBytes(width, height);
-        ex.allocateResource(localBytes);
-        auto flat = RenderTarget::create(ex.resources.makeSurface(localBytes), width, height, scale,
-            CompositionMode::SourceOver, ex.workMeter.get()).buffer;
-        detail::paintFlat(ex, flat, assigned);
-        source = std::move(flat);
-    }
-    const mesh::Source sampled{&source->raster, nullptr};
+    std::function<Color(u32, u32)> placed;
+    const mesh::Source sampled = layerOnCanvas(assigned, width, height, placed);
     mesh::paintRegionRuns(region, width, height, std::span<const mesh::Source>(&sampled, 1),
         [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
             for (const mesh::Run& run : runs) {
@@ -747,7 +765,7 @@ void VM::runRegionalDraw(const DrawStep& step) {
         LayerValue assigned = std::get<LayerValue>(std::exchange(ex.resourceSlots[index], Value(LayerValue{})));
         if (!assigned.buffer) ex.resourceSlots[index] = std::move(held);
         else ex.resourceSlots[index] = mapRegionalLayer(ex, std::get<LayerValue>(std::move(held)), assigned, region,
-                                                        step.width, step.height, step.scale, spare);
+                                                        step.width, step.height, spare);
     }
 }
 
