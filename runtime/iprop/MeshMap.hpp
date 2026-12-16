@@ -62,6 +62,8 @@ struct PreparedRegion {
 
 using Work = std::function<void(u64 texels)>;
 using Paint = std::function<void(u32 x, u32 y, Color sample)>;
+// Samples of neighbouring texels in one row: texel (x + i, y) gets samples[i].
+using PaintRun = std::function<void(u32 x, u32 y, std::span<const Color> samples)>;
 
 // Checks the whole mapping: buffer lengths, finite UVs in [0, 1], unique
 // region names, triangle indices, and no triangle twice in one region.
@@ -75,13 +77,18 @@ PreparedRegion prepareRegion(const Input& input, const Region& region, u32 atlas
 
 // Rejects two different triangles of `regions` that cover one atlas texel. A
 // triangle in several regions counts once. One bit per atlas texel; `work`
-// hears each scanned row.
+// hears each row of every triangle's bounding box.
 void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work = {});
 
 // Samples `local` at every atlas texel the region covers, once each, and hands
-// the sample to `paint` in region and row order. `work` is charged with every
-// scanned row's texels, covered or not, as checkOverlaps charges them.
+// the sample to `paint` in region and row order. `work` is charged with each
+// row of every triangle's bounding box, covered or not, as checkOverlaps
+// charges them.
 void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work = {});
+
+// The same samples in the same order, handed over a run of a row at a time.
+void paintRegionRuns(const PreparedRegion& region, const Canvas& local, const PaintRun& paint,
+                     const Work& work = {});
 
 // Rasterize `regionName` from `local` into a new atlas. Checks run before the
 // atlas is allocated: a failure throws and the caller gets no image. Besides

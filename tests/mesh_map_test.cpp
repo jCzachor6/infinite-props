@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -445,6 +446,40 @@ TEST_CASE("an overlap names the earlier triangle that covers the texel", "[mesh]
     const Region regions[]{Region{"face", triangles}};
     REQUIRE_THROWS_WITH(mapRegion(Input{indices, uvs, regions}, "face", markedCanvas(), 8, 8),
                         ContainsSubstring("mesh triangles 1 and 2 cover the same atlas texel"));
+}
+
+TEST_CASE("a row longer than one run arrives in pieces, each texel once and in its place", "[mesh]") {
+    // Atlas texel (x, y) reads canvas pixel (x, y), so every sample names the
+    // texel it belongs to. The rows are 600 texels, more than one run holds.
+    Canvas local;
+    local.resize(600, 5);
+    for (u32 y = 0; y < 5; ++y)
+        for (u32 x = 0; x < 600; ++x) local.at(x, y) = {static_cast<u8>(x), static_cast<u8>(x >> 8), static_cast<u8>(y), 255};
+    const std::vector<u32> indices{0, 1, 2, 3, 4, 5};
+    const std::vector<Vec2> uvs{kTl, kTr, kBr, kTl, kBr, kBl};
+    const std::vector<RegionTriangle> quad{corner(0, kTl, kTr, kBr), corner(1, kTl, kBr, kBl)};
+    const Region regions[]{Region{"quad", quad}};
+    const Input input{indices, uvs, regions};
+    validate(input);
+    const PreparedRegion prepared = prepareRegion(input, regions[0], 600, 5);
+    std::vector<int> seen(600 * 5);
+    std::size_t longest = 0;
+    bool inPlace = true;
+    u64 scanned = 0;
+    paintRegionRuns(prepared, local, [&](u32 x, u32 y, std::span<const Color> samples) {
+        longest = std::max(longest, samples.size());
+        for (const Color sample : samples) {
+            if (x >= 600 || y >= 5 || sample != local.at(x, y)) {
+                inPlace = false;
+                return;
+            }
+            ++seen[y * 600 + x++];
+        }
+    }, [&](u64 texels) { scanned += texels; });
+    CHECK(inPlace);
+    CHECK(longest == 256u);
+    CHECK(scanned == 2u * 600u * 5u);
+    for (const int count : seen) REQUIRE(count == 1);
 }
 
 TEST_CASE("painting a region charges every scanned row, covered or not", "[mesh]") {

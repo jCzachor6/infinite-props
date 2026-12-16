@@ -399,10 +399,13 @@ LayerValue mapRegionalLayer(detail::Execution& ex, LayerValue held, const LayerV
         detail::paintFlat(ex, flat, assigned);
         source = std::move(flat);
     }
-    mesh::paintRegion(region, source->raster, [&](u32 x, u32 y, Color sample) {
-        ex.work();
-        Color& texel = map->raster.at(x, y);
-        texel = composePixel(texel, sample, CompositionMode::SourceOver);
+    mesh::paintRegionRuns(region, source->raster, [&](u32 x, u32 y, std::span<const Color> samples) {
+        ex.work(samples.size());
+        Color* texel = &map->raster.at(x, y);
+        for (const Color sample : samples) {
+            *texel = composePixel(*texel, sample, CompositionMode::SourceOver);
+            ++texel;
+        }
     }, [&](u64 texels) { ex.work(texels); });
     return LayerValue{std::move(map), {}};
 }
@@ -713,9 +716,21 @@ void VM::runRegionalDraw(const DrawStep& step) {
     RenderTarget painted = std::move(ex.target);
     ex.target = std::move(image);
     const auto& region = impl_->regions[step.region];
-    mesh::paintRegion(region, painted.canvas(), [&](u32 x, u32 y, Color sample) {
-        ex.work();
-        detail::compositePixel(ex, static_cast<i32>(x), static_cast<i32>(y), sample);
+    // The region lies on the image, so with no clip a run is composited
+    // straight into its row, as compositePixel would one texel at a time.
+    Canvas& atlas = ex.canvas();
+    const bool unclipped = ex.target.clips.empty();
+    mesh::paintRegionRuns(region, painted.canvas(), [&](u32 x, u32 y, std::span<const Color> samples) {
+        ex.work(samples.size());
+        if (unclipped) {
+            Color* texel = &atlas.at(x, y);
+            for (const Color sample : samples) {
+                *texel = composePixel(*texel, sample, ex.target.mode);
+                ++texel;
+            }
+        } else {
+            for (const Color sample : samples) detail::compositePixel(ex, static_cast<i32>(x++), static_cast<i32>(y), sample);
+        }
     }, [&](u64 texels) { ex.work(texels); });
     // An image-size canvas becomes the first map the draw has to build; any
     // other canvas is released before the maps are built.

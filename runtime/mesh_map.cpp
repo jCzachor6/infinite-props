@@ -317,19 +317,44 @@ void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work) {
     checkOverlap(distinct, atlasWidth, atlasHeight, work);
 }
 
-void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work) {
+void paintRegionRuns(const PreparedRegion& region, const Canvas& local, const PaintRun& paint, const Work& work) {
     checkSide(local.width, local.height, "local canvas");
     if (local.pixels.size() != static_cast<std::size_t>(local.width) * local.height)
         invalid("mesh local canvas pixel count does not match its dimensions");
+    // The samples of one run: neighbours in a row, in the order they are covered.
+    std::array<Color, 256> samples;
+    std::size_t count = 0;
+    u32 runX = 0;
+    u32 runY = 0;
+    const auto flush = [&] {
+        if (count != 0) paint(runX, runY, std::span<const Color>(samples.data(), count));
+        count = 0;
+    };
     for (const Prepared& triangle : region.triangles) {
         forEachTexel(triangle, region.atlasWidth, region.atlasHeight, [&](int x, int y, const Weights& w) {
             const double u = (w[0] * triangle.v[0].u + w[1] * triangle.v[1].u + w[2] * triangle.v[2].u) /
                              (w[0] + w[1] + w[2]);
             const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
                              (w[0] + w[1] + w[2]);
-            paint(static_cast<u32>(x), static_cast<u32>(y), sampleBilinear(local, u, v));
-        }, [&](u64 texels) { if (work) work(texels); });
+            const auto ux = static_cast<u32>(x);
+            const auto uy = static_cast<u32>(y);
+            if (count == samples.size() || (count != 0 && (uy != runY || ux != runX + count))) flush();
+            if (count == 0) {
+                runX = ux;
+                runY = uy;
+            }
+            samples[count++] = sampleBilinear(local, u, v);
+        }, [&](u64 texels) {
+            flush();
+            if (work) work(texels);
+        });
     }
+}
+
+void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work) {
+    paintRegionRuns(region, local, [&](u32 x, u32 y, std::span<const Color> samples) {
+        for (const Color sample : samples) paint(x++, y, sample);
+    }, work);
 }
 
 Canvas mapRegion(const Input& input, std::string_view regionName, const Canvas& local, u32 atlasWidth,
