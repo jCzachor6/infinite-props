@@ -241,10 +241,10 @@ A regional draw's canvas stands in for the image while the draw runs and,
 like the image, is not charged to the arena; its sides are capped as the
 image's. A written map costs one image-size surface (§6): the layer it held
 is painted in place when it is unplaced, of the image's size and held by no
-other value, and copied into a new surface otherwise. The first new surface
-a draw needs is its own canvas when that has the image's size and no value
-holds it; any other is charged. A written layer is mapped from where it lies
-on the canvas, whatever its placement and size, at no further cost.
+other value, and copied onto a new surface otherwise. A new surface is root
+storage like the image, not charged to the arena, and a slot holds at most
+one. A written layer is mapped from where it lies on the canvas, whatever its
+placement and size, at no further cost.
 
 ## 8. Source language
 

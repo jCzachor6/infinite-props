@@ -381,53 +381,34 @@ mesh::Source layerOnCanvas(const LayerValue& layer, u32 width, u32 height, std::
     return {nullptr, &placed};
 }
 
-// What a map holds after a regional draw assigned it `assigned`: the image-size
-// map it held, with `assigned` drawn on the region's canvas of `width` x
-// `height` and mapped over that region's texels. Texels outside the region
-// keep their value. An unplaced, image-size map that no program value shares
-// is painted in place, so a map costs one image surface however many draws
-// paint it; any other is copied into a new one first: the draw's own canvas
-// when `spare` still holds it, else a charged surface. The assigned layer is
-// sampled where it lies on the canvas.
-LayerValue mapRegionalLayer(detail::Execution& ex, LayerValue held, const LayerValue& assigned,
-                            const mesh::PreparedRegion& region, u32 width, u32 height,
-                            std::shared_ptr<SurfaceBuffer>& spare) {
+// A map a regional draw assigned: the image-size surface that holds the map,
+// and the assigned layer, which the mapper reads through `placed` when it does
+// not lie unplaced over the whole canvas.
+struct RegionalMap {
+    std::size_t slot = 0;
+    std::shared_ptr<SurfaceBuffer> surface;
+    LayerValue assigned;
+    std::function<Color(u32, u32)> placed;
+};
+
+// The surface a regional draw paints a map on: what the map held, at the
+// image's size, for the draw to composite the region's texels over. An
+// unplaced, image-size layer that no other value holds is painted in place,
+// so a map keeps one surface however many draws paint it; a regional draw's
+// own maps are always such. Any other layer is first copied onto a new
+// surface, which like the image is not generation data.
+std::shared_ptr<SurfaceBuffer> regionalMapSurface(detail::Execution& ex, LayerValue held) {
     const Canvas& image = ex.canvas();
-    std::shared_ptr<SurfaceBuffer> map;
     if (held.buffer && held.buffer.use_count() == 1 && unplaced(held.mapping) &&
         held.buffer->raster.width == image.width && held.buffer->raster.height == image.height) {
         // Every surface is made mutable (RenderTarget::create, makeSurface);
         // values only share it as const, and this one is shared by none.
-        map = std::const_pointer_cast<SurfaceBuffer>(std::move(held.buffer));
-    } else {
-        if (spare) {
-            map = std::move(spare);
-            for (u32 y = 0; y < map->raster.height; ++y) {
-                ex.work(map->raster.width);
-                std::fill_n(map->raster.pixels.begin() + static_cast<std::ptrdiff_t>(y) * map->raster.width,
-                            map->raster.width, Color{});
-            }
-        } else {
-            const u64 imageBytes = surfaceBytes(image.width, image.height);
-            ex.allocateResource(imageBytes);
-            map = RenderTarget::create(ex.resources.makeSurface(imageBytes), image.width, image.height,
-                {image.scaleX, image.scaleY}, CompositionMode::SourceOver, ex.workMeter.get()).buffer;
-        }
-        if (held.buffer) detail::paintFlat(ex, map, held);
+        return std::const_pointer_cast<SurfaceBuffer>(std::move(held.buffer));
     }
-    held = {};
-    std::function<Color(u32, u32)> placed;
-    const mesh::Source sampled = layerOnCanvas(assigned, width, height, placed);
-    mesh::paintRegionRuns(region, width, height, std::span<const mesh::Source>(&sampled, 1),
-        [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
-            for (const mesh::Run& run : runs) {
-                ex.work(run.count);
-                const Color* sample = samples[0].data() + run.first;
-                Color* texel = &map->raster.at(run.x, run.y);
-                for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], CompositionMode::SourceOver);
-            }
-        }, [&](u64 texels) { ex.work(texels); });
-    return LayerValue{std::move(map), {}};
+    auto surface = RenderTarget::create(image.width, image.height, {image.scaleX, image.scaleY},
+        CompositionMode::SourceOver, ex.workMeter.get()).buffer;
+    if (held.buffer) detail::paintFlat(ex, surface, held);
+    return surface;
 }
 
 } // namespace
@@ -703,8 +684,10 @@ void VM::run() {
 
 // A regional draw paints a fresh canvas in the image's composition mode, as a
 // part does; the mapper then composites its samples into the image like a
-// part's pixels. The canvas stands in for the image while the draw runs and,
-// like the image, is not generation data; its sides are capped as the image's.
+// part's pixels, and the layers the draw assigned to maps into those maps, in
+// one scan of the region. The canvas stands in for the image while the draw
+// runs and, like the image, is not generation data; its sides are capped as
+// the image's.
 void VM::runRegionalDraw(const DrawStep& step) {
     detail::Execution& ex = impl_->ex;
     const auto& fn = ex.file.code.functions[step.function];
@@ -735,16 +718,36 @@ void VM::runRegionalDraw(const DrawStep& step) {
 
     RenderTarget painted = std::move(ex.target);
     ex.target = std::move(image);
-    const auto& region = impl_->regions[step.region];
+    // The maps the draw assigned, each with the surface it is painted on; a
+    // map it left alone gets back what it held. What a slot held is released
+    // before the next slot is looked at, so of two slots that held one layer
+    // the first is copied and the second keeps the layer. The assigned layers
+    // all live until the pass ends: none can be a surface painted in place.
+    std::vector<RegionalMap> maps;
+    maps.reserve(before.size());
+    for (auto& [index, held] : before) {
+        LayerValue assigned = std::get<LayerValue>(std::exchange(ex.resourceSlots[index], Value(LayerValue{})));
+        if (!assigned.buffer) {
+            ex.resourceSlots[index] = std::move(held);
+            continue;
+        }
+        maps.push_back({index, regionalMapSurface(ex, std::get<LayerValue>(std::move(held))), std::move(assigned), {}});
+    }
+    // One scan of the region paints the image and every map: the first source
+    // is the draw's canvas, the others the assigned layers where they lie on
+    // it. A reader refers to its entry of `maps`, which no longer moves.
+    std::vector<mesh::Source> sources;
+    sources.reserve(maps.size() + 1);
+    sources.push_back({&painted.canvas(), nullptr});
+    for (RegionalMap& map : maps) sources.push_back(layerOnCanvas(map.assigned, step.width, step.height, map.placed));
     // The region lies on the image, so with no clip a run is composited
     // straight into its row, as compositePixel would one texel at a time.
     Canvas& atlas = ex.canvas();
     const bool unclipped = ex.target.clips.empty();
-    const mesh::Source drawn{&painted.canvas(), nullptr};
-    mesh::paintRegionRuns(region, step.width, step.height, std::span<const mesh::Source>(&drawn, 1),
+    mesh::paintRegionRuns(impl_->regions[step.region], step.width, step.height, sources,
         [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
             for (const mesh::Run& run : runs) {
-                ex.work(run.count);
+                ex.work(static_cast<u64>(run.count) * samples.size());
                 const Color* sample = samples[0].data() + run.first;
                 if (unclipped) {
                     Color* texel = &atlas.at(run.x, run.y);
@@ -753,20 +756,14 @@ void VM::runRegionalDraw(const DrawStep& step) {
                     for (u32 i = 0; i < run.count; ++i)
                         detail::compositePixel(ex, static_cast<i32>(run.x + i), static_cast<i32>(run.y), sample[i]);
                 }
+                for (std::size_t m = 0; m < maps.size(); ++m) {
+                    sample = samples[m + 1].data() + run.first;
+                    Color* texel = &maps[m].surface->raster.at(run.x, run.y);
+                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], CompositionMode::SourceOver);
+                }
             }
         }, [&](u64 texels) { ex.work(texels); });
-    // An image-size canvas becomes the first map the draw has to build; any
-    // other canvas is released before the maps are built.
-    const Canvas& target = ex.canvas();
-    std::shared_ptr<SurfaceBuffer> spare = std::move(painted.buffer);
-    if (spare.use_count() != 1 || spare->raster.width != target.width || spare->raster.height != target.height ||
-        spare->raster.scaleX != target.scaleX || spare->raster.scaleY != target.scaleY) spare.reset();
-    for (auto& [index, held] : before) {
-        LayerValue assigned = std::get<LayerValue>(std::exchange(ex.resourceSlots[index], Value(LayerValue{})));
-        if (!assigned.buffer) ex.resourceSlots[index] = std::move(held);
-        else ex.resourceSlots[index] = mapRegionalLayer(ex, std::get<LayerValue>(std::move(held)), assigned, region,
-                                                        step.width, step.height, spare);
-    }
+    for (RegionalMap& map : maps) ex.resourceSlots[map.slot] = LayerValue{std::move(map.surface), {}};
 }
 
 const Canvas& VM::canvas() const {

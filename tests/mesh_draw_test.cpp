@@ -529,10 +529,10 @@ TEST_CASE("regional draws cannot write direction maps but parts keep their own m
     CHECK(rough->image.at(1, 1) == (Color{0x30, 0x30, 0x30, 255}));
 }
 
-TEST_CASE("regional maps fit a 2048 image in the generation data cap", "[mesh-stage4]") {
-    // Each 2048 x 2048 surface is 16 MiB of the 64 MiB cap. A map the entry
-    // wrote is repainted in place by later regional draws, and the draw's
-    // canvas is released before the maps are built.
+TEST_CASE("the maps regional draws paint are not generation data", "[mesh-stage4]") {
+    // Each 2048 x 2048 surface is 16 MiB of the 64 MiB cap. The surface a
+    // regional draw paints a map on is root storage, like the image and the
+    // draw's canvas: only the layers a draw captures are generation data.
     HostMesh host;
     host.side = 64.f;
     host.quad({"all"}, 0, 0, 64, 64);
@@ -577,20 +577,99 @@ asset t {
     CHECK(imageOf(both, AuxImageKind::Metallic)->image.at(1000, 1000) == value(255));
 
     // The shapes a plain draw fits: three maps captured in one draw, and two
-    // entry maps beside a full-size capture. The canvas, like the image, is
-    // not generation data, and it stores the first new map.
+    // entry maps beside a full-size capture. Then what only regional draws
+    // fit: every draw captures three layers, 48 MiB, for maps that the draws
+    // before it painted, and those maps take none of the cap.
     const std::string maps = "  output roughness rough\n  output metallic metal\n  output ao occlusion\n";
     const std::string a = "layer a(alpha = surface.source_over) { rect(0, 0, 64, 64, #404040) } rough = a ";
     const std::string b = "layer b(alpha = surface.source_over) { rect(0, 0, 64, 64, #808080) } metal = b ";
     const std::string c = "layer c(alpha = surface.source_over) { rect(0, 0, 64, 64, #c0c0c0) } occlusion = c ";
-    for (const std::string& draws : {"  draw(all) { " + a + b + c + "}\n", "  draw { " + a + b + "}\n  draw(all) { " + c + "}\n"}) {
+    const std::string all = "  draw(all) { " + a + b + c + "}\n";
+    const auto program = [&](const std::string& draws) {
+        return bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 64x64\n" + maps +
+                                         "  input mesh { region all }\n" + draws + "}\n"}});
+    };
+    for (const std::string& draws : {all, "  draw { " + a + b + "}\n  draw(all) { " + c + "}\n", all + all + all}) {
         INFO(draws);
-        const auto three = generateAll(bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 64x64\n" + maps +
-                                                                 "  input mesh { region all }\n" + draws + "}\n"}}), &input, 7, 2048);
+        const auto three = generateAll(program(draws), &input, 7, 2048);
         REQUIRE(three.images.size() == 3);
         CHECK(imageOf(three, AuxImageKind::Roughness)->image.at(1000, 1000) == value(0x40));
         CHECK(imageOf(three, AuxImageKind::Metallic)->image.at(1000, 1000) == value(0x80));
         CHECK(imageOf(three, AuxImageKind::Ao)->image.at(1000, 1000) == value(0xc0));
+    }
+
+    // The captures stay generation data: a fourth in one draw passes the cap.
+    const std::string d = "layer d(alpha = surface.source_over) { rect(0, 0, 64, 64, #101010) } ";
+    CHECK_THROWS_WITH(generateAll(program("  draw(all) { " + d + a + b + c + "}\n"), &input, 7, 2048),
+                      ContainsSubstring("generation data exceeds 64 MiB"));
+}
+
+TEST_CASE("one regional draw writing several maps equals a draw for each map", "[mesh-stage4]") {
+    // A regional draw paints the image and every map it assigned in one scan
+    // of the region. Here the same maps are written by one draw, and by one
+    // draw for each map; the bodies draw the same opaque pixels each time, so
+    // image and maps must come out equal. The region is two slanted quads,
+    // which makes the mapper blend; the assigned layers are a capture, the
+    // same capture again in a second map, a turned part's layer that lies
+    // partly off the canvas, and a capture with translucent pixels. Before
+    // them the global draw gives one layer to two maps, and after them a
+    // draw repaints every map the draws before it made.
+    const std::string body = "rect(0, 0, 24, 24, #c08a6a) rect(3, 5, 9, 4, #402010) oval(15, 14, 5, 3, #f0e0d0) ";
+    const std::string a = "layer a(alpha = surface.source_over) { rect(0, 0, 24, 24, #404040) rect(2, 9, 17, 3, #b0b0b0) "
+                          "pixel(20, 20, #ffffff) } ";
+    const std::string c = "layer c(alpha = surface.source_over) { rect(1, 1, 9, 20, #20202080) oval(16, 8, 6, 6, #e0e0e0c0) } ";
+    const std::string part = "tile.draw(seed, at = {17, -1}, rot = 90, mirror_x = 1) ";
+    const std::string entry = "  draw { rect(0, 0, 48, 48, #101820) layer e(alpha = surface.source_over) "
+                              "{ rect(0, 0, 48, 48, #606060) rect(7, 30, 30, 9, #909090) } rough = e occlusion = e }\n";
+    const std::string last = "  draw(all, width = 24, height = 24) { " + body + "layer z(alpha = surface.source_over) "
+                             "{ rect(4, 0, 8, 24, #d0d0d090) } rough = z metal = z glow = z occlusion = z }\n";
+    const auto draw = [&](const std::string& statements) {
+        return "  draw(all, width = 24, height = 24) { " + body + statements + "}\n";
+    };
+    const auto program = [&](const std::string& draws) {
+        return bytesOf({{"root.ips", "import tile from \"tile.ips\"\nenable mesh_regions\nasset t {\n  size 48x48\n"
+                                     "  output roughness rough\n  output metallic metal\n  output emission glow\n"
+                                     "  output ao occlusion\n  input mesh { region all }\n" + entry + draws + last + "}\n"},
+                        {"tile.ips", "asset tile {\n  size 9x6\n  output roughness finish\n  draw { "
+                                     "layer f(alpha = surface.source_over) { rect(0, 0, 8, 6, #707070) "
+                                     "rect(5, 2, 4, 2, #f0f0f0a0) pixel(0, 0, #000000) } finish = f }\n}\n"}});
+    };
+    HostMesh host;
+    host.side = 48.f;
+    const auto at = [](float x, float y) { return Vec2{x / 48.f, y / 48.f}; };
+    const u32 first = host.triangle(at(3.25f, 2.5f), at(27.5f, 6.75f), at(24.25f, 41.5f));
+    const u32 second = host.triangle(at(27.5f, 6.75f), at(45.75f, 20.25f), at(24.25f, 41.5f));
+    host.members["all"].push_back({first, {Vec2{0, 0}, Vec2{.5f, 0}, Vec2{.5f, 1}}});
+    host.members["all"].push_back({second, {Vec2{.5f, 0}, Vec2{1, .25f}, Vec2{.5f, 1}}});
+    const auto input = host.input();
+    for (const u32 side : {0u, 96u}) {
+        INFO("side " << side);
+        const auto fused = generateAll(program(draw(a + "rough = a metal = a " + part + "glow = tile.outputs.finish " + c +
+                                                    "occlusion = c ")), &input, 7, side);
+        const auto apart = generateAll(program(draw(a + "rough = a ") + draw(a + "metal = a ") +
+                                               draw(part + "glow = tile.outputs.finish ") + draw(c + "occlusion = c ")),
+                                       &input, 7, side);
+        CHECK(fused.image.pixels == apart.image.pixels);
+        REQUIRE(fused.images.size() == 4);
+        REQUIRE(apart.images.size() == 4);
+        for (std::size_t i = 0; i < 4; ++i) {
+            INFO("map " << i);
+            CHECK(fused.images[i].kind == apart.images[i].kind);
+            CHECK(fused.images[i].image.pixels == apart.images[i].image.pixels);
+        }
+        // The maps differ from one another, and the region left its mark on each.
+        const auto* rough = imageOf(fused, AuxImageKind::Roughness);
+        const auto* metal = imageOf(fused, AuxImageKind::Metallic);
+        const auto* glow = imageOf(fused, AuxImageKind::Emission);
+        const auto* occlusion = imageOf(fused, AuxImageKind::Ao);
+        REQUIRE((rough && metal && glow && occlusion));
+        CHECK(rough->image.pixels != metal->image.pixels);
+        CHECK(rough->image.pixels != occlusion->image.pixels);
+        CHECK(glow->image.pixels != metal->image.pixels);
+        const u32 scale = side == 0 ? 1 : 2;
+        CHECK(rough->image.at(scale, scale) == occlusion->image.at(scale, scale));
+        CHECK(rough->image.at(24 * scale, 20 * scale) != rough->image.at(scale, scale));
+        CHECK(metal->image.at(24 * scale, 20 * scale) != metal->image.at(scale, scale));
     }
 }
 
@@ -645,14 +724,14 @@ TEST_CASE("a placed, turned or smaller layer is mapped where it lies on the canv
     CHECK(rough.at(8, 9) == rough.at(4, 7));
 }
 
-TEST_CASE("a regional draw repaints a map in place unless a value shares it", "[mesh-stage4]") {
+TEST_CASE("a regional draw repaints the layer a map holds unless a value shares it", "[mesh-stage4]") {
     const auto value = [](u8 v) { return Color{v, v, v, 255}; };
     HostMesh left;
     left.side = 64.f;
     left.quad({"left"}, 0, 0, 32, 64);
     const auto leftInput = left.input();
-    // Three entry maps at 2048 hold 48 MiB: copying one before repainting it
-    // would pass the 64 MiB cap, so this generates only when painted in place.
+    // Three entry maps at 2048, one of them repainted over the left half; the
+    // others, and its right half, keep what the entry wrote.
     const auto inPlace = generateAll(bytesOf({{"root.ips", R"(enable mesh_regions
 asset t {
   size 64x64
@@ -691,4 +770,30 @@ asset t {
     CHECK(imageOf(shared, AuxImageKind::Roughness)->image.at(50, 30) == value(0x40));
     CHECK(imageOf(shared, AuxImageKind::Metallic)->image.at(10, 30) == value(0x40));
     CHECK(imageOf(shared, AuxImageKind::Metallic)->image.at(50, 30) == value(0x40));
+
+    // A layer of the image's size that no value shares, but turned and moved:
+    // the part made a new layer since. The map keeps it as it was placed.
+    const auto placed = generateAll(bytesOf({{"root.ips", R"(import tile from "tile.ips"
+enable mesh_regions
+asset t {
+  size 64x64
+  output roughness rough
+  input mesh { region left }
+  draw {
+    tile.draw(seed, at = {5, 0}, rot = 180)
+    rough = tile.outputs.finish
+    tile.draw(seed, at = {0, 0})
+  }
+  draw(left) { layer d(alpha = surface.source_over) { rect(0, 0, 64, 64, #202020) } rough = d }
+})"},
+                                             {"tile.ips", R"(asset tile {
+  size 64x64
+  output roughness finish
+  draw { layer f(alpha = surface.source_over) { rect(0, 0, 64, 64, #404040) rect(4, 10, 8, 8, #c0c0c0) } finish = f }
+})"}}), &leftInput);
+    const auto& turned = imageOf(placed, AuxImageKind::Roughness)->image;
+    CHECK(turned.at(10, 30) == value(0x20));
+    CHECK(turned.at(40, 50) == value(0x40));
+    CHECK(turned.at(60, 50) == value(0xc0));
+    CHECK(turned.at(60, 13) == value(0x40));
 }
