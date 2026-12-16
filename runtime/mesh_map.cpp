@@ -80,6 +80,9 @@ Color sampleBilinear(const Canvas& source, double u, double v) {
     const Color c10 = source.at(x.i1, y.i0);
     const Color c01 = source.at(x.i0, y.i1);
     const Color c11 = source.at(x.i1, y.i1);
+    // Four equal texels blend to that texel whatever the weights: each mix
+    // misses its channel by rounding far below the half that would move it.
+    if (c00 == c10 && c00 == c01 && c00 == c11) return c00.a == 0 ? Color{} : c00;
     const auto mix = [&](double a, double b, double c, double d) {
         const double top = a * (1.0 - x.t) + b * x.t;
         const double bottom = c * (1.0 - x.t) + d * x.t;
