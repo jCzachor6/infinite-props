@@ -85,6 +85,35 @@ private:
     std::uint32_t loopDepth_ = 0;
     std::uint32_t surfaceDepth_ = 0; // open layer/clip blocks
 
+    // A body is checked in the middle of another one when a call reaches a
+    // function not yet checked. This holds the per-function state of the body
+    // that was interrupted and puts it back when the entered body has been
+    // checked or an error leaves it.
+    class EnteredFunction {
+    public:
+        EnteredFunction(Checker& checker, const Function& function)
+            : checker_(checker), current_(checker.current_), scope_(checker.typer_.saveScope()),
+              loopDepth_(checker.loopDepth_), surfaceDepth_(checker.surfaceDepth_) {
+            checker.current_ = &function;
+            checker.loopDepth_ = 0;
+            checker.surfaceDepth_ = 0;
+        }
+        EnteredFunction(const EnteredFunction&) = delete;
+        EnteredFunction& operator=(const EnteredFunction&) = delete;
+        ~EnteredFunction() {
+            checker_.current_ = current_;
+            checker_.loopDepth_ = loopDepth_;
+            checker_.surfaceDepth_ = surfaceDepth_;
+            checker_.typer_.restoreScope(std::move(scope_));
+        }
+    private:
+        Checker& checker_;
+        const Function* current_;
+        Typer::Scope scope_;
+        std::uint32_t loopDepth_;
+        std::uint32_t surfaceDepth_;
+    };
+
     [[noreturn]] void error(const SourceLocation& at, std::string message) {
         throw SourceError{at, std::move(message), {}, DiagnosticCode::TypeError,
                           DiagnosticStage::Typing};
@@ -341,63 +370,25 @@ private:
             error(draw.location, "region '" + draw.region + "' is not declared in 'input mesh'");
         // Same rules as a global draw: inputs are visible, and the body returns nothing.
         const Function& shell = draw.function;
-        const Function* savedCurrent = current_;
-        Typer::Scope savedScope = typer_.saveScope();
-        const std::uint32_t savedLoopDepth = std::exchange(loopDepth_, 0);
-        const std::uint32_t savedSurfaceDepth = std::exchange(surfaceDepth_, 0);
-        current_ = &shell;
-        try {
-            typer_.enterFunction(program_, shell, true);
-            for (const auto& stmt : shell.body) {
-                if (atLimit()) break;
-                checkRecoveringStmt(stmt);
-            }
-        } catch (...) {
-            current_ = savedCurrent;
-            loopDepth_ = savedLoopDepth;
-            surfaceDepth_ = savedSurfaceDepth;
-            typer_.restoreScope(std::move(savedScope));
-            throw;
+        const EnteredFunction entered(*this, shell);
+        typer_.enterFunction(program_, shell, true);
+        for (const auto& stmt : shell.body) {
+            if (atLimit()) break;
+            checkRecoveringStmt(stmt);
         }
-        current_ = savedCurrent;
-        loopDepth_ = savedLoopDepth;
-        surfaceDepth_ = savedSurfaceDepth;
-        typer_.restoreScope(std::move(savedScope));
     }
 
     void checkFunction(const Function& function) {
-        // Lazy checking (a call to a not-yet-checked function) happens in
-        // the middle of another function's body: save and restore the
-        // per-function state.
-        const Function* savedCurrent = current_;
-        Typer::Scope savedScope = typer_.saveScope();
-        const std::uint32_t savedLoopDepth = std::exchange(loopDepth_, 0);
-        const std::uint32_t savedSurfaceDepth = std::exchange(surfaceDepth_, 0);
-
-        current_ = &function;
-        try {
-            typer_.enterFunction(program_, function, function.name == "draw");
-            for (const auto& stmt : function.body) {
-                if (atLimit()) break;
-                checkRecoveringStmt(stmt);
-            }
-            if (function.returnType.has_value() && !alwaysReturns(function.body)) reportMissingReturn(function);
-            returnTypes_[function.name] = function.returnType.has_value()
-                                              ? std::optional<ValueType>(valueTypeOf(
-                                                    *function.returnType))
-                                              : std::nullopt;
-        } catch (...) {
-            current_ = savedCurrent;
-            loopDepth_ = savedLoopDepth;
-            surfaceDepth_ = savedSurfaceDepth;
-            typer_.restoreScope(std::move(savedScope));
-            throw;
+        const EnteredFunction entered(*this, function);
+        typer_.enterFunction(program_, function, function.name == "draw");
+        for (const auto& stmt : function.body) {
+            if (atLimit()) break;
+            checkRecoveringStmt(stmt);
         }
-
-        current_ = savedCurrent;
-        loopDepth_ = savedLoopDepth;
-        surfaceDepth_ = savedSurfaceDepth;
-        typer_.restoreScope(std::move(savedScope));
+        if (function.returnType.has_value() && !alwaysReturns(function.body)) reportMissingReturn(function);
+        returnTypes_[function.name] = function.returnType.has_value()
+                                          ? std::optional<ValueType>(valueTypeOf(*function.returnType))
+                                          : std::nullopt;
     }
 
     // The bytecode validator rejects a value function whose end is reachable;

@@ -85,7 +85,7 @@ Typer::Scope Typer::saveScope() const {
     return Scope{owner_, isDraw_, ns_, locals_, expressions_, invalidLocals_, calls_, resolutions_};
 }
 
-void Typer::restoreScope(Scope scope) {
+void Typer::restoreScope(Scope&& scope) noexcept {
     owner_ = scope.owner;
     isDraw_ = scope.isDraw;
     ns_ = std::move(scope.ns);
