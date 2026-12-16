@@ -196,13 +196,51 @@ bool weigh(const Prepared& triangle, int x, int y, Weights& w) {
            accepts(w[2], triangle.v[0], triangle.v[1]);
 }
 
-// Visits each covered texel; `row` hears the texels of each scanned row.
+// The texels of one row whose centers the triangle can hold; empty when
+// `begin > end`.
+struct RowSpan {
+    int begin;
+    int end;
+};
+
+// Where row y's line of centers crosses the triangle, as texels. The bounds
+// lean outward by a millionth of a texel, far more than rounding moves a
+// crossing or an edge test, so the span only leaves out texels that `weigh`
+// refuses. It decides nothing itself.
+RowSpan rowSpan(const Prepared& triangle, const TexelRange& range, int y) {
+    const double line = static_cast<double>(y) + 0.5;
+    double low = std::numeric_limits<double>::infinity();
+    double high = -low;
+    for (int i = 0; i < 3; ++i) {
+        const Vert& a = triangle.v[i];
+        const Vert& b = triangle.v[(i + 1) % 3];
+        if ((a.y < line && b.y < line) || (a.y > line && b.y > line)) continue;
+        const double left = std::min(a.x, b.x);
+        const double right = std::max(a.x, b.x);
+        if (a.y == b.y) {
+            low = std::min(low, left);
+            high = std::max(high, right);
+            continue;
+        }
+        const double x = std::clamp(a.x + (line - a.y) * (b.x - a.x) / (b.y - a.y), left, right);
+        low = std::min(low, x);
+        high = std::max(high, x);
+    }
+    if (low > high) return {1, 0};
+    const double slack = 1e-6;
+    return {std::max(range.xBegin, static_cast<int>(std::ceil(low - 0.5 - slack))),
+            std::min(range.xEnd, static_cast<int>(std::floor(high - 0.5 + slack)))};
+}
+
+// Visits each covered texel; `row` hears the texels of each row of the
+// triangle's bounding box, whether or not the triangle reaches them.
 template <class Visit, class Row>
 void forEachTexel(const Prepared& triangle, u32 atlasWidth, u32 atlasHeight, Visit&& visit, Row&& row) {
     const TexelRange range = texelRange(triangle, atlasWidth, atlasHeight);
     Weights w{};
     for (int y = range.yBegin; y <= range.yEnd; ++y) {
-        for (int x = range.xBegin; x <= range.xEnd; ++x)
+        const RowSpan span = rowSpan(triangle, range, y);
+        for (int x = span.begin; x <= span.end; ++x)
             if (weigh(triangle, x, y, w)) visit(x, y, w);
         if (range.xEnd >= range.xBegin) row(static_cast<u64>(range.xEnd - range.xBegin + 1));
     }
