@@ -1,6 +1,7 @@
 "use strict";
-// Record every successful generation made by the complete conformance suite.
-// Publish only after its native CLI comparisons and independent pins pass.
+// Record every successful generation the complete conformance suite makes
+// without a host mesh. Publish only after its native CLI comparisons and
+// independent pins pass.
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -13,6 +14,9 @@ function record(iprop, directory) {
     let calls = 0;
     iprop.generate = function(bytes, options = {}) {
         const result = generate(bytes, options);
+        // A case carries no mesh, so no binding could replay one made through
+        // a mesh: every binding pins those in its own mesh tests.
+        if (options.mesh != null) return result;
         ++calls;
         const program = Buffer.from(bytes), hash = crypto.createHash("sha256").update(program).digest("hex");
         if (!indexes.has(hash)) { indexes.set(hash, programs.length); programs.push(program); }

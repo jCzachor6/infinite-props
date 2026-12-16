@@ -215,11 +215,13 @@ This includes RGB underneath zero alpha. Ordered geometry values are compared
 by their binary32 bits as well; the focused fixtures separately verify owner IDs
 and Unicode/NUL names not exposed in WASM reflection.
 
-The complete Native/WASM suite records every successful generation, including
-all specialist suites and host overrides. It publishes `pixel-corpus.bin` and a
-SHA-256/count manifest only after all native CLI comparisons and independent
-pins pass. At this revision it contains 16,177 cases from 1,880 programs; future
-cases automatically enter the same artifact. Generate it with:
+The complete Native/WASM suite records every successful generation made
+without a host mesh, including all specialist suites and host overrides; a
+case carries no mesh, and each binding pins its own generation through one.
+It publishes `pixel-corpus.bin` and a SHA-256/count manifest only after all
+native CLI comparisons and independent pins pass. At this revision it contains
+22,330 cases from 5,319 programs; future cases automatically enter the same
+artifact. Generate it with:
 
 ```sh
 IPROP_PIXEL_CORPUS_DIR=build/pixel-corpus \
