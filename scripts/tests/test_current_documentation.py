@@ -67,8 +67,8 @@ class CurrentDocumentationTest(unittest.TestCase):
 
     def test_current_release_metadata_matches_the_version_files(self):
         release = metadata(ROOT, "v" + self.product)
-        self.assertEqual(release["product_version"], "2.0.0")
-        self.assertEqual(release["language_version"], "2.0.0")
+        self.assertEqual(release["product_version"], "2.1.0")
+        self.assertEqual(release["language_version"], "2.1.0")
         self.assertEqual(release["c_api_version"], "0.9")
         self.assertEqual(release["c_abi_soversion"], "0.6")
         # The handbook and the export contracts name the versions they describe.

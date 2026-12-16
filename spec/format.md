@@ -3374,7 +3374,7 @@ the format is unversioned. A host stops a generation only by cancelling it
 and ordinary inputs. Atlases enumerate seeds with fixed input values rather
 than implicit control axes.
 
-The product and source language (2.0.0), the C API, the language-description
+The product and source language (2.1.0), the C API, the language-description
 JSON schema (8), the diagnostics schema (1) and the documentation manifest
 schema (3) are versioned independently; the format has no version.
 

@@ -1,5 +1,50 @@
 # Changelog
 
+## v2.1.0 — 2026-12-16
+
+Product/source, website, Unity/Python packages: **2.1.0**. C API **0.9**,
+ABI/SONAME **0.6**; binary format remains unversioned. Language-description
+schema **8**. Nothing is renamed or removed: 2.0 sources compile to the same
+bytes, and programs compiled by 2.0 keep their image, outputs and random
+streams. See [migrating to 2.1](docs/language/migration.md).
+
+### Added
+
+- **Mesh regions.** A prop can paint the texture of a 3D mesh that its host
+  supplies. The host names groups of the mesh's triangles; the asset declares
+  them under `enable mesh_regions` with
+  `input mesh { region glass; region label optional }` and paints each in a
+  `draw(region)` block on a flat canvas of its own, which the runtime maps
+  onto the region's triangles in the image. `draw(region, width = 32,
+  height = 16)` gives a canvas a size of its own. Draw blocks run in source
+  order, every regional draw has its own random stream, and one recipe and
+  seed paint every mesh that names the same regions. A regional draw may
+  assign the material maps that hold a value or a colour. `ipgen` and
+  `ipsheet` take no mesh. See [mesh regions](docs/language/mesh-regions.md)
+  and the [contract](spec/format.md#37-mesh-region-contracts).
+- **Section 12** records the regions and regional draws of a program that
+  enables them; no other program has it. `ipa` and `ipdis` carry it as
+  `mesh:` lines.
+- **C API 0.9** adds `IPROP_CAP_MESH_REGIONS` (bit 24),
+  `iprop_program_mesh_contract`, `iprop_program_mesh_region_get` and
+  `iprop_program_mesh_draw_get` for what a program declares, and
+  `iprop_generate_mesh` with the sized `iprop_mesh_ex` descriptor. A mesh the
+  program cannot take is an argument error before any code runs. See the
+  [C API guide](docs/c-api-mesh.md).
+- **Every binding** reports the contract and generates through a host mesh:
+  Python, Swift, Kotlin/Android, C#/Unity, Godot, SFML and HTML5/WASM. See
+  [native bindings](docs/native-bindings.md#mesh-regions).
+
+### Changed
+
+- **C API 0.9 on ABI 0.6** only adds to 0.8: a client built against 0.8 runs
+  on the 2.1 library as it is. The Python, Swift, Kotlin and C# wrappers need
+  the 2.1 library and refuse an older one.
+- **Faster source-over compositing.** An opaque source replaces the pixel
+  below it and a transparent one leaves it, without the division, and every
+  image keeps its bytes. A 1024-pixel asset with three material maps
+  generates in 16.9 ms instead of 22.5 ms on an Apple M5.
+
 ## v2.0.0 — 2026-12-12
 
 Product/source, website, Unity/Python packages: **2.0.0**. C API **0.8**,

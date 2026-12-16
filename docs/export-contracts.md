@@ -1,7 +1,7 @@
 # Export contracts
 
-The compiler exports source language **2.0.0** with product
-**2.0.0**, an unversioned format, C API **0.9** and ABI **0.6**. JSON protocol versions
+The compiler exports source language **2.1.0** with product
+**2.1.0**, an unversioned format, C API **0.9** and ABI **0.6**. JSON protocol versions
 are independent: language-description schema **8**, diagnostic schema **1**
 and documentation-manifest schema **3**.
 
@@ -33,6 +33,6 @@ Documentation manifest schema 3 requires four independent flat strings:
 `product_version` and `language_version` (major.minor.patch; `language_version`
 may also be major.minor), plus `c_api_version` and `c_abi_soversion`
 (major.minor).
-Current values are `2.0.0`, `2.0.0`, `0.9` and `0.6`. The file format is
+Current values are `2.1.0`, `2.1.0`, `0.9` and `0.6`. The file format is
 unversioned and has no field.
 SDK/Web manifests, preflight and CI/collector reports carry the same fields.
