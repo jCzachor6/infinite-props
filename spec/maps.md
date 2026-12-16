@@ -88,6 +88,7 @@ straight alpha, and its alpha is coverage.
 | `layer.begin` with aux 3 | direction |
 | `surface.normal` (0x6A) | direction |
 | `layer.blur` | the encoding of its input |
+| the surface a regional draw paints a normal or anisotropy map on (§6) | direction |
 | every other buffer, including part canvases and the root | colour |
 
 `layer.begin` aux 3 selects a direction capture. It behaves exactly as aux 2
