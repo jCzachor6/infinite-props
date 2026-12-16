@@ -497,12 +497,26 @@ asset cube {
     CHECK(metal->image.at(2, 10) == value(0));
 }
 
-TEST_CASE("regional draws cannot write direction maps but parts keep their own maps", "[mesh-stage4]") {
+TEST_CASE("regional draws write every map but no other root layer, and parts keep their own maps", "[mesh-stage4]") {
     const char* head = "enable mesh_regions\nasset t {\n  size 4x4\n  input mesh { region face }\n";
-    rejected({{"root.ips", std::string(head) + R"(  output normal bump
+    HostMesh host;
+    host.side = 4.f;
+    host.quad({"face"}, 0, 0, 4, 4);
+    const auto input = host.input();
+    // Direction maps compile and run like the others.
+    const auto directions = generateAll(bytesOf({{"root.ips", std::string(head) + R"(  output normal bump
+  output anisotropy grain
   draw {}
-  draw(face) { layer n(encoding = surface.normal) { rect(0, 0, 4, 4, #8080ff) } bump = n }
-})"}}, "'draw(face)' writes 'bump', a normal map whose directions the region's UV mapping would turn");
+  draw(face) {
+    layer n(encoding = surface.normal) { rect(0, 0, 4, 4, #cca6e6) }
+    bump = n
+    grain = n
+  }
+})"}}), &input);
+    REQUIRE(imageOf(directions, AuxImageKind::Normal));
+    REQUIRE(imageOf(directions, AuxImageKind::Anisotropy));
+    CHECK(imageOf(directions, AuxImageKind::Normal)->image.at(1, 2) == (Color{204, 166, 230, 255}));
+    CHECK(imageOf(directions, AuxImageKind::Anisotropy)->image.at(3, 0) == (Color{204, 166, 230, 255}));
     rejected({{"root.ips", std::string(head) + R"(  output layer plain
   draw {}
   draw(face) { layer l { rect(0, 0, 1, 1, #ffffff) } plain = l }
@@ -519,10 +533,6 @@ TEST_CASE("regional draws cannot write direction maps but parts keep their own m
   output roughness finish
   draw { layer f(alpha = surface.source_over) { rect(0, 0, 4, 4, #303030) } finish = f }
 })"}});
-    HostMesh host;
-    host.side = 4.f;
-    host.quad({"face"}, 0, 0, 4, 4);
-    const auto input = host.input();
     const auto result = generateAll(bytes, &input);
     const auto* rough = imageOf(result, AuxImageKind::Roughness);
     REQUIRE(rough);
@@ -734,24 +744,29 @@ TEST_CASE("a placed, turned or smaller layer is mapped where it lies on the canv
     // A 4x3 part placed on a 16x16 canvas in each of the eight turns: its
     // layer is neither unplaced nor of the canvas's size. It holds opaque,
     // translucent and transparent pixels, and partly leaves the canvas when
-    // placed at a corner. Through an identity quad the map matches the same
-    // body in draw { }, which paints the layer flat.
+    // placed at a corner. Through an identity quad the maps match the same
+    // body in draw { }, which paints the layers flat: the normal map's
+    // directions turn with the part as painting turns them.
     const auto files = [](const std::string& draw, int x, int y, int rot, int mirror) {
         return bytesOf({{"root.ips", std::string("import tile from \"tile.ips\"\n") +
                              (draw == "draw" ? "" : "enable mesh_regions\n") + "asset t {\n  size 16x16\n"
-                             "  output roughness rough\n" + (draw == "draw" ? "" : "  input mesh { region all }\n") +
+                             "  output roughness rough\n  output normal bumps\n" +
+                             (draw == "draw" ? "" : "  input mesh { region all }\n") +
                              "  " + draw + " { tile.draw(seed, at = {" + std::to_string(x) + ", " + std::to_string(y) +
                              "}, rot = " + std::to_string(rot) + ", mirror_x = " + std::to_string(mirror) +
-                             ") rough = tile.outputs.finish }\n}\n"},
-                        {"tile.ips", "asset tile {\n  size 4x3\n  output roughness finish\n  draw { "
-                                     "layer f(alpha = surface.source_over) { rect(0, 0, 3, 3, #303030) "
-                                     "rect(2, 1, 2, 1, #90909080) pixel(3, 0, #f0f0f0) } finish = f }\n}\n"}});
+                             ") rough = tile.outputs.finish bumps = tile.outputs.relief }\n}\n"},
+                        {"tile.ips", "asset tile {\n  size 4x3\n  output roughness finish\n  output normal relief\n"
+                                     "  draw { layer f(alpha = surface.source_over) { rect(0, 0, 3, 3, #303030) "
+                                     "rect(2, 1, 2, 1, #90909080) pixel(3, 0, #f0f0f0) } finish = f "
+                                     "layer n(encoding = surface.normal) { rect(0, 0, 3, 3, #cca6e6) "
+                                     "rect(2, 1, 2, 1, #4a2fd080) pixel(3, 0, #e81ab4) } relief = n }\n}\n"}});
     };
     HostMesh host;
     host.side = 16.f;
     host.quad({"all"}, 0, 0, 16, 16);
     const auto input = host.input();
     std::vector<std::vector<Color>> turns;
+    std::vector<std::vector<Color>> leans;
     for (const auto& [x, y] : {std::pair{5, 7}, std::pair{-2, -1}, std::pair{14, 15}})
         for (const int rot : {0, 90, 180, 270})
             for (const int mirror : {0, 1})
@@ -759,17 +774,26 @@ TEST_CASE("a placed, turned or smaller layer is mapped where it lies on the canv
                     INFO("at " << x << ", " << y << ", rot " << rot << ", mirror " << mirror << ", size " << size);
                     const auto mapped = generateAll(files("draw(all)", x, y, rot, mirror), &input, 7, size);
                     const auto drawn = generateAll(files("draw", x, y, rot, mirror), nullptr, 7, size);
-                    const auto* left = imageOf(mapped, AuxImageKind::Roughness);
-                    const auto* right = imageOf(drawn, AuxImageKind::Roughness);
-                    REQUIRE(left);
-                    REQUIRE(right);
-                    CHECK(left->image.pixels == right->image.pixels);
-                    if (size == 0 && x == 5) turns.push_back(left->image.pixels);
+                    for (const AuxImageKind kind : {AuxImageKind::Roughness, AuxImageKind::Normal}) {
+                        const auto* left = imageOf(mapped, kind);
+                        const auto* right = imageOf(drawn, kind);
+                        REQUIRE(left);
+                        REQUIRE(right);
+                        CHECK(left->image.pixels == right->image.pixels);
+                    }
+                    if (size == 0 && x == 5) {
+                        turns.push_back(imageOf(mapped, AuxImageKind::Roughness)->image.pixels);
+                        leans.push_back(imageOf(mapped, AuxImageKind::Normal)->image.pixels);
+                    }
                 }
-    // The eight maps differ from one another: every turn was really made.
+    // The eight maps of each kind differ from one another: every turn was
+    // really made.
     REQUIRE(turns.size() == 8);
     for (std::size_t i = 0; i < turns.size(); ++i)
-        for (std::size_t j = i + 1; j < turns.size(); ++j) CHECK(turns[i] != turns[j]);
+        for (std::size_t j = i + 1; j < turns.size(); ++j) {
+            CHECK(turns[i] != turns[j]);
+            CHECK(leans[i] != leans[j]);
+        }
     // Unturned at (5, 7): the opaque corner, the translucent pixel over the
     // map's white ground, and the ground where the layer is transparent.
     const auto plain = generateAll(files("draw(all)", 5, 7, 0, 0), &input);
@@ -853,4 +877,210 @@ asset t {
     CHECK(turned.at(40, 50) == value(0x40));
     CHECK(turned.at(60, 50) == value(0xc0));
     CHECK(turned.at(60, 13) == value(0x40));
+}
+
+namespace {
+
+// A 16x16 part with a picture that no turn or mirror leaves alike, a normal
+// map and an anisotropy map. Every lean is clear of the middle bytes 127 and
+// 128, which a turn keeps and the painting of a turned part does not.
+const char* kRelief = R"(asset relief {
+  size 16x16
+  output normal bumps
+  output anisotropy grain
+  draw {
+    rect(0, 0, 16, 16, #202020)
+    rect(0, 0, 9, 4, #ff0000)
+    rect(12, 3, 4, 13, #00ff00)
+    pixel(1, 14, #0000ff)
+    layer n(encoding = surface.normal) { rect(0, 0, 16, 16, #cca6e6) rect(3, 5, 6, 6, #4a2fd0) pixel(14, 1, #e81ab4) }
+    bumps = n
+    layer a(encoding = surface.normal) { rect(0, 0, 16, 16, #cca6c8) rect(8, 8, 8, 8, #3dd09f) }
+    grain = a
+  }
+})";
+
+std::vector<u8> reliefProgram(const std::string& call) {
+    return bytesOf({{"root.ips", "import relief from \"relief.ips\"\nenable mesh_regions\nasset t {\n  size 16x16\n"
+                                 "  output normal bumps\n  output anisotropy grain\n  input mesh { region all optional }\n  " +
+                                 call + " bumps = relief.outputs.bumps grain = relief.outputs.grain }\n}\n"},
+                    {"relief.ips", kRelief}});
+}
+
+} // namespace
+
+TEST_CASE("a turned or mirrored quad turns directions as the same placement in draw { } does", "[mesh-stage4]") {
+    // Each of the eight ways to lay the canvas on a quad is a part placement
+    // that paints the same picture. Painting a turned part re-orients its
+    // directions by the D4 rule; the mapping must turn them alike.
+    std::vector<GenerationResult> placed;
+    for (const int rot : {0, 90, 180, 270})
+        for (const int mirror : {0, 1})
+            placed.push_back(generateAll(reliefProgram("draw { relief.draw(seed, at = {0, 0}, rot = " +
+                                                       std::to_string(rot) + ", mirror_x = " + std::to_string(mirror) + ")"),
+                                         nullptr));
+    const auto mapped = reliefProgram("draw(all) { relief.draw(seed, at = {0, 0})");
+    const Vec2 corners[]{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    std::vector<int> matched;
+    for (u32 first = 0; first < 4; ++first)
+        for (const u32 step : {1u, 3u}) {
+            INFO("corner " << first << ", step " << step);
+            HostMesh host;
+            host.side = 16.f;
+            host.quad({"all"}, 0, 0, 16, 16, {corners[first], corners[(first + step) % 4],
+                                              corners[(first + 2 * step) % 4], corners[(first + 3 * step) % 4]});
+            const auto input = host.input();
+            const auto result = generateAll(mapped, &input);
+            int match = -1;
+            for (std::size_t i = 0; i < placed.size(); ++i)
+                if (placed[i].image.pixels == result.image.pixels) {
+                    CHECK(match == -1);
+                    match = static_cast<int>(i);
+                }
+            REQUIRE(match >= 0);
+            matched.push_back(match);
+            for (const AuxImageKind kind : {AuxImageKind::Normal, AuxImageKind::Anisotropy}) {
+                INFO("kind " << static_cast<int>(kind));
+                REQUIRE(imageOf(result, kind));
+                CHECK(imageOf(result, kind)->image.pixels == imageOf(placed[static_cast<std::size_t>(match)], kind)->image.pixels);
+            }
+        }
+    std::sort(matched.begin(), matched.end());
+    CHECK(std::unique(matched.begin(), matched.end()) == matched.end());
+}
+
+TEST_CASE("a regional draw turns normals as slopes and anisotropy as vectors", "[mesh-stage4]") {
+    // Directions painted over the whole canvas, through a quad half as wide
+    // as the canvas (K = [2, 0; 0, 1]) and a sheared one, canvas x = atlas
+    // x + atlas y (K = [1, 1; 0, 1]). The expected bytes are derived in the
+    // mapper's unit test of the same turns.
+    const auto bytes = bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 16x16
+  output normal bumps
+  output anisotropy grain
+  input mesh { region all }
+  draw(all) {
+    layer n(encoding = surface.normal) { rect(0, 0, 16, 16, #cca6e6) }
+    bumps = n
+    layer a(encoding = surface.normal) { rect(0, 0, 16, 16, #cca6c8) }
+    grain = a
+  }
+})"}});
+    struct Case {
+        const char* name;
+        u32 width, height;
+        std::array<Vec2, 4> local;
+        Color normal, grain;
+    };
+    for (const Case& c : {Case{"narrow", 8, 16, {Vec2{0, 0}, Vec2{1, 0}, Vec2{1, 1}, Vec2{0, 1}},
+                               {211, 148, 230, 255}, {188, 188, 200, 255}},
+                          Case{"sheared", 8, 8, {Vec2{0, 0}, Vec2{0.5f, 0}, Vec2{1, 0.5f}, Vec2{0.5f, 0.5f}},
+                               {204, 89, 230, 255}, {209, 155, 200, 255}}}) {
+        INFO(c.name);
+        HostMesh host;
+        host.side = 16.f;
+        host.quad({"all"}, 0, 0, static_cast<float>(c.width), static_cast<float>(c.height), c.local);
+        const auto input = host.input();
+        const auto result = generateAll(bytes, &input);
+        const auto& normal = imageOf(result, AuxImageKind::Normal)->image;
+        const auto& grain = imageOf(result, AuxImageKind::Anisotropy)->image;
+        for (u32 y = 0; y < 16; ++y)
+            for (u32 x = 0; x < 16; ++x) {
+                INFO(x << ", " << y);
+                const bool inside = x < c.width && y < c.height;
+                REQUIRE(normal.at(x, y) == (inside ? c.normal : Color{128, 128, 255, 255}));
+                REQUIRE(grain.at(x, y) == (inside ? c.grain : Color{128, 128, 0, 255}));
+            }
+    }
+}
+
+TEST_CASE("a regional direction write paints its region over what the map held", "[mesh-stage4]") {
+    // Face A, the 8x8 block at (8, 8), takes the whole 32x32 canvas: four
+    // canvas pixels to an atlas texel each way, which keeps directions as
+    // they are. The global draw gives the map a turned part's layer, which
+    // the regional draw first copies; over A it paints an opaque band, a
+    // translucent one and nothing.
+    const std::string header = std::string("import tile from \"tile.ips\"\n") + kCubeHeader + "  output normal bumps\n";
+    const std::string tile = "asset tile {\n  size 32x32\n  output normal relief\n  draw { layer r(encoding = surface.normal) {"
+                             " rect(0, 0, 32, 32, #cca6e6) rect(0, 0, 16, 8, #3dd09f) } relief = r }\n}\n";
+    const std::string global = "  draw { tile.draw(seed, at = {0, 0}, rot = 90) bumps = tile.outputs.relief }\n";
+    const std::string face = "  draw(face) { layer n(encoding = surface.normal) { rect(0, 0, 16, 32, #4a2fd0)"
+                             " rect(16, 0, 8, 32, #e81ab480) } bumps = n }\n";
+    const std::string flat = "  draw { layer m(encoding = surface.normal) { rect(0, 0, 32, 32, #3dd09f) } bumps = m }\n";
+    auto host = cube(false);
+    const auto input = host.input();
+    const auto normalOf = [&](const std::string& draws) {
+        const auto result = generateAll(bytesOf({{"root.ips", header + draws + "}\n"}, {"tile.ips", tile}}), &input);
+        REQUIRE(imageOf(result, AuxImageKind::Normal));
+        return imageOf(result, AuxImageKind::Normal)->image;
+    };
+    const Canvas held = normalOf(global);
+    const Canvas painted = normalOf(global + face);
+    const Color band{232, 26, 180, 128};
+    for (u32 y = 0; y < 32; ++y)
+        for (u32 x = 0; x < 32; ++x) {
+            INFO(x << ", " << y);
+            Color expected = held.at(x, y);
+            if (inBlock(x, y, 8, 8) && x < 12) expected = {74, 47, 208, 255};
+            if (inBlock(x, y, 8, 8) && x >= 12 && x < 14) expected = composePixel(held.at(x, y), band, CompositionMode::SourceOver);
+            REQUIRE(painted.at(x, y) == expected);
+        }
+    // The turned part's layer was really turned, and a draw { } write after
+    // the regional one replaces the whole map.
+    CHECK(held.at(2, 2) != Color{204, 166, 230, 255});
+    const Canvas replaced = normalOf(face + flat);
+    for (const Color texel : replaced.pixels) REQUIRE(texel == Color{61, 208, 159, 255});
+}
+
+TEST_CASE("every spelling of a mapping turns directions alike", "[mesh-stage4]") {
+    // A square of the atlas onto a turned and shrunk square of the canvas,
+    // K = [1, -1/3; 1/3, 1], spelled from other corners, wound the other way
+    // and split along the other diagonal. On the 1/64 and 1/256 grids every
+    // spelling gives the same maps to the bit.
+    const auto bytes = bytesOf({{"root.ips", R"(enable mesh_regions
+asset t {
+  size 32x32
+  output normal bumps
+  output anisotropy grain
+  input mesh { region all }
+  draw(all) {
+    rect(0, 0, 32, 32, #406080)
+    rect(8, 4, 12, 20, #c08040)
+    layer n(encoding = surface.normal) { rect(0, 0, 32, 32, #cca6e6) rect(8, 4, 12, 20, #4a2fd0) rect(20, 20, 9, 5, #e81ab4) }
+    bumps = n
+    layer a(encoding = surface.normal) { rect(0, 0, 32, 32, #cca6c8) rect(4, 16, 20, 9, #3dd09f) }
+    grain = a
+  }
+})"}});
+    struct Corner {
+        Vec2 atlas, local;
+    };
+    const Corner tl{{4, 4}, {0.25f, 0}}, tr{{28, 4}, {1, 0.25f}}, br{{28, 28}, {0.75f, 1}}, bl{{4, 28}, {0, 0.75f}};
+    using Triangle = std::array<Corner, 3>;
+    const std::vector<std::vector<Triangle>> spellings{{{tl, tr, br}, {tl, br, bl}},
+                                                       {{tl, br, tr}, {tl, bl, br}},
+                                                       {{tr, br, tl}, {br, bl, tl}},
+                                                       {{tl, tr, bl}, {tr, br, bl}},
+                                                       {{bl, tr, tl}, {br, tr, bl}}};
+    std::vector<GenerationResult> results;
+    for (const auto& spelling : spellings) {
+        HostMesh host;
+        for (const Triangle& t : spelling) {
+            const auto at = [&](Vec2 p) { return Vec2{p.x / host.side, p.y / host.side}; };
+            const u32 index = host.triangle(at(t[0].atlas), at(t[1].atlas), at(t[2].atlas));
+            host.members["all"].push_back({index, {t[0].local, t[1].local, t[2].local}});
+        }
+        const auto input = host.input();
+        results.push_back(generateAll(bytes, &input));
+    }
+    for (std::size_t i = 1; i < results.size(); ++i) {
+        INFO("spelling " << i);
+        CHECK(results[i].image.pixels == results[0].image.pixels);
+        for (const AuxImageKind kind : {AuxImageKind::Normal, AuxImageKind::Anisotropy})
+            CHECK(imageOf(results[i], kind)->image.pixels == imageOf(results[0], kind)->image.pixels);
+    }
+    // The square was really turned: no texel keeps the lean painted most.
+    const auto& normal = imageOf(results[0], AuxImageKind::Normal)->image.pixels;
+    CHECK(std::count(normal.begin(), normal.end(), Color{204, 166, 230, 255}) == 0);
 }

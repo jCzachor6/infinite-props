@@ -3374,7 +3374,7 @@ the format is unversioned. A host stops a generation only by cancelling it
 and ordinary inputs. Atlases enumerate seeds with fixed input values rather
 than implicit control axes.
 
-The product and source language (2.1.0), the C API, the language-description
+The product and source language (2.1.1), the C API, the language-description
 JSON schema (8), the diagnostics schema (1) and the documentation manifest
 schema (3) are versioned independently; the format has no version.
 
@@ -3487,8 +3487,9 @@ Skipping or adding a draw of another region never moves a stream.
 A geometric output write (any `out.*`) executed while a regional draw runs,
 in its own function, a helper or a part it calls, traps: its coordinates would
 be those of its canvas, not of the image. So does `out.mask` or `out.layer` of
-a root slot, except a value or colour map, which the draw paints over its
-region ([maps](maps.md#6-publication)); a part's own slots are unaffected.
+a root slot that is not an image slot. The draw paints an image slot over its
+region, turning normal and anisotropy directions with each triangle
+([maps](maps.md#6-publication)); a part's own slots are unaffected.
 
 ### 37.3 Mapping
 
@@ -3527,7 +3528,11 @@ local UV in every region: a triangle that starts at another corner or winds
 the other way, a quad split along its other diagonal, another level of detail
 over the same UV charts. They generate the same image. It is identical when
 every corner lies on a 1/64 texel grid of the atlas and every local UV on a
-1/256 grid. Otherwise it is the same up to rounding: a sample may differ by 1
-in an 8-bit channel (a sample whose alpha rounds to 0 is transparent black),
-and a center within rounding of a region's border may be inside for one mesh
-and outside for the other when they divide that border into different edges.
+1/256 grid; so are the directions a regional draw turns into a map, as every
+product and difference of their
+[turn](maps.md#61-turning-directions-over-a-region) is exact on those grids.
+Otherwise it is the same up to rounding: a sample may differ by 1 in an 8-bit
+channel (a sample whose alpha rounds to 0 is transparent black), a direction
+turned from a sample that differs may differ by more, and a center within
+rounding of a region's border may be inside for one mesh and outside for the
+other when they divide that border into different edges.

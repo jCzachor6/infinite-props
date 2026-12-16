@@ -451,9 +451,10 @@ TEST_CASE("an overlap names the earlier triangle that covers the texel", "[mesh]
 
 TEST_CASE("runs arrive in batches, each texel once and in its place, from every source", "[mesh]") {
     // Atlas texel (x, y) reads canvas pixel (x, y), so every sample names the
-    // texel it belongs to. The rows are 600 texels, more than one batch holds.
-    // A second source reads the same canvas one pixel at a time, mirrored: the
-    // region is scanned once and both are sampled at every texel.
+    // texel it belongs to, and every run the triangle that covers it. The rows
+    // are 600 texels, more than one batch holds. A second source reads the
+    // same canvas one pixel at a time, mirrored: the region is scanned once
+    // and both are sampled at every texel.
     Canvas local;
     local.resize(600, 5);
     for (u32 y = 0; y < 5; ++y)
@@ -480,7 +481,10 @@ TEST_CASE("runs arrive in batches, each texel once and in its place, from every 
             texels += run.count;
             for (u32 i = 0; inPlace && i < run.count; ++i) {
                 const u32 x = run.x + i;
-                if (x >= 600 || run.y >= 5 || run.first + i >= samples[0].size() ||
+                // Triangle 0 lies above the diagonal from (0, 0) to (600, 5),
+                // which no texel center touches.
+                const u32 triangle = (2 * x + 1) * 5 > (2 * run.y + 1) * 600 ? 0 : 1;
+                if (x >= 600 || run.y >= 5 || run.first + i >= samples[0].size() || run.triangle != triangle ||
                     samples[0][run.first + i] != local.at(x, run.y) || samples[1][run.first + i] != local.at(599 - x, run.y)) {
                     inPlace = false;
                     break;
@@ -524,4 +528,75 @@ TEST_CASE("painting a region charges every scanned row, covered or not", "[mesh]
     CHECK(painted < 1024);
     CHECK(scanned > 16 * painted);
     CHECK(scanned == overlapScanned);
+}
+
+namespace {
+
+// A triangle wound as prepareRegion leaves it, from atlas pixels and local
+// UVs: {x, y, u, v} per corner.
+AtlasTriangle atlasTriangle(AtlasCorner a, AtlasCorner b, AtlasCorner c) { return {0, {a, b, c}}; }
+
+// A lean of x = 204 / 127.5 - 1 = 0.6 and y = 166 / 127.5 - 1 = 0.30196,
+// length 0.67171; B and A must come through every turn.
+const Color kNormal{204, 166, 230, 255};
+const Color kGrain{204, 166, 200, 255};
+
+} // namespace
+
+TEST_CASE("a triangle's turn is the derivative of its map from atlas to canvas pixels", "[mesh]") {
+    // Atlas (0, 0), (16, 0), (16, 16) onto the canvas's top-right half.
+    const AtlasTriangle half = atlasTriangle({0, 0, 0, 0}, {16, 0, 1, 0}, {16, 16, 1, 1});
+    CHECK(turnOf(half, 16, 16) == Turn{1, 0, 0, 1});
+    CHECK(turnOf(half, 32, 8) == Turn{2, 0, 0, 0.5});
+    // Turned a quarter: atlas right is canvas down, atlas down is canvas left.
+    CHECK(turnOf(atlasTriangle({0, 0, 1, 0}, {16, 0, 1, 1}, {16, 16, 0, 1}), 16, 16) == Turn{0, -1, 1, 0});
+    // A square of the atlas onto a turned and shrunk square of the canvas:
+    // atlas (24, 0) is canvas (24, 8) and atlas (0, 24) is canvas (-8, 24), so
+    // K = [1, -1/3; 1/3, 1]. Every spelling of the quad, from any corner and
+    // split along either diagonal, gives the same entries to the last bit.
+    const AtlasCorner tl{4, 4, 0.25, 0}, tr{28, 4, 1, 0.25}, br{28, 28, 0.75, 1}, bl{4, 28, 0, 0.75};
+    const Turn k = turnOf(atlasTriangle(tl, tr, br), 32, 32);
+    CHECK(k == Turn{1, -1.0 / 3.0, 1.0 / 3.0, 1});
+    for (const AtlasTriangle& triangle : {atlasTriangle(tr, br, tl), atlasTriangle(br, tl, tr), atlasTriangle(tl, br, bl),
+                                          atlasTriangle(bl, tl, br), atlasTriangle(tl, tr, bl), atlasTriangle(tr, br, bl),
+                                          atlasTriangle(br, bl, tr)})
+        CHECK(turnOf(triangle, 32, 32) == k);
+}
+
+TEST_CASE("a direction turns as a slope or as a vector, keeping its length", "[mesh]") {
+    const auto both = [](Color sample, const Turn& k, Color slope, Color vector) {
+        INFO("turn " << k.xx << " " << k.xy << " " << k.yx << " " << k.yy);
+        CHECK(turnDirection(sample, k, DirectionKind::Slope) == slope);
+        CHECK(turnDirection(sample, k, DirectionKind::Vector) == vector);
+    };
+    both(kNormal, {1, 0, 0, 1}, kNormal, kNormal);
+    // A quarter turn (canvas right is atlas up) and a mirror (canvas right is
+    // atlas left) turn slopes and vectors alike: (x, y) to (-y, x) and (-x, y).
+    both(kNormal, {0, -1, 1, 0}, {89, 204, 230, 255}, {89, 204, 230, 255});
+    both(kGrain, {-1, 0, 0, 1}, {51, 166, 200, 255}, {51, 166, 200, 255});
+    // An atlas quad half the canvas's width: K = [2, 0; 0, 1]. The height
+    // h_atlas(p) = h_canvas(K p) has gradient K^T g, so the slope's x doubles,
+    // (1.2, 0.302) rescaled to (0.6514, 0.1639); a vector v_atlas with
+    // K v_atlas = v_canvas halves along x, (0.3, 0.302) to (0.4734, 0.4765).
+    both(kNormal, {2, 0, 0, 1}, {211, 148, 230, 255}, {188, 188, 230, 255});
+    // A shear, canvas x = atlas x + atlas y: K = [1, 1; 0, 1]. In pixel axes
+    // (y down) the lean is (x, -y); K^T takes it to (x, x - y), y up (0.6,
+    // -0.298), rescaled to (0.6016, -0.2988). K^-1 = [1, -1; 0, 1] takes
+    // (x, -y) to (x + y, -y), y up (0.902, 0.302), rescaled to (0.6370, 0.2133).
+    both(kGrain, {1, 1, 0, 1}, {204, 89, 200, 255}, {209, 155, 200, 255});
+    // R and G each 127 or 128, a lean the encoding cannot tell from none,
+    // and a transparent sample keep their bytes.
+    for (const Color kept : {Color{128, 128, 255, 255}, Color{127, 128, 255, 255}, Color{127, 127, 40, 90},
+                             Color{128, 127, 0, 255}, Color{}})
+        for (const Turn& k : {Turn{0, -1, 1, 0}, Turn{-1, 0, 0, 1}, Turn{1, 1, 0, 1}, Turn{0, 0, 0, 0}})
+            both(kept, k, kept, kept);
+    // A canvas triangle that is a point leaves no lean, and one on a line no
+    // lean along the direction it flattens; B and A stay.
+    both(kNormal, {0, 0, 0, 0}, {128, 128, 230, 255}, {128, 128, 230, 255});
+    const Color diagonal{204, 204, 230, 255};
+    CHECK(turnDirection(diagonal, {1, -1, 1, -1}, DirectionKind::Slope) == Color{128, 128, 230, 255});
+    CHECK(turnDirection(diagonal, {1, 1, -1, -1}, DirectionKind::Vector) == Color{128, 128, 230, 255});
+    // On a line otherwise: the slope keeps its x, the vector its y, at full
+    // length (0.6717 is 213); a zero determinant counts as positive.
+    both(kNormal, {1, 0, 0, 0}, {213, 128, 230, 255}, {128, 213, 230, 255});
 }

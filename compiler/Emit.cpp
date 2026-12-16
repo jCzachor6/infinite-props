@@ -310,7 +310,7 @@ void Emitter::emitOutputWrite(const ips::Program* owner,
 namespace {
 
 // Whether a regional draw may not run this output write. It may paint the
-// root's value and colour maps and a part's own mask and layer exports.
+// root's maps and a part's own mask and layer exports.
 bool forbiddenWrite(const Plan& plan, Instruction ins) {
     switch (ins.opcode) {
     case Opcode::OutPoint: case Opcode::OutRect: case Opcode::OutCircle:
@@ -351,11 +351,7 @@ void rejectRegionalOutputs(const Plan& plan) {
         for (const auto ins : function.code) {
             std::optional<u32> callee;
             if (forbiddenWrite(plan, ins)) {
-                std::string what = "'" + function.name + "' writes '" + outputName(plan, ins) + "'";
-                const auto* info = ins.opcode == Opcode::OutLayer
-                    ? auxImageKindInfo(plan.resourceExports.at(ins.operand).image) : nullptr;
-                if (info) what += std::string(", a ") + info->name + " map whose directions the region's UV mapping would turn";
-                writer[index] = std::move(what);
+                writer[index] = "'" + function.name + "' writes '" + outputName(plan, ins) + "'";
                 break;
             }
             if (ins.opcode == Opcode::Call) callee = ins.operand;

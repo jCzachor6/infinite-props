@@ -16,7 +16,7 @@ test("documentation sync retires stale payloads and preserves authored navigatio
         fs.writeFileSync(target, content);
     };
     try {
-        for (const file of ["docs/language-v2.1.0.md", "docs/language/migration.md", "spec/README.md", "spec/format.md", "tests/fixtures/current.json", "examples/language/new.ips", "LLM_REFERENCE.md"])
+        for (const file of ["docs/language-v2.1.1.md", "docs/language/migration.md", "spec/README.md", "spec/format.md", "tests/fixtures/current.json", "examples/language/new.ips", "LLM_REFERENCE.md"])
             write(bundle, file, "current");
         for (const file of ["docs/validation-v0.7-stage1.md", "docs/language-v0.6.md", "docs/language/migration-v1.1.md", "spec/iprop-v1.1.md", "reference/optimizations-v0.4.md", "tests/fixtures/retired.json", "examples/language/old.ips"])
             write(publicDir, file, "stale");

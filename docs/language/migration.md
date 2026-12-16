@@ -7,6 +7,15 @@ The [specification](../../spec/README.md) describes the current contract. The
 C API is **0.9** on ABI/SONAME **0.6**; the binary format has no version
 field.
 
+## From 2.1.0
+
+A regional draw may assign `normal` and `anisotropy`; 2.1.0 refused both.
+Every 2.1.0 source compiles under 2.1.1 to the same bytes, and a 2.1.1 runtime
+runs every program that 2.1.0 compiled with the same image, outputs and
+random streams. A program whose regional draw assigns a direction map needs a
+2.1.1 runtime: a 2.1.0 runtime loads it and stops its generation at that
+assignment with error 3011, which names the map's kind.
+
 ## From 2.0
 
 Every 2.0 source compiles under 2.1 to the same bytes, and a 2.1 runtime runs
