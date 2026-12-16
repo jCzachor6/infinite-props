@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -55,38 +56,45 @@ bool accepts(double weight, const Vert& a, const Vert& b) {
     return topOrLeft(a, b);
 }
 
-// UV (0, 0) is the top-left corner of the image, not the center of texel 0.
-// Texel (i, j) is centered at ((i + 0.5) / width, (j + 0.5) / height).
+// The four texels a sample reads on a canvas and how it weighs them. UV
+// (0, 0) is the top-left corner of the canvas, not the center of texel 0:
+// texel (i, j) is centered at ((i + 0.5) / width, (j + 0.5) / height).
+struct Taps {
+    u32 x0;
+    u32 x1;
+    u32 y0;
+    u32 y1;
+    double tx;
+    double ty;
+};
+
+inline Taps taps(u32 width, u32 height, double u, double v) {
+    const auto axis = [](double sample, u32 size, u32& i0, u32& i1, double& t) {
+        i0 = i1 = 0;
+        t = 0.0;
+        if (size <= 1 || !(sample > 0.0)) return;
+        if (sample >= static_cast<double>(size - 1)) {
+            i0 = i1 = size - 1;
+            return;
+        }
+        i0 = static_cast<u32>(std::floor(sample));
+        i1 = i0 + 1;
+        t = sample - static_cast<double>(i0);
+    };
+    Taps at{};
+    axis(u * static_cast<double>(width) - 0.5, width, at.x0, at.x1, at.tx);
+    axis(v * static_cast<double>(height) - 0.5, height, at.y0, at.y1, at.ty);
+    return at;
+}
+
 // Color is filtered premultiplied by alpha, as blur does, so a transparent
 // texel's RGB does not darken its neighbours. When the four alphas match,
 // that equals filtering each channel alone, which is done directly.
-Color sampleBilinear(const Canvas& source, double u, double v) {
-    const auto axis = [](double sample, u32 size) {
-        struct Axis {
-            u32 i0;
-            u32 i1;
-            double t;
-        };
-        if (size <= 1) return Axis{0, 0, 0.0};
-        const double limit = static_cast<double>(size - 1);
-        if (!(sample > 0.0)) return Axis{0, 0, 0.0};
-        if (sample >= limit) return Axis{size - 1, size - 1, 0.0};
-        const auto i0 = static_cast<u32>(std::floor(sample));
-        return Axis{i0, i0 + 1, sample - static_cast<double>(i0)};
-    };
-    const auto x = axis(u * static_cast<double>(source.width) - 0.5, source.width);
-    const auto y = axis(v * static_cast<double>(source.height) - 0.5, source.height);
-    const Color c00 = source.at(x.i0, y.i0);
-    const Color c10 = source.at(x.i1, y.i0);
-    const Color c01 = source.at(x.i0, y.i1);
-    const Color c11 = source.at(x.i1, y.i1);
-    // Four equal texels blend to that texel whatever the weights: each mix
-    // misses its channel by rounding far below the half that would move it.
-    if (c00 == c10 && c00 == c01 && c00 == c11) return c00.a == 0 ? Color{} : c00;
+Color mixTexels(Color c00, Color c10, Color c01, Color c11, double tx, double ty) {
     const auto mix = [&](double a, double b, double c, double d) {
-        const double top = a * (1.0 - x.t) + b * x.t;
-        const double bottom = c * (1.0 - x.t) + d * x.t;
-        return top * (1.0 - y.t) + bottom * y.t;
+        const double top = a * (1.0 - tx) + b * tx;
+        const double bottom = c * (1.0 - tx) + d * tx;
+        return top * (1.0 - ty) + bottom * ty;
     };
     const auto byte = [](double value) { return static_cast<u8>(std::floor(std::clamp(value, 0.0, 255.0) + 0.5)); };
     if (c00.a == c10.a && c00.a == c01.a && c00.a == c11.a) {
@@ -105,6 +113,16 @@ Color sampleBilinear(const Canvas& source, double u, double v) {
     };
     return {channel(c00.r, c10.r, c01.r, c11.r), channel(c00.g, c10.g, c01.g, c11.g),
             channel(c00.b, c10.b, c01.b, c11.b), coverage};
+}
+
+// Four equal texels blend to that texel whatever the weights: each mix misses
+// its channel by rounding far below the half that would move it. The four are
+// compared as words, which is what makes this test cheaper than the mix.
+IPROP_ALWAYS_INLINE Color blend(Color c00, Color c10, Color c01, Color c11, double tx, double ty) {
+    const auto word = [](Color color) { return std::bit_cast<std::uint32_t>(color); };
+    if (((word(c00) ^ word(c10)) | (word(c00) ^ word(c01)) | (word(c00) ^ word(c11))) == 0)
+        return c00.a == 0 ? Color{} : c00;
+    return mixTexels(c00, c10, c01, c11, tx, ty);
 }
 
 void validateInput(const Input& input) {
@@ -317,44 +335,100 @@ void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work) {
     checkOverlap(distinct, atlasWidth, atlasHeight, work);
 }
 
-void paintRegionRuns(const PreparedRegion& region, const Canvas& local, const PaintRun& paint, const Work& work) {
-    checkSide(local.width, local.height, "local canvas");
-    if (local.pixels.size() != static_cast<std::size_t>(local.width) * local.height)
-        invalid("mesh local canvas pixel count does not match its dimensions");
-    // The samples of one run: neighbours in a row, in the order they are covered.
-    std::array<Color, 256> samples;
-    std::size_t count = 0;
-    u32 runX = 0;
-    u32 runY = 0;
-    const auto flush = [&] {
-        if (count != 0) paint(runX, runY, std::span<const Color>(samples.data(), count));
-        count = 0;
-    };
-    for (const Prepared& triangle : region.triangles) {
-        forEachTexel(triangle, region.atlasWidth, region.atlasHeight, [&](int x, int y, const Weights& w) {
-            const double u = (w[0] * triangle.v[0].u + w[1] * triangle.v[1].u + w[2] * triangle.v[2].u) /
-                             (w[0] + w[1] + w[2]);
-            const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
-                             (w[0] + w[1] + w[2]);
-            const auto ux = static_cast<u32>(x);
-            const auto uy = static_cast<u32>(y);
-            if (count == samples.size() || (count != 0 && (uy != runY || ux != runX + count))) flush();
-            if (count == 0) {
-                runX = ux;
-                runY = uy;
-            }
-            samples[count++] = sampleBilinear(local, u, v);
-        }, [&](u64 texels) {
-            flush();
-            if (work) work(texels);
-        });
+void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::span<const Source> sources,
+                     const PaintRuns& paint, const Work& work) {
+    checkSide(width, height, "local canvas");
+    for (const Source& source : sources) {
+        if (source.canvas == nullptr) {
+            if (source.pixel == nullptr || !*source.pixel) invalid("mesh source has no pixels");
+        } else if (source.canvas->pixels.size() !=
+                   static_cast<std::size_t>(source.canvas->width) * source.canvas->height) {
+            invalid("mesh local canvas pixel count does not match its dimensions");
+        } else if (source.canvas->width != width || source.canvas->height != height) {
+            invalid("mesh sources are not of one canvas size");
+        }
     }
+    if (sources.empty()) return;
+    // The scan fills a batch: the taps of each covered texel, and the runs
+    // those texels form, a run being the neighbouring texels of one row that
+    // one triangle covers. A full batch is sampled, source by source, and
+    // handed over; so is what is left at the end.
+    constexpr std::size_t kBatch = 256;
+    std::array<Taps, kBatch> taken;
+    std::array<Run, kBatch> rows;
+    std::vector<Color> samples(sources.size() * kBatch);
+    std::vector<std::span<const Color>> spans(sources.size());
+    for (std::size_t s = 0; s < sources.size(); ++s) spans[s] = {samples.data() + s * kBatch, kBatch};
+    const auto hand = [&](std::size_t texels, std::size_t runs) {
+        for (std::size_t s = 0; s < sources.size(); ++s) {
+            Color* const out = samples.data() + s * kBatch;
+            if (sources[s].canvas != nullptr) {
+                const Color* const pixels = sources[s].canvas->pixels.data();
+                for (std::size_t i = 0; i < texels; ++i) {
+                    const Taps& at = taken[i];
+                    const Color* const top = pixels + static_cast<std::size_t>(at.y0) * width;
+                    const Color* const bottom = pixels + static_cast<std::size_t>(at.y1) * width;
+                    out[i] = blend(top[at.x0], top[at.x1], bottom[at.x0], bottom[at.x1], at.tx, at.ty);
+                }
+            } else {
+                const auto& pixel = *sources[s].pixel;
+                for (std::size_t i = 0; i < texels; ++i) {
+                    const Taps& at = taken[i];
+                    out[i] = blend(pixel(at.x0, at.y0), pixel(at.x1, at.y0), pixel(at.x0, at.y1),
+                                   pixel(at.x1, at.y1), at.tx, at.ty);
+                }
+            }
+        }
+        paint(std::span<const Run>(rows.data(), runs), spans);
+    };
+    std::size_t texels = 0; // in the open batch
+    std::size_t runs = 0;   // closed in the open batch
+    Weights w{};
+    for (const Prepared& triangle : region.triangles) {
+        const TexelRange range = texelRange(triangle, region.atlasWidth, region.atlasHeight);
+        for (int y = range.yBegin; y <= range.yEnd; ++y) {
+            const RowSpan span = rowSpan(triangle, range, y);
+            // The open run holds the batch's texels from `first` on; it starts at `left`.
+            std::size_t first = texels;
+            int left = span.begin;
+            const auto close = [&] {
+                if (texels == first) return;
+                rows[runs++] = {static_cast<u32>(left), static_cast<u32>(y), static_cast<u32>(first),
+                                static_cast<u32>(texels - first)};
+                first = texels;
+            };
+            for (int x = span.begin; x <= span.end; ++x) {
+                if (!weigh(triangle, x, y, w)) {
+                    close();
+                    continue;
+                }
+                if (texels == first) left = x;
+                const double u = (w[0] * triangle.v[0].u + w[1] * triangle.v[1].u + w[2] * triangle.v[2].u) /
+                                 (w[0] + w[1] + w[2]);
+                const double v = (w[0] * triangle.v[0].v + w[1] * triangle.v[1].v + w[2] * triangle.v[2].v) /
+                                 (w[0] + w[1] + w[2]);
+                // Every source is read at the same taps: they share the canvas's size.
+                taken[texels++] = taps(width, height, u, v);
+                if (texels == kBatch) {
+                    close();
+                    hand(texels, runs);
+                    texels = runs = first = 0;
+                }
+            }
+            close();
+            if (work && range.xEnd >= range.xBegin) work(static_cast<u64>(range.xEnd - range.xBegin + 1));
+        }
+    }
+    if (texels != 0) hand(texels, runs);
 }
 
 void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work) {
-    paintRegionRuns(region, local, [&](u32 x, u32 y, std::span<const Color> samples) {
-        for (const Color sample : samples) paint(x++, y, sample);
-    }, work);
+    const Source source{&local, nullptr};
+    paintRegionRuns(region, local.width, local.height, std::span<const Source>(&source, 1),
+                    [&](std::span<const Run> runs, std::span<const std::span<const Color>> samples) {
+                        for (const Run& run : runs)
+                            for (u32 i = 0; i < run.count; ++i) paint(run.x + i, run.y, samples[0][run.first + i]);
+                    }, work);
 }
 
 Canvas mapRegion(const Input& input, std::string_view regionName, const Canvas& local, u32 atlasWidth,

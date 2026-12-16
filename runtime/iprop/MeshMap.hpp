@@ -62,8 +62,26 @@ struct PreparedRegion {
 
 using Work = std::function<void(u64 texels)>;
 using Paint = std::function<void(u32 x, u32 y, Color sample)>;
-// Samples of neighbouring texels in one row: texel (x + i, y) gets samples[i].
-using PaintRun = std::function<void(u32 x, u32 y, std::span<const Color> samples)>;
+
+// The pixels of a regional canvas for the mapper to sample: a canvas as it
+// is, or pixels read one at a time, as for a layer that lies somewhere on the
+// canvas. `pixel` is read when `canvas` is null.
+struct Source {
+    const Canvas* canvas = nullptr;
+    const std::function<Color(u32 x, u32 y)>* pixel = nullptr;
+};
+// Neighbouring texels of one row, (x, y) to (x + count - 1, y). Their samples
+// are the `count` entries from `first` on in each source's span.
+struct Run {
+    u32 x = 0;
+    u32 y = 0;
+    u32 first = 0;
+    u32 count = 0;
+};
+// A batch of runs in the order their texels are covered, with one span of
+// samples for each source: texel (run.x + i, run.y) gets
+// samples[s][run.first + i] from source s.
+using PaintRuns = std::function<void(std::span<const Run> runs, std::span<const std::span<const Color>> samples)>;
 
 // Checks the whole mapping: buffer lengths, finite UVs in [0, 1], unique
 // region names, triangle indices, and no triangle twice in one region.
@@ -86,9 +104,12 @@ void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work = {
 // charges them.
 void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint& paint, const Work& work = {});
 
-// The same samples in the same order, handed over a run of a row at a time.
-void paintRegionRuns(const PreparedRegion& region, const Canvas& local, const PaintRun& paint,
-                     const Work& work = {});
+// The same samples in the same order from several sources at once, each the
+// pixels of a `width` x `height` canvas, handed over in batches of runs. The
+// region is scanned once however many sources there are; `work` may hear a
+// row before the batch that holds its texels is handed over.
+void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::span<const Source> sources,
+                     const PaintRuns& paint, const Work& work = {});
 
 // Rasterize `regionName` from `local` into a new atlas. Checks run before the
 // atlas is allocated: a failure throws and the caller gets no image. Besides

@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <span>
 #include <string>
@@ -448,9 +449,11 @@ TEST_CASE("an overlap names the earlier triangle that covers the texel", "[mesh]
                         ContainsSubstring("mesh triangles 1 and 2 cover the same atlas texel"));
 }
 
-TEST_CASE("a row longer than one run arrives in pieces, each texel once and in its place", "[mesh]") {
+TEST_CASE("runs arrive in batches, each texel once and in its place, from every source", "[mesh]") {
     // Atlas texel (x, y) reads canvas pixel (x, y), so every sample names the
-    // texel it belongs to. The rows are 600 texels, more than one run holds.
+    // texel it belongs to. The rows are 600 texels, more than one batch holds.
+    // A second source reads the same canvas one pixel at a time, mirrored: the
+    // region is scanned once and both are sampled at every texel.
     Canvas local;
     local.resize(600, 5);
     for (u32 y = 0; y < 5; ++y)
@@ -462,24 +465,45 @@ TEST_CASE("a row longer than one run arrives in pieces, each texel once and in i
     const Input input{indices, uvs, regions};
     validate(input);
     const PreparedRegion prepared = prepareRegion(input, regions[0], 600, 5);
+    const std::function<Color(u32, u32)> mirrored = [&](u32 x, u32 y) { return local.at(599 - x, y); };
+    const Source sources[]{Source{&local, nullptr}, Source{nullptr, &mirrored}};
     std::vector<int> seen(600 * 5);
+    std::size_t batches = 0;
     std::size_t longest = 0;
     bool inPlace = true;
     u64 scanned = 0;
-    paintRegionRuns(prepared, local, [&](u32 x, u32 y, std::span<const Color> samples) {
-        longest = std::max(longest, samples.size());
-        for (const Color sample : samples) {
-            if (x >= 600 || y >= 5 || sample != local.at(x, y)) {
-                inPlace = false;
-                return;
+    paintRegionRuns(prepared, 600, 5, sources, [&](std::span<const Run> runs, std::span<const std::span<const Color>> samples) {
+        ++batches;
+        if (samples.size() != 2) inPlace = false;
+        std::size_t texels = 0;
+        for (const Run& run : runs) {
+            texels += run.count;
+            for (u32 i = 0; inPlace && i < run.count; ++i) {
+                const u32 x = run.x + i;
+                if (x >= 600 || run.y >= 5 || run.first + i >= samples[0].size() ||
+                    samples[0][run.first + i] != local.at(x, run.y) || samples[1][run.first + i] != local.at(599 - x, run.y)) {
+                    inPlace = false;
+                    break;
+                }
+                ++seen[run.y * 600 + x];
             }
-            ++seen[y * 600 + x++];
         }
+        longest = std::max(longest, texels);
     }, [&](u64 texels) { scanned += texels; });
     CHECK(inPlace);
     CHECK(longest == 256u);
+    CHECK(batches == 12u);
     CHECK(scanned == 2u * 600u * 5u);
     for (const int count : seen) REQUIRE(count == 1);
+
+    // Sources of another size, or with nothing to read, are refused.
+    Canvas small;
+    small.resize(2, 2);
+    const Source wrong[]{Source{&local, nullptr}, Source{&small, nullptr}};
+    const Source empty[]{Source{}};
+    const PaintRuns nothing = [](std::span<const Run>, std::span<const std::span<const Color>>) {};
+    CHECK_THROWS_WITH(paintRegionRuns(prepared, 600, 5, wrong, nothing), ContainsSubstring("not of one canvas size"));
+    CHECK_THROWS_WITH(paintRegionRuns(prepared, 600, 5, empty, nothing), ContainsSubstring("has no pixels"));
 }
 
 TEST_CASE("painting a region charges every scanned row, covered or not", "[mesh]") {

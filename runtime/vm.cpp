@@ -399,14 +399,16 @@ LayerValue mapRegionalLayer(detail::Execution& ex, LayerValue held, const LayerV
         detail::paintFlat(ex, flat, assigned);
         source = std::move(flat);
     }
-    mesh::paintRegionRuns(region, source->raster, [&](u32 x, u32 y, std::span<const Color> samples) {
-        ex.work(samples.size());
-        Color* texel = &map->raster.at(x, y);
-        for (const Color sample : samples) {
-            *texel = composePixel(*texel, sample, CompositionMode::SourceOver);
-            ++texel;
-        }
-    }, [&](u64 texels) { ex.work(texels); });
+    const mesh::Source sampled{&source->raster, nullptr};
+    mesh::paintRegionRuns(region, width, height, std::span<const mesh::Source>(&sampled, 1),
+        [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
+            for (const mesh::Run& run : runs) {
+                ex.work(run.count);
+                const Color* sample = samples[0].data() + run.first;
+                Color* texel = &map->raster.at(run.x, run.y);
+                for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], CompositionMode::SourceOver);
+            }
+        }, [&](u64 texels) { ex.work(texels); });
     return LayerValue{std::move(map), {}};
 }
 
@@ -720,18 +722,21 @@ void VM::runRegionalDraw(const DrawStep& step) {
     // straight into its row, as compositePixel would one texel at a time.
     Canvas& atlas = ex.canvas();
     const bool unclipped = ex.target.clips.empty();
-    mesh::paintRegionRuns(region, painted.canvas(), [&](u32 x, u32 y, std::span<const Color> samples) {
-        ex.work(samples.size());
-        if (unclipped) {
-            Color* texel = &atlas.at(x, y);
-            for (const Color sample : samples) {
-                *texel = composePixel(*texel, sample, ex.target.mode);
-                ++texel;
+    const mesh::Source drawn{&painted.canvas(), nullptr};
+    mesh::paintRegionRuns(region, step.width, step.height, std::span<const mesh::Source>(&drawn, 1),
+        [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
+            for (const mesh::Run& run : runs) {
+                ex.work(run.count);
+                const Color* sample = samples[0].data() + run.first;
+                if (unclipped) {
+                    Color* texel = &atlas.at(run.x, run.y);
+                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], ex.target.mode);
+                } else {
+                    for (u32 i = 0; i < run.count; ++i)
+                        detail::compositePixel(ex, static_cast<i32>(run.x + i), static_cast<i32>(run.y), sample[i]);
+                }
             }
-        } else {
-            for (const Color sample : samples) detail::compositePixel(ex, static_cast<i32>(x++), static_cast<i32>(y), sample);
-        }
-    }, [&](u64 texels) { ex.work(texels); });
+        }, [&](u64 texels) { ex.work(texels); });
     // An image-size canvas becomes the first map the draw has to build; any
     // other canvas is released before the maps are built.
     const Canvas& target = ex.canvas();
