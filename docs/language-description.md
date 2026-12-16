@@ -18,7 +18,7 @@ The binary format is unversioned, so operations carry no minimum format version.
 | `abi_version.major`, `.minor` | C ABI compatibility line configured in `cmake/CAbi.cmake`; the structured form of `c_abi_soversion`. |
 | `c_abi_soversion` | The runtime C library's SOVERSION string from `cmake/CAbi.cmake`, equal to `abi_version` as `major.minor`. Producers emit it; readers validate consistency when present. |
 
-The current values are product `2.1.0`, source language `2.1.0`,
+The current values are product `2.1.1`, source language `2.1.1`,
 C header API `0.9` and ABI line/SOVERSION `0.6`. These values are
 independent: signed source inputs do not introduce a new binary input type.
 The C versions describe the bundled contract without loading the C library;

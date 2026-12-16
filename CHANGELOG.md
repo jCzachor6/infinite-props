@@ -1,5 +1,30 @@
 # Changelog
 
+## v2.1.1 — 2026-12-16
+
+Product/source, website, Unity/Python packages: **2.1.1**. C API **0.9**,
+ABI/SONAME **0.6**; binary format remains unversioned. Language-description
+schema **8**. 2.1.0 sources compile to the same bytes, and programs compiled
+by 2.1.0 keep their image, outputs and random streams. See
+[migrating to 2.1](docs/language/migration.md#from-210).
+
+### Added
+
+- **Regional draws write normal and anisotropy maps.** `draw(region)` may
+  assign `normal` and `anisotropy` as it assigns every other map. Each
+  direction turns with the triangle that maps it into the image: a normal's
+  lean as a slope, an anisotropy direction as a line along the surface, both
+  keeping their length; texels outside the region keep the earlier map. See
+  [material maps](docs/language/material-maps.md#regions) and the
+  [rule](spec/maps.md#61-turning-directions-over-a-region).
+
+### Changed
+
+- **A program that assigns a direction map in a regional draw needs a 2.1.1
+  runtime.** A 2.1.0 runtime loads it and stops its generation at that
+  assignment with error 3011, which names the map's kind. Every other program
+  still runs on 2.1.0.
+
 ## v2.1.0 — 2026-12-16
 
 Product/source, website, Unity/Python packages: **2.1.0**. C API **0.9**,

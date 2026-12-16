@@ -6,5 +6,5 @@ namespace iprop::ips {
 // unversioned file format and the C API/ABI compatibility lines.
 inline constexpr unsigned kLanguageVersionMajor=2;
 inline constexpr unsigned kLanguageVersionMinor=1;
-inline constexpr unsigned kLanguageVersionPatch=0;
+inline constexpr unsigned kLanguageVersionPatch=1;
 } // namespace iprop::ips
