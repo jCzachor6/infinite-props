@@ -8,6 +8,6 @@
 TEST_CASE("runtime version matches the project version") {
     REQUIRE(iprop::versionMajor == 2);
     REQUIRE(iprop::versionMinor == 1);
-    REQUIRE(iprop::versionPatch == 1);
-    REQUIRE(std::string(iprop::versionString()) == "2.1.1");
+    REQUIRE(iprop::versionPatch == 2);
+    REQUIRE(std::string(iprop::versionString()) == "2.1.2");
 }

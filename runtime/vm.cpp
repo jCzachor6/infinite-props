@@ -332,6 +332,7 @@ struct DrawStep {
     u32 height = 0;
     Vec2 scale{};
     u32 stream = 0;
+    CompositionMode blend = CompositionMode::Inherited; // how its samples enter the image
 };
 
 struct VM::Impl {
@@ -604,6 +605,7 @@ void VM::planDraws(const LoadedFile& file, const GenerationInputs& inputs, u32 t
                                 : Vec2{static_cast<f32>(targetW) / static_cast<f32>(file.meta.sizeX),
                                        static_cast<f32>(targetH) / static_cast<f32>(file.meta.sizeY)};
         step.stream = detail::regionalStream(inputs.seed, draw.region, ordinal);
+        step.blend = draw.blend;
         impl.steps.push_back(step);
     }
 }
@@ -693,11 +695,12 @@ void VM::run() {
 
 // A regional draw paints a fresh canvas in the image's composition mode, as a
 // part does; the mapper then composites its samples into the image like a
-// part's pixels, and the layers the draw assigned to maps into those maps, in
-// one scan of the region. A canvas of the image's size stands in for the
-// image while the draw runs and, like the image, is not generation data. A
-// canvas whose size the draw states is the program's choice, not the host's:
-// it is generation data like a part's canvas, charged while the draw runs.
+// part's pixels, or with the blend the draw states, and the layers the draw
+// assigned to maps into those maps, in one scan of the region. A canvas of
+// the image's size stands in for the image while the draw runs and, like the
+// image, is not generation data. A canvas whose size the draw states is the
+// program's choice, not the host's: it is generation data like a part's
+// canvas, charged while the draw runs.
 void VM::runRegionalDraw(const DrawStep& step) {
     detail::Execution& ex = impl_->ex;
     const auto& fn = ex.file.code.functions[step.function];
@@ -769,6 +772,7 @@ void VM::runRegionalDraw(const DrawStep& step) {
     // straight into its row, as compositePixel would one texel at a time.
     Canvas& atlas = ex.canvas();
     const bool unclipped = ex.target.clips.empty();
+    const CompositionMode blend = resolveComposition(step.blend, ex.target.mode);
     const mesh::PreparedRegion& region = impl_->regions[step.region];
     mesh::paintRegionRuns(region, step.width, step.height, sources,
         [&](std::span<const mesh::Run> runs, std::span<const std::span<const Color>> samples) {
@@ -777,10 +781,10 @@ void VM::runRegionalDraw(const DrawStep& step) {
                 const Color* sample = samples[0].data() + run.first;
                 if (unclipped) {
                     Color* texel = &atlas.at(run.x, run.y);
-                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], ex.target.mode);
+                    for (u32 i = 0; i < run.count; ++i) texel[i] = composePixel(texel[i], sample[i], blend);
                 } else {
                     for (u32 i = 0; i < run.count; ++i)
-                        detail::compositePixel(ex, static_cast<i32>(run.x + i), static_cast<i32>(run.y), sample[i]);
+                        detail::compositePixel(ex, static_cast<i32>(run.x + i), static_cast<i32>(run.y), sample[i], blend);
                 }
                 for (std::size_t m = 0; m < maps.size(); ++m) {
                     sample = samples[m + 1].data() + run.first;

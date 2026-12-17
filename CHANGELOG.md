@@ -1,5 +1,32 @@
 # Changelog
 
+## v2.1.2 — 2026-12-17
+
+Product/source, website, Unity/Python packages: **2.1.2**. C API **0.9**,
+ABI/SONAME **0.6**; binary format remains unversioned. Language-description
+schema **8**. 2.1.1 sources compile to the same bytes, and programs compiled
+by 2.1.1 keep their image, outputs and random streams. See
+[migrating to 2.1](docs/language/migration.md#from-211).
+
+### Added
+
+- **A regional draw states how it blends into the image.**
+  `draw(region, blend = surface.source_over)` composites the region's canvas
+  over the image with source-over, so a translucent canvas keeps its alpha
+  over an empty image: a decal, freckles or a blush painted through a mesh.
+  `blend = surface.legacy` names the image's own way and compiles as a draw
+  without `blend` does. The blend decides only how the canvas enters the
+  image; the canvas and the maps a draw assigns are painted as before. See
+  [mesh regions](docs/language/mesh-regions.md#blending-into-the-image) and
+  the [rule](spec/format.md#373-mapping).
+
+### Changed
+
+- **A program that states `blend = surface.source_over` needs a 2.1.2
+  runtime.** Its mesh section has capability 2 and a fifth value in every draw
+  record; a 2.1.1 runtime refuses to load it and reports an invalid mesh
+  section. Every other program still runs on 2.1.1.
+
 ## v2.1.1 — 2026-12-16
 
 Product/source, website, Unity/Python packages: **2.1.1**. C API **0.9**,

@@ -370,7 +370,10 @@ void Planner::recordMesh() {
         for (std::size_t i = 0; i < names.size(); ++i) {
             const auto& draw = program.asset.meshDraws[i];
             plan_->pools.addString(draw.region);
-            asset.draws.push_back({draw.region, draw.width, draw.height, plan_->functionIndex.at(names[i]), draw.location});
+            // The image composes in legacy: a draw that states it is a draw that states no blend.
+            const auto blend = draw.blend == CompositionMode::Legacy ? CompositionMode::Inherited : draw.blend;
+            asset.draws.push_back({draw.region, draw.width, draw.height, blend, plan_->functionIndex.at(names[i]),
+                                   draw.location});
         }
         // Draw blocks run in source order: count the regional ones before `draw { }`.
         for (const auto& function : program.asset.functions) {

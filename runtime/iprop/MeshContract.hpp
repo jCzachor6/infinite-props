@@ -3,6 +3,7 @@
 // The mesh-region contract recorded in section 12 (spec §37). Reading it
 // does not generate an image.
 
+#include "iprop/Compositor.hpp"
 #include "iprop/Types.hpp"
 
 #include <optional>
@@ -16,12 +17,14 @@ struct MeshRegionContract {
     bool optional = false;
 };
 
-// A regional draw: its region, its canvas size when the source gave one, and
-// the draw-like function that paints that canvas.
+// A regional draw: its region, its canvas size when the source gave one, how
+// its samples are composited into the image (SourceOver, or Inherited: in the image's mode)
+// and the draw-like function that paints that canvas.
 struct MeshDrawContract {
     std::string region;
     std::optional<u32> width;
     std::optional<u32> height;
+    CompositionMode blend = CompositionMode::Inherited;
     u32 function = 0;
 };
 

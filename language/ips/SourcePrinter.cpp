@@ -575,6 +575,7 @@ public:
             out_ << "draw(" << draw.region;
             if (draw.width && draw.height)
                 out_ << ", width = " << *draw.width << ", height = " << *draw.height;
+            if (const auto* mode = compositionSpec(draw.blend)) out_ << ", blend = surface." << mode->name;
             out_ << ')';
             block(draw.function.body, 1); out_.finishRange(); out_ << '\n'; range.close();
         };

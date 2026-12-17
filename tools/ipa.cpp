@@ -121,7 +121,7 @@ struct Program {
     std::vector<Export> resourceExports;
     std::map<std::string, u32> functionOwners;
     // Section 12 (spec §37), written when `mesh: <capability>` is present.
-    struct MeshDraw { std::string region; u32 width = 0, height = 0; std::string function; };
+    struct MeshDraw { std::string region; u32 width = 0, height = 0; std::string function; std::optional<u32> blend; };
     struct MeshAsset {
         std::string path; // empty: the root
         u32 entryPosition = 0;
@@ -517,7 +517,7 @@ std::vector<u8> assemble(const std::string& source) {
 
         if (words[0] == "mesh:") {
             if (function || currentPart) throw error("mesh declarations must be global");
-            u32 number = 0, width = 0, height = 0;
+            u32 number = 0, width = 0, height = 0, blend = 0;
             if (words.size() == 2 && parseU32Text(words[1], number)) {
                 if (program.meshCapability) throw error("duplicate mesh capability");
                 program.meshCapability = number;
@@ -527,10 +527,14 @@ std::vector<u8> assemble(const std::string& source) {
             } else if (words.size() == 4 && words[1] == "region" && (words[3] == "required" || words[3] == "optional")) {
                 if (program.meshAssets.empty()) throw error("mesh region before a mesh asset");
                 program.meshAssets.back().regions.emplace_back(words[2], words[3] == "optional");
-            } else if (words.size() == 6 && words[1] == "draw" && parseU32Text(words[3], width) &&
-                       parseU32Text(words[4], height)) {
+            } else if ((words.size() == 6 || (words.size() == 7 && parseU32Text(words[6], blend))) && words[1] == "draw" &&
+                       parseU32Text(words[3], width) && parseU32Text(words[4], height)) {
                 if (program.meshAssets.empty()) throw error("mesh draw before a mesh asset");
-                program.meshAssets.back().draws.push_back({words[2], width, height, words[5]});
+                // The capability line decides whether a draw record has a blend.
+                if ((*program.meshCapability == kMeshRegionBlendCapability) != (words.size() == 7))
+                    throw error("a mesh draw has a blend exactly under mesh capability 2");
+                program.meshAssets.back().draws.push_back(
+                    {words[2], width, height, words[5], words.size() == 7 ? std::optional<u32>(blend) : std::nullopt});
             } else {
                 throw error("bad mesh declaration");
             }
@@ -1186,6 +1190,7 @@ std::vector<u8> assemble(const std::string& source) {
                 mesh.writeU32(draw.width);
                 mesh.writeU32(draw.height);
                 mesh.writeU32(found->second);
+                if (draw.blend) mesh.writeU32(*draw.blend);
             }
         }
     }

@@ -33,6 +33,8 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
     contract.present = true;
     if (reader.remaining() < 8) bad(reader, "mesh section is truncated");
     contract.capability = reader.readU32();
+    // Draw records of the blend capability end with their blend.
+    const u32 drawBytes = contract.capability == kMeshRegionBlendCapability ? 20 : 16;
     const u32 assetCount = reader.readU32();
     if (assetCount == 0) bad(reader, "mesh section names no asset");
     // Counts come from the file: each must fit the bytes left before anything is reserved.
@@ -50,7 +52,7 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
         asset.path = file.pool.strings[pathIndex];
         if (regionCount == 0) bad(reader, "a mesh asset record declares no region");
         if (!asset.path.empty() && drawCount != 0) bad(reader, "only the root asset has regional draws");
-        if (u64{regionCount} * 8 + u64{drawCount} * 16 > reader.remaining())
+        if (u64{regionCount} * 8 + u64{drawCount} * drawBytes > reader.remaining())
             bad(reader, "mesh region or draw count exceeds the section");
         if (!knownAssetPath(file, asset.path)) bad(reader, "mesh asset path is not the root or a part");
         if (!assets.insert(asset.path).second) bad(reader, "duplicate mesh asset");
@@ -71,19 +73,23 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
         }
         asset.draws.reserve(drawCount);
         for (u32 d = 0; d < drawCount; ++d) {
-            if (reader.remaining() < 16) bad(reader, "mesh draw record is truncated");
+            if (reader.remaining() < drawBytes) bad(reader, "mesh draw record is truncated");
             const u32 nameIndex = reader.readU32();
             const u32 width = reader.readU32();
             const u32 height = reader.readU32();
             const u32 function = reader.readU32();
+            const u32 blend = drawBytes == 20 ? reader.readU32() : 0;
             if (nameIndex >= file.pool.strings.size()) bad(reader, "mesh draw region is outside the string pool");
             const std::string& region = file.pool.strings[nameIndex];
             if (!regions.contains(region)) bad(reader, "mesh draw names a region that was not declared");
             const bool sized = width != 0 || height != 0;
             if (sized && (width < 1 || height < 1 || width > kMaxCanvasSide || height > kMaxCanvasSide))
                 bad(reader, "mesh draw size must be from 1 through 16384");
+            if (blend != 0 && blend != static_cast<u32>(CompositionMode::SourceOver))
+                bad(reader, "mesh draw blend must be 0 or 2");
             MeshDrawContract draw;
             draw.region = region;
+            draw.blend = static_cast<CompositionMode>(blend);
             draw.function = function;
             if (sized) {
                 draw.width = width;
@@ -106,7 +112,7 @@ void validateMeshContract(const LoadedFile& file) {
     const auto fail = [](const std::string& message) {
         throw FormatError(message, ErrorReason::InvalidMetadata, ErrorStage::Validate);
     };
-    if (file.mesh.capability != kMeshRegionsCapability)
+    if (file.mesh.capability != kMeshRegionsCapability && file.mesh.capability != kMeshRegionBlendCapability)
         fail("unregistered mesh capability id " + std::to_string(file.mesh.capability));
     // A regional draw function runs like the entry: the root inputs, no results.
     const auto& entry = file.code.entry();

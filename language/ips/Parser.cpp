@@ -434,6 +434,7 @@ MeshDraw ParserImpl::parseMeshDraw() {
     const Token region = expectName("a region name");
     std::optional<std::uint32_t> width;
     std::optional<std::uint32_t> height;
+    CompositionMode blend = CompositionMode::Inherited;
     if (match(TokenKind::Comma)) {
         const auto axis = [&](std::optional<std::uint32_t>& slot, const char* name, const SourceLocation& at) {
             if (slot) throw SourceError{at, std::string("duplicate mesh draw size '") + name + "'"};
@@ -448,25 +449,36 @@ MeshDraw ParserImpl::parseMeshDraw() {
                 throw SourceError{peek().location, std::string("mesh draw ") + name + " must be an integer literal"};
             slot = value;
         };
-        const auto take = [&]() {
-            if (!isNameKind(kind())) failExpected("'width' or 'height'");
+        const char* modes = "mesh draw blend must be surface.legacy or surface.source_over";
+        const auto mode = [&](const SourceLocation& at) {
+            if (blend != CompositionMode::Inherited) throw SourceError{at, "duplicate mesh draw argument 'blend'"};
+            expect(TokenKind::Assign, "'=' and surface.legacy or surface.source_over");
+            if (!isNameKind(kind()) || peek().text != "surface") throw SourceError{peek().location, modes};
+            advance();
+            if (!match(TokenKind::Dot) || !isNameKind(kind())) throw SourceError{peek().location, modes};
+            const Token name = advance();
+            const auto* spec = compositionSpec(name.text);
+            if (!spec) throw SourceError{name.location, modes};
+            if (kind() != TokenKind::Comma && kind() != TokenKind::RParen) throw SourceError{peek().location, modes};
+            blend = spec->mode;
+        };
+        do {
+            if (!isNameKind(kind())) failExpected("'width', 'height' or 'blend'");
             const Token name = advance();
             if (name.text == "width") axis(width, "width", name.location);
             else if (name.text == "height") axis(height, "height", name.location);
-            else throw SourceError{name.location, "expected 'width' or 'height'"};
-        };
-        take();
-        if (!match(TokenKind::Comma))
+            else if (name.text == "blend") mode(name.location);
+            else throw SourceError{name.location, "expected 'width', 'height' or 'blend'"};
+        } while (match(TokenKind::Comma) && kind() != TokenKind::RParen);
+        if (width.has_value() != height.has_value())
             throw SourceError{peek().location, "mesh draw size requires both width and height"};
-        take();
-        if (match(TokenKind::Comma) && kind() != TokenKind::RParen)
-            throw SourceError{peek().location, "mesh draw size has no other arguments"};
     }
     expect(TokenKind::RParen, "')'");
     MeshDraw parsed;
     parsed.region = region.text;
     parsed.width = width;
     parsed.height = height;
+    parsed.blend = blend;
     parsed.function = Function{"draw", {}, std::nullopt, parseBlock(), draw.location};
     parsed.location = draw.location;
     return parsed;

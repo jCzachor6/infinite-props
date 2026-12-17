@@ -261,7 +261,7 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
     for (u32 f = 0; f < loaded.functionOwners.size(); ++f)
         out << "owner: " << names.functions[f] << ' ' << ownerText(loaded.functionOwners[f]) << '\n';
     // Section 12 (spec §37): the capability, then each asset with its regions
-    // and draws; a draw names its function.
+    // and draws; a draw names its function and, under the blend capability, its blend.
     if (loaded.mesh.present) {
         out << "mesh: " << loaded.mesh.capability << '\n';
         for (const auto& asset : loaded.mesh.assets) {
@@ -270,9 +270,12 @@ std::string disassembleImpl(std::span<const u8> bytes, bool annotated) {
                 << asset.entryPosition << '\n';
             for (const auto& region : asset.regions)
                 out << "mesh: region " << region.name << ' ' << (region.optional ? "optional" : "required") << '\n';
-            for (const auto& draw : asset.draws)
+            for (const auto& draw : asset.draws) {
                 out << "mesh: draw " << draw.region << ' ' << draw.width.value_or(0) << ' '
-                    << draw.height.value_or(0) << ' ' << names.functions.at(draw.function) << '\n';
+                    << draw.height.value_or(0) << ' ' << names.functions.at(draw.function);
+                if (loaded.mesh.capability == kMeshRegionBlendCapability) out << ' ' << static_cast<u32>(draw.blend);
+                out << '\n';
+            }
         }
     }
 

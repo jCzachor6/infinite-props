@@ -39,8 +39,9 @@ output_kind   = "point" | "circle" | "rect" | "mask" | "layer" | "normal"
 palette       = "palette", name, "=", "[", [ expressions ], "]", [ ";" ] ;
 asset_constant = "const", value_type, name, "=", expression, [ ";" ] ;  (* reserved "const" *)
 draw          = "draw", block ;
-regional_draw = "draw", "(", name, [ ",", draw_size ], ")", block ;  (* entry asset only; name is one of its regions; body matches draw; of its outputs it assigns only maps *)
-draw_size     = draw_axis, "=", integer, ",", draw_axis, "=", integer, [ "," ] ;  (* width and height, either order, each 1..16384; the canvas takes four bytes a pixel of the 64 MiB of generation data *)
+regional_draw = "draw", "(", name, [ ",", draw_argument, { ",", draw_argument }, [ "," ] ], ")", block ;  (* entry asset only; name is one of its regions; body matches draw; of its outputs it assigns only maps; arguments in any order, each at most once *)
+draw_argument = draw_axis, "=", integer    (* width and height come together, each 1..16384; the canvas takes four bytes a pixel of the 64 MiB of generation data *)
+              | "blend", "=", "surface", ".", ("legacy" | "source_over") ;  (* how the canvas is composited into the image; legacy or omitted: as the image composes *)
 draw_axis     = "width" | "height" ;
 helper        = name, "(", [ parameters ], ")", [ "->", (value_type | "seed") ], block ;
 parameters    = parameter, { ",", parameter }, [ "," ] ;

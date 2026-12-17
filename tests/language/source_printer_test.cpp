@@ -485,6 +485,8 @@ asset t { size 4x4
   draw { pixel(1,1,#000) }
   draw(beard) { /* short */ pixel(2,2,#f00) }
   helper() { return; }
+  draw(face, blend=surface.source_over, height=2, width=2) {}
+  draw(beard, blend = surface.legacy,) {}
 })");
     const std::string expected = "// lead\n"
                                  "enable mesh_regions // why\n"
@@ -510,6 +512,12 @@ asset t { size 4x4
                                  "\n"
                                  "  helper() {\n"
                                  "    return;\n"
+                                 "  }\n"
+                                 "\n"
+                                 "  draw(face, width = 2, height = 2, blend = surface.source_over) {\n"
+                                 "  }\n"
+                                 "\n"
+                                 "  draw(beard, blend = surface.legacy) {\n"
                                  "  }\n"
                                  "}\n";
     const auto formatted = ips::formatProgram(program);
