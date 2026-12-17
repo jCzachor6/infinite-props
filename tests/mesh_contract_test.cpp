@@ -249,6 +249,55 @@ TEST_CASE("a mesh contract records regions and draw sizes", "[mesh-stage2]") {
     )"}}, "1 through 16384");
 }
 
+TEST_CASE("a regional draw states its blend as a literal mode", "[mesh-stage2]") {
+    const auto file = accepted({{"root.ips", R"(
+        enable mesh_regions
+        asset t {
+          size 4x4
+          input mesh { region face }
+          draw(face) {}
+          draw(face, blend = surface.source_over) {}
+          draw(face, width = 3, blend = surface.legacy, height = 2,) {}
+          draw(face, blend = surface.source_over, height = 5, width = 4) {}
+        }
+    )"}});
+    const auto& contract = readMeshContract(file);
+    CHECK(contract.capability == kMeshRegionBlendCapability);
+    const auto& draws = contract.assets.at(0).draws;
+    REQUIRE(draws.size() == 4);
+    CHECK(draws[0].blend == CompositionMode::Inherited);
+    CHECK(draws[1].blend == CompositionMode::SourceOver);
+    CHECK_FALSE(draws[1].width.has_value());
+    CHECK(draws[2].blend == CompositionMode::Legacy);
+    CHECK(draws[2].width == 3);
+    CHECK(draws[2].height == 2);
+    CHECK(draws[3].blend == CompositionMode::SourceOver);
+    CHECK(draws[3].width == 4);
+    CHECK(draws[3].height == 5);
+
+    const auto refused = [](const std::string& arguments, std::string_view snippet) {
+        INFO(arguments);
+        expectFailure({{"root.ips", "enable mesh_regions\nasset t { size 4x4 input mesh { region face } draw(face, " +
+                                    arguments + ") {} }"}}, snippet);
+    };
+    const char* modes = "mesh draw blend must be surface.legacy or surface.source_over";
+    refused("blend = surface.over", modes);
+    refused("blend = surface.normal", modes);
+    refused("blend = source_over", modes);
+    refused("blend = 1", modes);
+    refused("blend = (surface.legacy)", modes);
+    refused("blend = surface.legacy + 0", modes);
+    refused("blend = surface", modes);
+    refused("blend", "surface.legacy or surface.source_over");
+    refused("blend = surface.legacy, blend = surface.legacy", "duplicate mesh draw argument 'blend'");
+    refused("blend = surface.source_over, width = 4", "both width and height");
+    refused("alpha = surface.source_over", "expected 'width', 'height' or 'blend'");
+    refused("width = 2, height = 2, depth = 2", "expected 'width', 'height' or 'blend'");
+    // A mode held by a name is not a literal mode.
+    expectFailure({{"root.ips", "enable mesh_regions\nasset t { size 4x4 const i32 mode = surface.source_over\n"
+                                "  input mesh { region face } draw(face, blend = mode) {} }"}}, modes);
+}
+
 TEST_CASE("opted-in parts are reported apart from the root", "[mesh-stage2]") {
     // A part paints into its caller's canvas, so it cannot aim a draw at the atlas.
     expectFailure({

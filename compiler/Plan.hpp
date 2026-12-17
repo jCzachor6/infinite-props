@@ -83,6 +83,7 @@ struct PlannedMeshDraw {
     std::string region;
     std::optional<u32> width;
     std::optional<u32> height;
+    CompositionMode blend = CompositionMode::Inherited; // Inherited: none stated
     u32 function = 0;
     ips::SourceLocation location;
 };

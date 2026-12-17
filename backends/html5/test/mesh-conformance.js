@@ -78,6 +78,16 @@ function run(iprop, tool, directory) {
     refused({mesh: {indices: [], uvs: [], regions: [undefined]}}, /mesh regions must be objects/, "an undefined region");
     // The module still generates after the errors.
     check([...iprop.generate(bytes, {mesh: hostMesh()}).data.subarray(0, 4)], [255, 0, 0, 255], "after the errors");
+    // A draw's blend decides what the empty image keeps of a translucent canvas.
+    for (const [blend, pixel] of [[", blend = surface.source_over", [169, 117, 86, 25]], ["", [16, 11, 8, 0]]]) {
+        const veil = path.join(directory, "binding-mesh-veil");
+        fs.writeFileSync(veil + ".ips", "enable mesh_regions\nasset veil {\n  size 8x4\n  input mesh { region left }\n" +
+            `  draw(left${blend}) {\n    layer tint(alpha = surface.source_over) { rect(0, 0, 8, 4, #a9755619) }\n` +
+            "    surface.paint(tint, blend = surface.source_over)\n  }\n}\n");
+        execFileSync(tool("ipc"), [veil + ".ips", "-o", veil + ".iprop"], {stdio: "pipe"});
+        const veiled = iprop.generate(new Uint8Array(fs.readFileSync(veil + ".iprop")), {mesh: hostMesh()});
+        check([...veiled.data.subarray(0, 4)], pixel, "a translucent region with" + (blend ? "" : "out") + " a blend");
+    }
     return {checks};
 }
 

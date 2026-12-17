@@ -425,6 +425,183 @@ TEST_CASE("the mesh section survives disassembly and assembly", "[mesh-stage3]")
     CHECK(generate(restored, &input).pixels == generate(bytes, &input).pixels);
 }
 
+TEST_CASE("a stated blend composites a region's samples into the image", "[mesh-stage3]") {
+    // The canvas holds a translucent colour in a source-over layer; the blend
+    // decides what the image keeps of it. The quad maps texel centres to
+    // canvas pixel centres, so a sample is a canvas pixel.
+    const std::string paint = R"(
+    layer veil(alpha = surface.source_over) {
+      rect(0, 0, 16, 16, #a9755619)
+      rect(4, 4, 8, 8, #ff000080)
+      line(1, 15, 15, 1, 2, #ffff00c0)
+    }
+    surface.paint(veil, blend = surface.source_over)
+)";
+    const auto regional = [&](const std::string& arguments, const std::string& base) {
+        return bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 16x16\n  input mesh { region all }\n"
+                                     "  draw { " + base + " }\n  draw(all" + arguments + ") {" + paint + "}\n}\n"}});
+    };
+    const auto plain = [&](const std::string& base) {
+        return bytesOf({{"root.ips", "asset t {\n  size 16x16\n  draw { " + base + paint + "}\n}\n"}});
+    };
+    HostMesh host;
+    host.side = 16.f;
+    host.quad({"all"}, 0, 0, 16, 16);
+    const auto input = host.input();
+    for (const std::string base : {"", "rect(0, 0, 16, 8, #204060) rect(8, 0, 8, 16, #ffffff40)"}) {
+        const auto drawn = plain(base);
+        const auto over = regional(", blend = surface.source_over", base);
+        const auto legacy = regional(", blend = surface.legacy", base);
+        const auto unstated = regional("", base);
+        for (const u32 side : {0u, 16u, 32u, 48u}) {
+            INFO("base '" << base << "', host size " << side);
+            const Canvas reference = generate(drawn, nullptr, 7, side);
+            const Canvas image = generate(over, &input, 7, side);
+            REQUIRE(image.width == reference.width);
+            CHECK(image.pixels == reference.pixels);
+            const Canvas today = generate(unstated, &input, 7, side);
+            CHECK(generate(legacy, &input, 7, side).pixels == today.pixels);
+            CHECK(today.pixels != image.pixels);
+        }
+        // A canvas of a stated size: one unit is one pixel, as in the asset at its own size.
+        CHECK(generate(regional(", width = 16, height = 16, blend = surface.source_over", base), &input).pixels ==
+              generate(drawn, nullptr).pixels);
+        CHECK(generate(regional(", blend = surface.legacy, height = 16, width = 16", base), &input).pixels ==
+              generate(regional(", width = 16, height = 16", base), &input).pixels);
+    }
+    // Over the empty image source-over stores the sample; the image's own
+    // mode keeps the image's alpha, which is none.
+    CHECK(generate(regional(", blend = surface.source_over", ""), &input).at(0, 0) == (Color{169, 117, 86, 25}));
+    CHECK(generate(regional(", blend = surface.legacy", ""), &input).at(0, 0) == (Color{16, 11, 8, 0}));
+    CHECK(generate(regional("", ""), &input).at(0, 0) == (Color{16, 11, 8, 0}));
+    CHECK(generate(regional(", blend = surface.source_over", ""), &input).at(5, 5) ==
+          composePixel(Color{169, 117, 86, 25}, Color{255, 0, 0, 128}, CompositionMode::SourceOver));
+}
+
+TEST_CASE("a draw's blend does not change its canvas or the maps it assigns", "[mesh-stage3]") {
+    // The canvas composes as the image does: a translucent rect over it keeps
+    // no alpha, so its samples are transparent whatever the blend, and a
+    // normal map is painted alike.
+    const auto program = [](const std::string& arguments) {
+        return bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 8x8\n  input mesh { region all }\n"
+                                     "  output normal relief\n  draw(all" + arguments + R"() {
+    rect(0, 0, 8, 8, #ff000080)
+    rect(2, 2, 4, 4, #00ff00)
+    layer bump(encoding = surface.normal) { rect(1, 1, 6, 6, #cca6e6) }
+    relief = bump
+  }
+})"}});
+    };
+    HostMesh host;
+    host.side = 8.f;
+    host.quad({"all"}, 0, 0, 8, 8);
+    const auto input = host.input();
+    const auto stated = generateAll(program(", blend = surface.source_over"), &input);
+    const auto unstated = generateAll(program(""), &input);
+    CHECK(stated.image.at(0, 0) == Color{});
+    CHECK(stated.image.at(3, 3) == (Color{0, 255, 0, 255}));
+    CHECK(stated.image.pixels == unstated.image.pixels);
+    const AuxImage* normal = imageOf(stated, AuxImageKind::Normal);
+    REQUIRE(normal);
+    CHECK(normal->image.at(3, 3) == (Color{204, 166, 230, 255}));
+    CHECK(normal->image.pixels == imageOf(unstated, AuxImageKind::Normal)->image.pixels);
+}
+
+TEST_CASE("a stated blend is a fifth value of every draw record, under its own capability", "[mesh-stage3]") {
+    const auto source = [](const std::string& first, const std::string& second) {
+        return bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 4x4\n  input mesh { region face }\n"
+                                     "  draw(face" + first + ") { rect(0, 0, 4, 4, #ff0000) }\n"
+                                     "  draw(face, width = 2, height = 2" + second + ") { pixel(0, 0, #00ff00) }\n}\n"}});
+    };
+    const auto expanded = [](const std::vector<u8>& bytes, std::size_t& mesh, std::size_t& size) {
+        const auto file = loadFile(bytes);
+        validate(file);
+        const auto* section = file.layout.find(SectionId::Mesh);
+        REQUIRE(section);
+        mesh = section->offset;
+        size = section->size;
+        return std::vector<u8>(file.bytes().begin(), file.bytes().end());
+    };
+    const auto write = [](std::vector<u8> bytes, std::size_t at, u32 value) {
+        for (int i = 0; i < 4; ++i) bytes[at + i] = static_cast<u8>(value >> (8 * i));
+        return bytes;
+    };
+    const auto fails = [](const std::vector<u8>& bytes, std::string_view message) {
+        try {
+            const auto broken = loadFile(bytes);
+            validate(broken);
+            FAIL("validation accepted " << message);
+        } catch (const FormatError& error) {
+            INFO(error.what());
+            CHECK(std::string(error.what()).find(message) != std::string::npos);
+        }
+    };
+    HostMesh host;
+    host.side = 4.f;
+    host.quad({"face"}, 0, 0, 4, 4);
+    const auto input = host.input();
+
+    // No stated blend: capability 1 and records of four values, as before.
+    std::size_t plainMesh = 0, plainSize = 0;
+    const auto plain = expanded(source("", ""), plainMesh, plainSize);
+    CHECK(plainSize == 8 + 16 + 8 + 2 * 16);
+    const auto plainText = disassemble(plain);
+    CHECK(plainText.find("mesh: 1\n") != std::string::npos);
+    CHECK(plainText.find("mesh: draw face 2 2 draw(face)#1\n") != std::string::npos);
+    CHECK(disassemble(assemble(plainText)) == plainText);
+
+    // One stated blend widens both records; 0 is a draw that states none.
+    std::size_t mesh = 0, size = 0;
+    const auto blended = expanded(source("", ", blend = surface.source_over"), mesh, size);
+    CHECK(size == 8 + 16 + 8 + 2 * 20);
+    const std::size_t first = mesh + 8 + 16 + 8;
+    const auto word = [&](std::size_t at) {
+        return u32(blended[at]) | (u32(blended[at + 1]) << 8) | (u32(blended[at + 2]) << 16) | (u32(blended[at + 3]) << 24);
+    };
+    CHECK(word(mesh) == kMeshRegionBlendCapability);
+    CHECK(word(first + 16) == 0);
+    CHECK(word(first + 36) == 2);
+    const auto loaded = loadFile(blended);
+    CHECK(readMeshContract(loaded).assets.at(0).draws.at(0).blend == CompositionMode::Inherited);
+    CHECK(readMeshContract(loaded).assets.at(0).draws.at(1).blend == CompositionMode::SourceOver);
+
+    const auto text = disassemble(blended);
+    INFO(text);
+    CHECK(text.find("mesh: 2\n") != std::string::npos);
+    CHECK(text.find("mesh: draw face 0 0 draw(face) 0\n") != std::string::npos);
+    CHECK(text.find("mesh: draw face 2 2 draw(face)#1 2\n") != std::string::npos);
+    const auto restored = assemble(text);
+    CHECK(disassemble(restored) == text);
+    validate(loadFile(restored));
+    CHECK(generate(restored, &input).pixels == generate(blended, &input).pixels);
+    CHECK(disassemble(source(", blend = surface.legacy", "")).find("mesh: draw face 0 0 draw(face) 1\n") !=
+          std::string::npos);
+
+    fails(write(blended, first + 16, 3), "mesh draw blend must be 0, 1 or 2");
+    fails(write(blended, first + 36, 0xffffffffu), "mesh draw blend must be 0, 1 or 2");
+    CHECK(generate(write(blended, first + 36, 1), &input).pixels == generate(plain, &input).pixels);
+    // Each capability fixes the record's size: read as the other, the section does not fit.
+    fails(write(blended, mesh, kMeshRegionsCapability), "mesh");
+    fails(write(plain, plainMesh, kMeshRegionBlendCapability), "mesh region or draw count exceeds the section");
+    // One record, read as four values, leaves its blend behind.
+    std::size_t oneMesh = 0, oneSize = 0;
+    const auto one = expanded(bytesOf({{"root.ips", "enable mesh_regions\nasset t { size 4x4 input mesh { region face } "
+                                                    "draw(face, blend = surface.legacy) {} }"}}), oneMesh, oneSize);
+    fails(write(one, oneMesh, kMeshRegionsCapability), "trailing bytes in mesh section");
+
+    // IPA: the capability line decides whether a draw line has a blend.
+    const auto line = [](std::string textOf, const std::string& from, const std::string& to) {
+        const auto at = textOf.find(from);
+        REQUIRE(at != std::string::npos);
+        return textOf.replace(at, from.size(), to);
+    };
+    CHECK_THROWS_WITH(assemble(line(text, "mesh: 2\n", "mesh: 1\n")), ContainsSubstring("exactly under mesh capability 2"));
+    CHECK_THROWS_WITH(assemble(line(plainText, "mesh: 1\n", "mesh: 2\n")), ContainsSubstring("exactly under mesh capability 2"));
+    CHECK_THROWS_WITH(assemble(line(text, "draw(face)#1 2\n", "draw(face)#1 source_over\n")), ContainsSubstring("bad mesh declaration"));
+    CHECK_THROWS_WITH(assemble(line(text, "draw(face)#1 2\n", "draw(face)#1 7\n")),
+                      ContainsSubstring("mesh draw blend must be 0, 1 or 2"));
+}
+
 TEST_CASE("a regional draw paints maps as draw does through an identity mapping", "[mesh-stage4]") {
     const std::string declarations = "  output roughness rough\n  output emission glow\n  output metallic metal\n";
     const std::string body = R"({

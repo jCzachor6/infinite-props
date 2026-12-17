@@ -370,7 +370,8 @@ void Planner::recordMesh() {
         for (std::size_t i = 0; i < names.size(); ++i) {
             const auto& draw = program.asset.meshDraws[i];
             plan_->pools.addString(draw.region);
-            asset.draws.push_back({draw.region, draw.width, draw.height, plan_->functionIndex.at(names[i]), draw.location});
+            asset.draws.push_back({draw.region, draw.width, draw.height, draw.blend, plan_->functionIndex.at(names[i]),
+                                   draw.location});
         }
         // Draw blocks run in source order: count the regional ones before `draw { }`.
         for (const auto& function : program.asset.functions) {

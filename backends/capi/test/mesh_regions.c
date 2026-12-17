@@ -67,7 +67,7 @@ static int unregistered(const char* path) {
     for (s = 0; s < sections; ++s)
         if (read_u32(bytes + 20 + s * 12) == 12) {
             CHECK(read_u32(bytes + read_u32(bytes + 24 + s * 12)) == 1);
-            write_u32(bytes + read_u32(bytes + 24 + s * 12), 2);
+            write_u32(bytes + read_u32(bytes + 24 + s * 12), 3);
             patched = 1;
         }
     CHECK(patched);
@@ -75,7 +75,7 @@ static int unregistered(const char* path) {
     error.message_buffer = message; error.message_capacity = sizeof(message);
     CHECK(iprop_program_load_ex(bytes, (uint64_t)length, &program, &error) == IPROP_EX_E_FORMAT && program == NULL);
     CHECK(error.reason == IPROP_REASON_INVALID_METADATA && error.stage == IPROP_STAGE_VALIDATE);
-    CHECK(strstr(message, "unregistered mesh capability id 2") != NULL);
+    CHECK(strstr(message, "unregistered mesh capability id 3") != NULL);
     free(bytes);
     return 0;
 }

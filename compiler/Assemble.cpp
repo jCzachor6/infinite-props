@@ -246,7 +246,11 @@ std::vector<u8> Assembler::assemble() {
     }
     Writer mesh;
     if (!plan_.meshAssets.empty()) {
-        mesh.writeU32(kMeshRegionsCapability);
+        // A stated blend widens every draw record, under its own capability.
+        bool blends = false;
+        for (const auto& meshAsset : plan_.meshAssets)
+            for (const auto& draw : meshAsset.draws) blends = blends || draw.blend != CompositionMode::Inherited;
+        mesh.writeU32(blends ? kMeshRegionBlendCapability : kMeshRegionsCapability);
         mesh.writeU32(static_cast<u32>(plan_.meshAssets.size()));
         for (const auto& meshAsset : plan_.meshAssets) {
             mesh.writeU32(plan_.pools.indexOf(meshAsset.path));
@@ -262,6 +266,7 @@ std::vector<u8> Assembler::assemble() {
                 mesh.writeU32(draw.width.value_or(0));
                 mesh.writeU32(draw.height.value_or(0));
                 mesh.writeU32(draw.function);
+                if (blends) mesh.writeU32(static_cast<u32>(draw.blend));
             }
         }
     }

@@ -405,13 +405,15 @@ struct Function {
     TokenRange sourceRange{};
 };
 
-// `draw(head)` or `draw(head, width = 32, height = 16)`. `function` is named
-// "draw" with no parameters; it is checked and planned like `draw` but is not
-// part of the asset's function list.
+// `draw(head)`, `draw(head, width = 32, height = 16)` or
+// `draw(head, blend = surface.source_over)`. `blend` is Inherited when the
+// source states none. `function` is named "draw" with no parameters; it is
+// checked and planned like `draw` but is not part of the asset's function list.
 struct MeshDraw {
     std::string region;
     std::optional<std::uint32_t> width;
     std::optional<std::uint32_t> height;
+    CompositionMode blend = CompositionMode::Inherited;
     Function function;
     SourceLocation location;
     TokenRange sourceRange{};
