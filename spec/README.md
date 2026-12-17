@@ -19,7 +19,7 @@ host sees. Each topic document defines its instructions and rules completely.
 | [Cancellation](cancellation.md) | How a host stops a generation |
 
 The binary format has no version field. Product and source language are
-2.1.1; the C API is 0.9 on ABI/SONAME line 0.6 and the language description
+2.1.2; the C API is 0.9 on ABI/SONAME line 0.6 and the language description
 uses schema 8. These versions are independent.
 
 An implementation must reject reserved fields, flags and instructions it
