@@ -696,10 +696,11 @@ void VM::run() {
 // A regional draw paints a fresh canvas in the image's composition mode, as a
 // part does; the mapper then composites its samples into the image like a
 // part's pixels, or with the blend the draw states, and the layers the draw
-// assigned to maps into those maps, in one scan of the region. A canvas of the image's size stands in for the
-// image while the draw runs and, like the image, is not generation data. A
-// canvas whose size the draw states is the program's choice, not the host's:
-// it is generation data like a part's canvas, charged while the draw runs.
+// assigned to maps into those maps, in one scan of the region. A canvas of
+// the image's size stands in for the image while the draw runs and, like the
+// image, is not generation data. A canvas whose size the draw states is the
+// program's choice, not the host's: it is generation data like a part's
+// canvas, charged while the draw runs.
 void VM::runRegionalDraw(const DrawStep& step) {
     detail::Execution& ex = impl_->ex;
     const auto& fn = ex.file.code.functions[step.function];

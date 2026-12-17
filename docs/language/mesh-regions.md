@@ -68,7 +68,8 @@ and so nothing to see.
 pixel it stores the canvas pixel as it is, alpha included, and over a
 translucent one the result is more opaque than either. Use it for a region the
 host lays over another texture, such as a decal, freckles or a blush.
-`blend = surface.legacy` states the image's own way.
+`blend = surface.legacy` states the image's own way and compiles as a draw
+without `blend` does.
 
 ```ips
 draw(cheeks, blend = surface.source_over) {

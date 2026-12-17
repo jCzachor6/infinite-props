@@ -507,7 +507,7 @@ TEST_CASE("a draw's blend does not change its canvas or the maps it assigns", "[
     CHECK(normal->image.pixels == imageOf(unstated, AuxImageKind::Normal)->image.pixels);
 }
 
-TEST_CASE("a stated blend is a fifth value of every draw record, under its own capability", "[mesh-stage3]") {
+TEST_CASE("a source-over blend is a fifth value of every draw record, under its own capability", "[mesh-stage3]") {
     const auto source = [](const std::string& first, const std::string& second) {
         return bytesOf({{"root.ips", "enable mesh_regions\nasset t {\n  size 4x4\n  input mesh { region face }\n"
                                      "  draw(face" + first + ") { rect(0, 0, 4, 4, #ff0000) }\n"
@@ -541,7 +541,7 @@ TEST_CASE("a stated blend is a fifth value of every draw record, under its own c
     host.quad({"face"}, 0, 0, 4, 4);
     const auto input = host.input();
 
-    // No stated blend: capability 1 and records of four values, as before.
+    // No blend: capability 1 and records of four values.
     std::size_t plainMesh = 0, plainSize = 0;
     const auto plain = expanded(source("", ""), plainMesh, plainSize);
     CHECK(plainSize == 8 + 16 + 8 + 2 * 16);
@@ -550,7 +550,7 @@ TEST_CASE("a stated blend is a fifth value of every draw record, under its own c
     CHECK(plainText.find("mesh: draw face 2 2 draw(face)#1\n") != std::string::npos);
     CHECK(disassemble(assemble(plainText)) == plainText);
 
-    // One stated blend widens both records; 0 is a draw that states none.
+    // One source-over blend widens both records; 0 is a draw without one.
     std::size_t mesh = 0, size = 0;
     const auto blended = expanded(source("", ", blend = surface.source_over"), mesh, size);
     CHECK(size == 8 + 16 + 8 + 2 * 20);
@@ -574,19 +574,24 @@ TEST_CASE("a stated blend is a fifth value of every draw record, under its own c
     CHECK(disassemble(restored) == text);
     validate(loadFile(restored));
     CHECK(generate(restored, &input).pixels == generate(blended, &input).pixels);
-    CHECK(disassemble(source(", blend = surface.legacy", "")).find("mesh: draw face 0 0 draw(face) 1\n") !=
-          std::string::npos);
 
-    fails(write(blended, first + 16, 3), "mesh draw blend must be 0, 1 or 2");
-    fails(write(blended, first + 36, 0xffffffffu), "mesh draw blend must be 0, 1 or 2");
-    CHECK(generate(write(blended, first + 36, 1), &input).pixels == generate(plain, &input).pixels);
+    // surface.legacy is the image's own mode: the bytes of a draw without a blend.
+    CHECK(source(", blend = surface.legacy", ", blend = surface.legacy") == source("", ""));
+    CHECK(source(", blend = surface.legacy,", "") == source("", ""));
+    CHECK(source("", ", blend = surface.legacy") == source("", ""));
+    CHECK(source(", blend = surface.legacy", ", blend = surface.source_over") == source("", ", blend = surface.source_over"));
+
+    for (const u32 value : {1u, 3u, 0xffffffffu}) {
+        fails(write(blended, first + 16, value), "mesh draw blend must be 0 or 2");
+        fails(write(blended, first + 36, value), "mesh draw blend must be 0 or 2");
+    }
     // Each capability fixes the record's size: read as the other, the section does not fit.
     fails(write(blended, mesh, kMeshRegionsCapability), "mesh");
     fails(write(plain, plainMesh, kMeshRegionBlendCapability), "mesh region or draw count exceeds the section");
     // One record, read as four values, leaves its blend behind.
     std::size_t oneMesh = 0, oneSize = 0;
     const auto one = expanded(bytesOf({{"root.ips", "enable mesh_regions\nasset t { size 4x4 input mesh { region face } "
-                                                    "draw(face, blend = surface.legacy) {} }"}}), oneMesh, oneSize);
+                                                    "draw(face, blend = surface.source_over) {} }"}}), oneMesh, oneSize);
     fails(write(one, oneMesh, kMeshRegionsCapability), "trailing bytes in mesh section");
 
     // IPA: the capability line decides whether a draw line has a blend.
@@ -598,8 +603,9 @@ TEST_CASE("a stated blend is a fifth value of every draw record, under its own c
     CHECK_THROWS_WITH(assemble(line(text, "mesh: 2\n", "mesh: 1\n")), ContainsSubstring("exactly under mesh capability 2"));
     CHECK_THROWS_WITH(assemble(line(plainText, "mesh: 1\n", "mesh: 2\n")), ContainsSubstring("exactly under mesh capability 2"));
     CHECK_THROWS_WITH(assemble(line(text, "draw(face)#1 2\n", "draw(face)#1 source_over\n")), ContainsSubstring("bad mesh declaration"));
-    CHECK_THROWS_WITH(assemble(line(text, "draw(face)#1 2\n", "draw(face)#1 7\n")),
-                      ContainsSubstring("mesh draw blend must be 0, 1 or 2"));
+    for (const char* value : {"1", "7"})
+        CHECK_THROWS_WITH(assemble(line(text, "draw(face)#1 2\n", std::string("draw(face)#1 ") + value + "\n")),
+                          ContainsSubstring("mesh draw blend must be 0 or 2"));
 }
 
 TEST_CASE("a regional draw paints maps as draw does through an identity mapping", "[mesh-stage4]") {

@@ -85,8 +85,8 @@ void parseMeshSection(std::span<const u8> data, const Section& section, LoadedFi
             const bool sized = width != 0 || height != 0;
             if (sized && (width < 1 || height < 1 || width > kMaxCanvasSide || height > kMaxCanvasSide))
                 bad(reader, "mesh draw size must be from 1 through 16384");
-            if (blend > static_cast<u32>(CompositionMode::SourceOver))
-                bad(reader, "mesh draw blend must be 0, 1 or 2");
+            if (blend != 0 && blend != static_cast<u32>(CompositionMode::SourceOver))
+                bad(reader, "mesh draw blend must be 0 or 2");
             MeshDrawContract draw;
             draw.region = region;
             draw.blend = static_cast<CompositionMode>(blend);

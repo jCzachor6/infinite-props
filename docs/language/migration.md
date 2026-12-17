@@ -7,6 +7,16 @@ The [specification](../../spec/README.md) describes the current contract. The
 C API is **0.9** on ABI/SONAME **0.6**; the binary format has no version
 field.
 
+## From 2.1.1
+
+A regional draw may state `blend = surface.source_over`. Every 2.1.1 source
+compiles under 2.1.2 to the same bytes, and a 2.1.2 runtime runs every program
+that 2.1.1 compiled with the same image, outputs and random streams. A program
+that states `blend = surface.source_over` needs a 2.1.2 runtime: a 2.1.1
+runtime refuses to load it and reports an invalid mesh section.
+`blend = surface.legacy` compiles as a draw without `blend` and needs nothing
+newer.
+
 ## From 2.1.0
 
 A regional draw may assign `normal` and `anisotropy`; 2.1.0 refused both.

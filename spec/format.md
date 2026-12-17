@@ -3398,7 +3398,7 @@ no mesh, indices or UVs; the host supplies them at generation (§37.1).
 
 | Size | Field |
 | ---- | ----- |
-| 4 | capability id: `1` (`mesh_regions`), or `2` when a draw record states a blend. Any other id is unregistered and validation MUST fail |
+| 4 | capability id: `1` (`mesh_regions`), or `2` when a draw blends with source-over. Any other id is unregistered and validation MUST fail |
 | 4 | `assetCount` — at least 1 |
 | — | asset records, in order: the root first when it opted in, then each opted-in part in part-table order |
 
@@ -3419,11 +3419,11 @@ non-empty and unique within the asset. A draw record is a string index, a
 `u32` width, a `u32` height and a `u32` function index; under capability `2`
 every draw record of the section ends with a fifth `u32`, its blend. Width and
 height are both `0` when the source omitted the size, or both in `1`…`16384`.
-A blend is `0` when the source stated none, or the wire mode `1` (legacy) or
-`2` (source-over) of §29; any other value MUST be rejected. A writer writes
-capability `2` only when at least one draw of the program states a blend. The
-draw's region MUST be one of that asset's regions. String indices MUST lie in the
-const pool. Every count MUST fit the bytes left in the section, and trailing
+A blend is `0`, the image's composition mode, or `2`, the wire mode of
+source-over (§29); any other value MUST be rejected. A writer writes
+capability `2` only when at least one draw of the program blends with
+source-over. The draw's region MUST be one of that asset's regions. String
+indices MUST lie in the const pool. Every count MUST fit the bytes left in the section, and trailing
 bytes MUST be rejected.
 
 The function of a draw record MUST be a function other than the entry and
@@ -3511,20 +3511,21 @@ At each covered texel the barycentric
 weights of its center interpolate the corners' local UVs, and the canvas is
 sampled there bilinearly between texel centers, clamped at its borders, with
 colour weighted by alpha; a sample of zero alpha is transparent black. The
-sample is composited into the image texel with the draw's blend, or with the
-image's composition mode, as a part's pixel is, when the draw states none. The
-source spells a blend `draw(region, blend = surface.source_over)`, with the
-literal modes of §29 and beside a size or without one. A blend is one
-operation's mode (§30): it changes neither the mode of the draw's canvas nor
-how the layers the draw assigned to maps are composited. With source-over a
-sample over a transparent texel stores the sample.
+sample is composited into the image texel with the image's composition mode,
+as a part's pixel is, or with source-over when that is the draw's blend. The
+source spells it `draw(region, blend = surface.source_over)`, beside a size
+or without one; `blend = surface.legacy` names the image's mode, and a writer
+records it as no blend. A blend is one operation's mode (§30): it changes
+neither the mode of the draw's canvas nor how the layers the draw assigned to
+maps are composited. With source-over a sample over a transparent texel
+stores the sample.
 
 IPA writes the section as global lines: `mesh: <capability>`, then per asset
 record `mesh: asset -|<path> <entryPosition>` (`-` is the root, which no
 part path can spell), its `mesh: region <name>
 required|optional` lines and its `mesh: draw <region> <width> <height>
 <function>` lines, with `0 0` for an omitted size and the draw's function by
-name; under capability `2` every draw line ends with its blend, ` 0`, ` 1` or
+name; under capability `2` every draw line ends with its blend, ` 0` or
 ` 2`. IPDIS writes the same lines, so a round trip keeps the section.
 
 ### 37.4 Equivalent meshes

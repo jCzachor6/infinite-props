@@ -18,7 +18,7 @@ struct MeshRegionContract {
 };
 
 // A regional draw: its region, its canvas size when the source gave one, how
-// its samples are composited into the image (Inherited: in the image's mode)
+// its samples are composited into the image (SourceOver, or Inherited: in the image's mode)
 // and the draw-like function that paints that canvas.
 struct MeshDrawContract {
     std::string region;

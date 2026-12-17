@@ -268,7 +268,8 @@ TEST_CASE("a regional draw states its blend as a literal mode", "[mesh-stage2]")
     CHECK(draws[0].blend == CompositionMode::Inherited);
     CHECK(draws[1].blend == CompositionMode::SourceOver);
     CHECK_FALSE(draws[1].width.has_value());
-    CHECK(draws[2].blend == CompositionMode::Legacy);
+    // surface.legacy is the image's own mode: recorded as no blend.
+    CHECK(draws[2].blend == CompositionMode::Inherited);
     CHECK(draws[2].width == 3);
     CHECK(draws[2].height == 2);
     CHECK(draws[3].blend == CompositionMode::SourceOver);

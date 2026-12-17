@@ -246,7 +246,7 @@ std::vector<u8> Assembler::assemble() {
     }
     Writer mesh;
     if (!plan_.meshAssets.empty()) {
-        // A stated blend widens every draw record, under its own capability.
+        // A source-over blend widens every draw record, under its own capability.
         bool blends = false;
         for (const auto& meshAsset : plan_.meshAssets)
             for (const auto& draw : meshAsset.draws) blends = blends || draw.blend != CompositionMode::Inherited;
