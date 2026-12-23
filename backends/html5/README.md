@@ -12,6 +12,7 @@ desktop tools, so every frame is byte-identical to the desktop output.
 | `bindings.cpp` | the embind surface (`iprop::generate`) |
 | `CMakeLists.txt` | the Emscripten build |
 | `js/api.js` | the browser-facing wrapper (`Iprop.create`) |
+| `js/pool.js` | a pool of workers that generate at the same time (`IpropPool.create`) |
 | `demo/index.html` | a demo page: three 5×5 seed grids (portrait/noise/plant) with a Regenerate button |
 | `demo/assets/noise.ips` | the seed-varying noise demo; composed plant sources live in `examples/` |
 | `test/conformance.js` | the golden conformance suite with pinned FNV-1a hashes |
@@ -90,11 +91,23 @@ defaults.
 const glow = iprop.generate(bytes, { seed: 26, uniforms: { v: 2, renderLayer: 1, magic: "#33ccff" } });
 ```
 
+Loading validates a program and prepares it to run. `generate(bytes)` keeps the
+last program loaded, so repeated calls with the same bytes load it once. A page
+that switches between programs loads each one itself:
+
+```js
+const portrait = iprop.load(bytes);          // throws like generate for an invalid file
+const other = portrait.generate({ seed: 27 }); // the same inputs, the same result
+portrait.meshContract();
+portrait.free();                             // or leave it to the garbage collector
+```
+
 `data` is a copied `Uint8Array` of RGBA pixels; `outputs` mirrors the desktop
 `GenerationResult` (points/rects/circles/parts per named slot, with shared
 `resources`). The raw module
 function is `generate(fileBytes, seed, sizeX, sizeY[,
-uniforms])`.
+uniforms])`; `load(fileBytes)` of the module returns a program that it takes in
+place of the bytes.
 
 `images` lists the images published beside the main one and `normal` is the
 [normal map](../../docs/native-bindings.md#normal-maps-and-other-auxiliary-images)
@@ -139,6 +152,26 @@ worker.postMessage(flag);                 // the worker calls Atomics.store(flag
 try { iprop.generate(bytes, { seed: 26, cancelFlag: flag }); }
 catch (error) { if (error.reason === 3016) { /* cancelled */ } }
 ```
+
+## Several workers
+
+`pool.js` generates on as many workers as you like, without blocking the page
+and without shared memory. Serve it next to `api.js`, `iprop.js` and
+`iprop.wasm`, as the WASM package has them:
+
+```js
+const pool = IpropPool.create();             // or { workers: 4, base: "/wasm/" }
+const stone = pool.load(bytes);
+const images = await Promise.all([1, 2, 3, 4].map(seed => stone.generate({ seed })));
+stone.free();
+pool.close();
+```
+
+`generate` takes the inputs of the API above and resolves to the same result; the
+pixels are handed over, not copied. Every worker loads a program once, when it first
+needs it. An error rejects as `generate` throws it. An aborted `signal` rejects
+at once: a job that has not started never will, and one that runs finishes
+unheard.
 
 ## Typed part results
 

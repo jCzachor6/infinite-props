@@ -30,6 +30,8 @@ EM_JS(u32, iprop_cancel_js, (EM_VAL handle), {
 namespace {
 std::vector<std::uint8_t> g_rgba;
 
+using Program = std::unique_ptr<iprop_program, decltype(&iprop_program_free)>;
+
 class ApiError : public std::runtime_error {
 public:
     iprop_error_ex detail;
@@ -191,17 +193,58 @@ void readMesh(val source, iprop::backend::HostMesh& mesh) {
 }
 } // namespace
 
-// The root's mesh-region contract, or null when it does not enable mesh_regions.
-val meshContract(val fileBytes) {
-    try {
-        const auto length = fileBytes["byteLength"].as<std::size_t>();
-        std::vector<std::uint8_t> bytes(length ? length : 1);
-        val(emscripten::typed_memory_view(length, bytes.data())).call<void>("set", fileBytes);
+namespace {
+// A file's bytes, copied out of JavaScript; at least one, so that an empty
+// file has an address too.
+struct File {
+    std::vector<std::uint8_t> bytes;
+    std::size_t length = 0;
+    explicit File(val source) : length(source["byteLength"].as<std::size_t>()) {
+        bytes.resize(length ? length : 1);
+        val(emscripten::typed_memory_view(length, bytes.data())).call<void>("set", source);
+    }
+    bool operator==(const File&) const = default;
+    Program load() const {
         Checked check;
-        iprop_program* raw = nullptr; check(iprop_program_load_ex(bytes.data(), length, &raw, &check.error));
-        const std::unique_ptr<iprop_program, decltype(&iprop_program_free)> program(raw, iprop_program_free);
+        iprop_program* program = nullptr; check(iprop_program_load_ex(bytes.data(), length, &program, &check.error));
+        return {program, iprop_program_free};
+    }
+};
+struct Loaded { File file; Program program; };
+std::shared_ptr<const Loaded> g_recent;
+
+// A program's handle in JavaScript is its address.
+val handleOf(const iprop_program* program) { return val(static_cast<u32>(reinterpret_cast<std::uintptr_t>(program))); }
+iprop_program* programOf(u32 handle) { return reinterpret_cast<iprop_program*>(static_cast<std::uintptr_t>(handle)); }
+} // namespace
+
+// Loads a program that lives until freeProgram.
+val loadProgram(val fileBytes) {
+    try { return handleOf(File(fileBytes).load().release()); }
+    catch (const ApiError& error) { return errorResult(error.what(), &error.detail); }
+    catch (const std::exception& error) { return errorResult(error.what()); }
+}
+void freeProgram(u32 handle) { iprop_program_free(programOf(handle)); }
+// The program of a caller that passes bytes with every call. The last one
+// stays loaded, so the same bytes are loaded once.
+val recentProgram(val fileBytes) {
+    try {
+        File file(fileBytes);
+        if (!g_recent || !(g_recent->file == file)) {
+            auto program = file.load();
+            g_recent = std::make_shared<const Loaded>(Loaded{std::move(file), std::move(program)});
+        }
+        return handleOf(g_recent->program.get());
+    } catch (const ApiError& error) { return errorResult(error.what(), &error.detail); }
+      catch (const std::exception& error) { return errorResult(error.what()); }
+}
+
+// The root's mesh-region contract, or null when it does not enable mesh_regions.
+val meshContract(u32 handle) {
+    try {
+        Checked check;
         iprop::backend::MeshContract contract;
-        check(iprop::backend::copyMeshContract(program.get(), contract, &check.error));
+        check(iprop::backend::copyMeshContract(programOf(handle), contract, &check.error));
         if (!contract.present) return val::null();
         auto regions = val::array(), draws = val::array();
         for (const auto& region : contract.regions) {
@@ -221,18 +264,16 @@ val meshContract(val fileBytes) {
       catch (const std::exception& error) { return errorResult(error.what()); }
 }
 
-val generateMesh(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution, val derived, val meshSource) {
+val generate(u32 handle, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution, val derived, val meshSource) {
     try {
-        const auto length = fileBytes["byteLength"].as<std::size_t>();
-        std::vector<std::uint8_t> bytes(length ? length : 1);
-        val(emscripten::typed_memory_view(length, bytes.data())).call<void>("set", fileBytes);
         Checked check;
-        iprop_program* raw = nullptr; check(iprop_program_load_ex(bytes.data(), length, &raw, &check.error));
-        const std::unique_ptr<iprop_program, decltype(&iprop_program_free)> program(raw, iprop_program_free);
+        const iprop_program* const program = programOf(handle);
+        // Reading `uniforms` may run a getter that generates from other bytes.
+        const auto kept = g_recent;
         iprop_parameters* rawParameters = nullptr;
-        check(iprop_parameters_create(program.get(), &rawParameters, &check.error));
+        check(iprop_parameters_create(program, &rawParameters, &check.error));
         const std::unique_ptr<iprop_parameters, decltype(&iprop_parameters_free)> parameters(rawParameters, iprop_parameters_free);
-        readUniforms(program.get(), parameters.get(), uniforms, check);
+        readUniforms(program, parameters.get(), uniforms, check);
         iprop_generate_options_ex options{}; iprop_generate_options_ex_init(&options, sizeof(options));
         options.flags = IPROP_GENERATE_PART_OUTPUTS; options.seed = seed; options.size_x = sizeX; options.size_y = sizeY;
         // module_api.js passes null or {signal, cancelFlag}; both are polled.
@@ -262,7 +303,7 @@ val generateMesh(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, va
                 throw std::invalid_argument("mesh.uvs must hold two numbers per index and a region's uvs six per triangle");
         }
         iprop_result* rawResult = nullptr;
-        check(iprop_generate_mesh(program.get(), &options, parameters.get(), &limits,
+        check(iprop_generate_mesh(program, &options, parameters.get(), &limits,
                                   derive ? &request : nullptr, meshed ? &mesh : nullptr, &rawResult, &check.error));
         const std::unique_ptr<iprop_result, decltype(&iprop_result_free)> result(rawResult, iprop_result_free);
         iprop_image_view_ex image{}; check(iprop::backend::queryImage(result.get(), image, &check.error));
@@ -282,23 +323,10 @@ val generateMesh(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, va
     } catch (const ApiError& error) { return errorResult(error.what(), &error.detail); }
       catch (const std::exception& error) { return errorResult(error.what()); }
 }
-val generateDerived(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution, val derived) {
-    return generateMesh(fileBytes, seed, sizeX, sizeY, uniforms, execution, derived, val::undefined());
-}
-val generateControlled(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms, val execution) {
-    return generateDerived(fileBytes, seed, sizeX, sizeY, uniforms, execution, val::undefined());
-}
-val generateWith(val fileBytes, u32 seed, u32 sizeX, u32 sizeY, val uniforms) {
-    return generateControlled(fileBytes, seed, sizeX, sizeY, uniforms, val::undefined());
-}
-val generate(val fileBytes, u32 seed, u32 sizeX, u32 sizeY) {
-    return generateWith(fileBytes, seed, sizeX, sizeY, val::undefined());
-}
 EMSCRIPTEN_BINDINGS(iprop) {
+    emscripten::function("_loadProgram", &loadProgram);
+    emscripten::function("_freeProgram", &freeProgram);
+    emscripten::function("_recentProgram", &recentProgram);
     emscripten::function("_generate", &generate);
-    emscripten::function("_generate", &generateWith);
-    emscripten::function("_generate", &generateControlled);
-    emscripten::function("_generate", &generateDerived);
-    emscripten::function("_generate", &generateMesh);
     emscripten::function("_meshContract", &meshContract);
 }

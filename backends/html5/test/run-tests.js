@@ -29,6 +29,10 @@ async function main() {
     const api = require(path.join(root, "js", "api.js"))(() => Promise.resolve(Module));
 
     const iprop = await api.create(path.join(buildDir, "iprop.wasm"));
+    const showcase = ["sword", "staff", "butterfly-body"].map(name =>
+        new Uint8Array(fs.readFileSync(path.join(root, "../../examples/showcase", name + ".iprop"))));
+    const programs = await require("./program-conformance.js").run(iprop, buildDir, showcase);
+    console.log("WASM programs loaded once: PASS (" + programs.images + " exact images, directly and from a pool of workers)");
     const publishCorpus = process.env.IPROP_PIXEL_CORPUS_DIR
         ? require("./pixel-corpus.js").record(iprop, process.env.IPROP_PIXEL_CORPUS_DIR) : null;
     // Source builds include an internal-core test executable; the web SDK
