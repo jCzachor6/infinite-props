@@ -44,7 +44,7 @@ struct Slot {
     template<class T> T as() const {
         static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= sizeof(u64));
         T value;
-        std::memcpy(&value, &bits, sizeof value);
+        std::memcpy(static_cast<void*>(&value), &bits, sizeof value);
         return value;
     }
     template<class T> void set(T value) {

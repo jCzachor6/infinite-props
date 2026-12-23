@@ -175,7 +175,7 @@ bool sampleCells(const NoiseRun& x, const NoiseRun& y, std::size_t count, u32 se
 
 // Where noise.warp_vec moves the points of a row: by two four-octave fields.
 bool warp(const NoiseRun& x, f32 y, std::size_t count, f32 amount, u32 seed, NoiseRun& movedX, NoiseRun& movedY) {
-    NoiseRun qx, qy, shifted;
+    NoiseRun qx, qy, shifted{};
     if (!sampleOctaves<false>(x, y, count, 4, seed, qx)) return false;
     for (std::size_t i = 0; i < count; ++i) shifted[i] = x[i] + 3.7f;
     if (!sampleOctaves<false>(shifted, y + 9.1f, count, 4, seed, qy)) return false;

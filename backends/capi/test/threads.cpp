@@ -6,12 +6,11 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <memory>
-#include <string>
 #include <thread>
 #include <vector>
 

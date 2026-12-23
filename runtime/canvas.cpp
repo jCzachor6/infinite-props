@@ -76,22 +76,22 @@ void strokeCurve(Execution& ex, std::array<Vec2, 4> points, std::size_t count,
     for (i32 y = std::max(y0, 0); y <= lastRow; ++y) {
         ex.work();
         // The columns the row shares with each capsule, from left to right.
-        std::size_t count = 0;
-        if (cover.count == 0) stretches[count++] = {firstColumn, lastColumn};
+        std::size_t crossed = 0;
+        if (cover.count == 0) stretches[crossed++] = {firstColumn, lastColumn};
         for (std::size_t i = 0; i < cover.count; ++i) {
             if (cover.chords[i].top > y || y > cover.chords[i].bottom) continue;
-            const auto [left, right] = cover.across(cover.chords[i], y);
-            const double from = std::max(std::ceil(left), static_cast<double>(firstColumn));
-            const double to = std::min(std::floor(right), static_cast<double>(lastColumn));
+            const auto [start, end] = cover.across(cover.chords[i], y);
+            const double from = std::max(std::ceil(start), static_cast<double>(firstColumn));
+            const double to = std::min(std::floor(end), static_cast<double>(lastColumn));
             if (from > to) continue;
             const Columns columns{static_cast<i32>(from), static_cast<i32>(to)};
-            std::size_t at = count++;
+            std::size_t at = crossed++;
             for (; at > 0 && stretches[at - 1].from > columns.from; --at) stretches[at] = stretches[at - 1];
             stretches[at] = columns;
         }
         // Neighbouring pixels inside the stroke are painted together.
         i32 begin = firstColumn, x = begin;
-        for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t i = 0; i < crossed; ++i) {
             if (stretches[i].from > x) {
                 paintRun(ex.target, *ex.workMeter, begin, y, x - begin, colour, mode);
                 begin = x = stretches[i].from;

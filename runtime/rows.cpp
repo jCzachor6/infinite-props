@@ -1,6 +1,7 @@
 #include "iprop/Rows.hpp"
 
 #include <bit>
+#include <limits>
 
 namespace iprop::detail {
 
@@ -55,12 +56,13 @@ namespace {
 
 Color* rowAt(RenderTarget& target, i64 x, i64 y) { return &target.canvas().at(static_cast<u32>(x), static_cast<u32>(y)); }
 
-// Whether the compiler runs the loops of composeBlock on several pixels at
-// once. Where it does not, a branch for every pixel is faster.
+// Shorter runs are composed pixel by pixel. So is every run where compilers do
+// not make the loops of composeBlock work on several pixels at once: a branch
+// for every pixel is faster there.
 #if (defined(__wasm__) && !defined(__wasm_simd128__)) || (defined(_MSC_VER) && !defined(__clang__))
-constexpr bool kVectorRows = false;
+constexpr std::size_t kLeastBlocks = std::numeric_limits<std::size_t>::max();
 #else
-constexpr bool kVectorRows = true;
+constexpr std::size_t kLeastBlocks = 16;
 #endif
 constexpr std::size_t kBlock = 64;
 
@@ -111,7 +113,7 @@ void composeRun(RenderTarget& target, i64 x, i64 y, std::size_t count, const Col
         readClips(target, x, y, clip.data(), count);
         covered = clip.data();
     }
-    if (!kVectorRows || count < 16) {
+    if (count < kLeastBlocks) {
         for (std::size_t i = 0; i < count; ++i) {
             Color colour = one ? *colours : colours[i];
             if ((coverage && coverage[i] == 0) || (covered && covered[i] == 0)) continue;
