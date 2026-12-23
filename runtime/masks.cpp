@@ -1,11 +1,12 @@
-#include "iprop/VmInternals.hpp"
-#include "iprop/Noise.hpp"
+#include "iprop/NoiseRows.hpp"
+#include "iprop/Rows.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 namespace iprop {
 
@@ -76,7 +77,7 @@ MaskBounds boundsFromEdges(Execution& ex, i64 left, i64 top, i64 right, i64 bott
         static_cast<u32>(right - left), static_cast<u32>(bottom - top)};
 }
 
-std::shared_ptr<SurfaceBuffer> createMask(Execution& ex, const MaskBounds& bounds, u8 initial = 0) {
+std::shared_ptr<SurfaceBuffer> createMask(Execution& ex, const MaskBounds& bounds) {
     const u64 count = static_cast<u64>(bounds.width) * bounds.height;
     // Both zeroing and the normative logical work are reserved before allocation.
     ex.allocateResource(maskBytes(bounds.width, bounds.height));
@@ -86,8 +87,22 @@ std::shared_ptr<SurfaceBuffer> createMask(Execution& ex, const MaskBounds& bound
     buffer->raster.height = bounds.height;
     buffer->raster.scaleX = ex.canvas().scaleX;
     buffer->raster.scaleY = ex.canvas().scaleY;
-    initializeWork(buffer->coverage, static_cast<std::size_t>(count), initial, *ex.workMeter);
+    initializeWork(buffer->coverage, static_cast<std::size_t>(count), u8{0}, *ex.workMeter);
     return buffer;
+}
+
+// Coverage of samples against the threshold, with a smooth edge `softness` wide.
+void coverNoise(const f32* value, std::size_t count, f32 threshold, f32 softness, bool above, u8* out) {
+    if (softness == 0.f) {
+        for (std::size_t i = 0; i < count; ++i)
+            out[i] = (above ? value[i] >= threshold : value[i] <= threshold) ? u8{255} : u8{0};
+        return;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const f32 edge = smoothStep((value[i] - threshold) / softness + 0.5f);
+        const f32 alpha = above ? edge : 1.f - edge;
+        out[i] = static_cast<u8>(static_cast<i32>(alpha * 255.f + 0.5f)); // positive: rounds half up
+    }
 }
 
 MaskValue noiseMask(Execution& ex, Vec2 origin, Vec2 size, i32 kind, Vec2 frequency,
@@ -128,25 +143,41 @@ MaskValue noiseMask(Execution& ex, Vec2 origin, Vec2 size, i32 kind, Vec2 freque
     const i64 left = edge(origin.x, scale.x, false), top = edge(origin.y, scale.y, false);
     const auto bounds = boundsFromEdges(ex, left, top,
         std::max(left + 1, edge(end.x, scale.x, true)), std::max(top + 1, edge(end.y, scale.y, true)));
-    const auto mode = static_cast<NoiseMode>(kind);
     auto buffer = createMask(ex, bounds);
-    for (u32 y = 0; y < bounds.height; ++y) { ex.work(); for (u32 x = 0; x < bounds.width; ++x) {
-        ex.work();
-        const f32 localX = (static_cast<f32>(left + x) + 0.5f) / scale.x;
-        const f32 localY = (static_cast<f32>(top + y) + 0.5f) / scale.y;
-        if (localX < origin.x || localX >= end.x || localY < origin.y || localY >= end.y) continue;
-        Vec2 point{localX * frequency.x, localY * frequency.y};
-        if (warpAmount != 0.f) point = warpNoisePoint(ex, point, warpAmount, seed);
-        const f32 value = sampleNoise(ex, mode, point, octaves, seed);
-        f32 alpha;
-        if (softness == 0.f) alpha = (comparison == kNoiseAbove ? value >= threshold : value <= threshold) ? 1.f : 0.f;
-        else {
-            const f32 t = std::clamp((value - threshold) / softness + 0.5f, 0.f, 1.f);
-            const f32 above = t * t * (3.f - 2.f * t);
-            alpha = comparison == kNoiseAbove ? above : 1.f - above;
+    const NoiseField field{static_cast<NoiseMode>(kind), octaves, seed, warpAmount};
+    const auto centre = [](i32 pixel, f32 component) { return (static_cast<f32>(pixel) + 0.5f) / component; };
+    // Only pixels whose centre lies in the rectangle are sampled. Centres never
+    // move back from one pixel to the next, so those of a row are neighbours.
+    i64 first = bounds.x, last = first + bounds.width;
+    while (first < last && centre(static_cast<i32>(first), scale.x) < origin.x) ++first;
+    while (last > first && centre(static_cast<i32>(last - 1), scale.x) >= end.x) --last;
+    const u64 cost = bounds.width * field.steps() * 4;
+    forBands(*ex.workMeter, bounds.height, cost, 1, [&](u32 from, u32 to, WorkMeter& work, bool alone) {
+        NoiseRun x, value;
+        for (u32 row = from; row < to; ++row) {
+            work.add();
+            const f32 localY = centre(static_cast<i32>(top + row), scale.y);
+            if (localY < origin.y || localY >= end.y) continue;
+            u8* const coverage = buffer->coverage.data() + static_cast<std::size_t>(row) * bounds.width;
+            for (i64 at = first; at < last; at += static_cast<i64>(kNoiseRun)) {
+                const auto count = static_cast<std::size_t>(std::min<i64>(last - at, static_cast<i64>(kNoiseRun)));
+                const auto pixel = static_cast<i32>(at);
+                for (std::size_t i = 0; i < count; ++i) x[i] = centre(pixel + static_cast<i32>(i), scale.x) * frequency.x;
+                const f32 y = localY * frequency.y;
+                work.add(count * field.steps());
+                if (!sampleNoiseRun(field, x, y, value, count)) {
+                    if (!alone) return false; // a sample may trap
+                    for (std::size_t i = 0; i < count; ++i) {
+                        Vec2 point{x[i], y};
+                        if (warpAmount != 0.f) point = warpNoisePoint(ex, point, warpAmount, seed);
+                        value[i] = sampleNoise(ex, field.mode, point, octaves, seed);
+                    }
+                }
+                coverNoise(value.data(), count, threshold, softness, comparison == kNoiseAbove, coverage + (at - bounds.x));
+            }
         }
-        buffer->coverage[static_cast<std::size_t>(y) * bounds.width + x] = static_cast<u8>(std::floor(alpha * 255.f + 0.5f));
-    } }
+        return true;
+    });
     return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
 }
 
@@ -160,18 +191,85 @@ MaskValue algebra(Execution& ex, Opcode op, const MaskValue& a, const MaskValue*
             std::max(static_cast<i64>(ab.y) + ab.height, static_cast<i64>(bb.y) + bb.height));
     }
     auto buffer = createMask(ex, bounds);
-    for (u32 y = 0; y < bounds.height; ++y) { ex.work(); for (u32 x = 0; x < bounds.width; ++x) {
+    const CoverageRows left(a), right(b ? *b : a);
+    CoverageRun av, bv;
+    for (u32 y = 0; y < bounds.height; ++y) {
+        u8* const row = buffer->coverage.data() + static_cast<std::size_t>(y) * bounds.width;
         ex.work();
-        const i64 px = static_cast<i64>(bounds.x) + x, py = static_cast<i64>(bounds.y) + y;
-        const auto av = maskCoverage(a, px, py), bv = b ? maskCoverage(*b, px, py) : u8{0};
-        const auto coverage = op == Opcode::MaskUnion ? std::max(av, bv) :
-            op == Opcode::MaskIntersect ? std::min(av, bv) :
-            op == Opcode::MaskSubtract ? std::min(av, static_cast<u8>(255u - bv)) :
-            static_cast<u8>(255u - av);
-        buffer->coverage[static_cast<std::size_t>(y) * bounds.width + x] = coverage;
-    } }
+        forRuns(*ex.workMeter, bounds.width, 1, [&](i64 first, std::size_t count) {
+            u8* const out = row + first;
+            left.read(static_cast<i64>(bounds.x) + first, static_cast<i64>(bounds.y) + y, av.data(), count);
+            if (b) right.read(static_cast<i64>(bounds.x) + first, static_cast<i64>(bounds.y) + y, bv.data(), count);
+            const auto each = [&](auto combine) {
+                for (std::size_t i = 0; i < count; ++i) out[i] = combine(av[i], bv[i]);
+            };
+            switch (op) {
+            case Opcode::MaskUnion: each([](u8 p, u8 q) { return std::max(p, q); }); break;
+            case Opcode::MaskIntersect: each([](u8 p, u8 q) { return std::min(p, q); }); break;
+            case Opcode::MaskSubtract: each([](u8 p, u8 q) { return std::min(p, static_cast<u8>(255u - q)); }); break;
+            default: for (std::size_t i = 0; i < count; ++i) out[i] = static_cast<u8>(255u - av[i]); break;
+            }
+        });
+    }
     return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
 }
+
+// The largest (or least) coverage under a disk around every pixel. The disk is
+// a stack of horizontal chords, and the extreme of a chord is that of two
+// overlapping spans whose length is a power of two. Each source row yields
+// those spans once, by doubling, and then the extreme of every chord, which it
+// hands to the two rows that lie the chord's distance above and below. Integer
+// max/min: the order of the rows cannot matter.
+template<bool Expand>
+void morphRows(WorkMeter& work, const MaskValue& mask, const MaskBounds& bounds, u32 radius,
+               std::span<const i32> halfWidths, std::vector<u8>& coverage, u32 from, u32 to) {
+    const auto extreme = [](u8 p, u8 q) { return Expand ? std::max(p, q) : std::min(p, q); };
+    const CoverageRows source(mask);
+    const std::size_t width = bounds.width, padded = width + 2u * static_cast<std::size_t>(radius);
+    std::size_t levels = 1;
+    while ((std::size_t{2} << (levels - 1)) <= 2u * static_cast<std::size_t>(radius) + 1u) ++levels;
+    std::vector<u8> spans, chord;
+    initializeWork(spans, levels * padded, u8{0}, work);
+    initializeWork(chord, width, u8{0}, work);
+    // Expansion reads the source inside its enlarged bounds. Erosion writes
+    // no closer to the border than its radius: what lies there is not covered.
+    // The rows `from` to `to` - 1 are written, from those within the radius.
+    const i64 height = bounds.height, reach = radius, border = Expand ? 0 : reach;
+    const i64 firstWritten = std::max<i64>(from, border), lastWritten = std::min<i64>(to, height - border);
+    const i64 firstRead = std::max(firstWritten - reach, reach - border), lastRead = std::min(lastWritten + reach, height - reach + border);
+    for (i64 y = firstRead; y < lastRead; ++y) {
+        work.add(levels * padded);
+        source.read(static_cast<i64>(bounds.x) - reach, static_cast<i64>(bounds.y) + y, spans.data(), padded);
+        for (std::size_t level = 1; level < levels; ++level) {
+            const std::size_t half = std::size_t{1} << (level - 1);
+            const u8* const shorter = spans.data() + (level - 1) * padded;
+            u8* const longer = spans.data() + level * padded;
+            for (std::size_t x = 0; x + 2 * half <= padded; ++x) longer[x] = extreme(shorter[x], shorter[x + half]);
+        }
+        for (i64 distance = 0; distance <= reach; ++distance) {
+            const i64 above = y - distance, below = y + distance;
+            const bool writesAbove = above >= firstWritten && above < lastWritten;
+            const bool writesBelow = distance != 0 && below >= firstWritten && below < lastWritten;
+            if (!writesAbove && !writesBelow) continue;
+            work.add(width);
+            const auto half = static_cast<std::size_t>(halfWidths[static_cast<std::size_t>(reach + distance)]);
+            const std::size_t length = 2 * half + 1;
+            std::size_t level = 0;
+            while ((std::size_t{2} << level) <= length) ++level;
+            const u8* const left = spans.data() + level * padded + (radius - half);
+            const u8* const right = left + length - (std::size_t{1} << level);
+            for (std::size_t x = 0; x < width; ++x) chord[x] = extreme(left[x], right[x]);
+            for (const auto& [written, row] : {std::pair(writesAbove, above), std::pair(writesBelow, below)}) {
+                if (!written) continue;
+                u8* const out = coverage.data() + static_cast<std::size_t>(row) * width;
+                for (std::size_t x = 0; x < width; ++x) out[x] = extreme(out[x], chord[x]);
+            }
+        }
+    }
+}
+
+// What morphology counts against the 64 MiB of a generation beside its result.
+constexpr u64 kMorphologyScratch = 2580;
 
 MaskValue morph(Execution& ex, const MaskValue& mask, i32 radius, bool expand) {
     if (radius < 0 || radius > kMaxMaskRadius)
@@ -192,56 +290,20 @@ MaskValue morph(Execution& ex, const MaskValue& mask, i32 radius, bool expand) {
     }
     const bool vanishes = !expand && (bounds.width <= static_cast<u32>(2 * radius) ||
         bounds.height <= static_cast<u32>(2 * radius));
-    auto buffer = createMask(ex, bounds, expand || vanishes || radius > 1 ? 0 : 255);
+    auto buffer = createMask(ex, bounds);
     if (vanishes) return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
-    if (radius > 1) {
-        // A disk is the union of horizontal intervals. A monotone deque finds
-        // each interval's exact max/min in linear time; combine its rows using
-        // integer max/min. No approximation, extra raster or changed A8 bits.
-        struct Entry { i64 position; u8 value; };
-        std::array<Entry, 2 * kMaxMaskRadius + 1> queue{};
-        const ResourceReservation scratch(ex.resources, sizeof(queue) + sizeof(halfWidths));
-        // Erosion's radius-wide border is zero even before reading the source.
-        const auto border = expand ? 0u : static_cast<u32>(radius);
-        for (i32 dy = -radius; dy <= radius; ++dy) {
-            const auto half = halfWidths[static_cast<std::size_t>(radius + dy)];
-            for (u32 y = border; y < bounds.height - border; ++y) {
-                ex.work();
-                u64 head = 0, tail = 0;
-                for (i64 x = static_cast<i64>(border) - half; x < static_cast<i64>(bounds.width - border) + half; ++x) {
-                    ex.work();
-                    while (head != tail && queue[head % queue.size()].position < x - 2 * half) { ex.work(); ++head; }
-                    const auto value = maskCoverage(mask, static_cast<i64>(bounds.x) + x,
-                        static_cast<i64>(bounds.y) + y + dy);
-                    while (head != tail && (expand ? value >= queue[(tail - 1) % queue.size()].value :
-                            value <= queue[(tail - 1) % queue.size()].value)) { ex.work(); --tail; }
-                    queue[tail++ % queue.size()] = {x, value};
-                    if (x >= static_cast<i64>(border) + half) {
-                        auto& output = buffer->coverage[static_cast<std::size_t>(y) * bounds.width + static_cast<std::size_t>(x - half)];
-                        const auto extreme = queue[head % queue.size()].value;
-                        output = dy == -radius ? extreme : expand ? std::max(output, extreme) : std::min(output, extreme);
-                    }
-                }
-            }
-        }
-        return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
-    }
-    for (u32 y = 0; y < bounds.height; ++y) { ex.work(); for (u32 x = 0; x < bounds.width; ++x) {
-        ex.work();
-        u8 result = expand ? 0 : 255;
-        const u8 terminal = expand ? 255 : 0;
-        for (i32 dy = -radius; dy <= radius && result != terminal; ++dy) {
-            ex.work();
-            const auto half = halfWidths[static_cast<std::size_t>(radius + dy)];
-            for (i32 dx = -half; dx <= half && result != terminal; ++dx) {
-                ex.work();
-                const auto value = maskCoverage(mask, static_cast<i64>(bounds.x) + x + dx,
-                    static_cast<i64>(bounds.y) + y + dy);
-                result = expand ? std::max(result, value) : std::min(result, value);
-            }
-        }
-        buffer->coverage[static_cast<std::size_t>(y) * bounds.width + x] = result;
-    } }
+    const ResourceReservation scratch(ex.resources, radius > 1 ? kMorphologyScratch : 0);
+    const auto reach = static_cast<u32>(radius);
+    // Every pixel the disk can lie around starts covered.
+    for (u32 y = reach; !expand && y < bounds.height - reach; ++y)
+        std::fill_n(buffer->coverage.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y) * bounds.width),
+                    bounds.width, u8{255});
+    // A band also reads the rows around its own, so it has many of its own.
+    forBands(*ex.workMeter, bounds.height, static_cast<u64>(bounds.width) * (reach + 8u), 4 * reach, [&](u32 from, u32 to, WorkMeter& work, bool) {
+        if (expand) morphRows<true>(work, mask, bounds, reach, halfWidths, buffer->coverage, from, to);
+        else morphRows<false>(work, mask, bounds, reach, halfWidths, buffer->coverage, from, to);
+        return true;
+    });
     return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
 }
 
@@ -253,13 +315,13 @@ MaskValue Execution::popMask(bool matchTarget) {
     return mask;
 }
 
-void Execution::beginClip() {
+void Execution::beginClip(std::size_t labelDepth) {
     const auto mask = popMask();
     if (layerScopes.size() >= kMaxSurfaceScopes)
         trap("surface scope depth exceeds 32", ErrorReason::RuntimeViolation);
     LayerScope scope;
     scope.frameDepth = frames.size();
-    scope.labelDepth = frame().labels.size() + 1;
+    scope.labelDepth = labelDepth;
     scope.isClip = true;
     scope.savedClipDepth = target.clips.size();
     layerScopes.push_back(std::move(scope));
@@ -343,41 +405,7 @@ bool stepMasks(Execution& ex, Instruction ins) {
         if (!validCompositionMode(ins.operand)) ex.trap("unknown surface blend mode", ErrorReason::InvalidInstruction);
         const auto color = ex.popColor();
         const auto mask = ex.popMask();
-        const auto bounds = maskBounds(mask);
-        const auto mode = resolveComposition(static_cast<CompositionMode>(ins.operand), ex.target.mode);
-        const u64 rowSteps = 1u + static_cast<u64>(bounds.width);
-        for (u32 y = 0; y < bounds.height; ++y) {
-            if (ex.prepayRow(rowSteps)) {
-                // No clip: only the row's on-canvas pixels are read and composed.
-                Canvas& target = ex.canvas();
-                const i64 py = static_cast<i64>(bounds.y) + y;
-                if (py < 0 || py >= target.height) continue;
-                const i64 first = std::max<i64>(0, -static_cast<i64>(bounds.x));
-                const i64 last = std::min<i64>(bounds.width, static_cast<i64>(target.width) - bounds.x);
-                PrepaidSteps polls{*ex.workMeter};
-                for (i64 x = first; x < last; ++x) {
-                    polls.step();
-                    const i64 px = static_cast<i64>(bounds.x) + x;
-                    const auto coverage = maskCoverage(mask, px, py);
-                    if (!coverage) continue;
-                    auto source = color;
-                    source.a = multiplyCoverage(source.a, coverage);
-                    Color& into = target.at(static_cast<u32>(px), static_cast<u32>(py));
-                    into = composePixel(into, source, mode);
-                }
-                continue;
-            }
-            ex.work(); for (u32 x = 0; x < bounds.width; ++x) {
-            ex.work();
-            const i64 px = static_cast<i64>(bounds.x) + x, py = static_cast<i64>(bounds.y) + y;
-            const auto coverage = maskCoverage(mask, px, py);
-            // Zero mask coverage never touches hidden RGB, even in source-over.
-            if (!coverage || !ex.canvas().contains(static_cast<i32>(px), static_cast<i32>(py))) continue;
-            auto source = color;
-            source.a = multiplyCoverage(source.a, coverage);
-            compositePixel(ex, static_cast<i32>(px), static_cast<i32>(py), source,
-                static_cast<CompositionMode>(ins.operand));
-        } }
+        paintMask(ex, mask, color, resolveComposition(static_cast<CompositionMode>(ins.operand), ex.target.mode));
         break;
     }
     default: return false;

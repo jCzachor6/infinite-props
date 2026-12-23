@@ -55,7 +55,7 @@ jobs:
       - name: Test
         run: >-
           python scripts/ci_report.py run test
-          ctest --test-dir build --output-on-failure --output-junit ci-reports/ctest.xml
+          ctest --timeout 1200 --test-dir build --output-on-failure --output-junit ci-reports/ctest.xml
 
       - uses: actions/download-artifact@v4
         with:
@@ -244,7 +244,7 @@ jobs:
       - name: Build, test and package real rendering and lifecycle
         run: |
           python scripts/ci_report.py run build cmake --build build --parallel 4
-          python scripts/ci_report.py run test xvfb-run -a ctest --test-dir build --output-on-failure --output-junit ci-reports/ctest.xml
+          python scripts/ci_report.py run test xvfb-run -a ctest --timeout 1200 --test-dir build --output-on-failure --output-junit ci-reports/ctest.xml
           python scripts/ci_report.py run sfml-pixel-corpus xvfb-run -a build/backends/sfml/sfml_pixel_corpus build/pixel-corpus/pixel-corpus.bin
           python scripts/ci_report.py run godot-pixel-corpus xvfb-run -a .deps/Godot_v4.5.2-stable_linux.x86_64 --rendering-method gl_compatibility --audio-driver Dummy --path build/godot-project --script res://pixel-corpus.gd -- "$PWD/build/pixel-corpus"
           python scripts/ci_report.py run package xvfb-run -a python scripts/release.py
@@ -314,7 +314,17 @@ jobs:
             *) echo "Unknown sanitizer shard" >&2; exit 1 ;;
           esac
           python scripts/ci_report.py run build-${{ matrix.shard }} cmake --build build --parallel 4
-          python scripts/ci_report.py run test-${{ matrix.shard }} ctest --test-dir build --stop-on-failure --no-tests=error --output-on-failure --output-junit ci-reports/ctest-${{ matrix.shard }}.xml "${select[@]}"
+          python scripts/ci_report.py run test-${{ matrix.shard }} ctest --timeout 1200 --test-dir build --stop-on-failure --no-tests=error --output-on-failure --output-junit ci-reports/ctest-${{ matrix.shard }}.xml "${select[@]}"
+
+      # ThreadSanitizer cannot map its shadow memory over the runner's wider
+      # address randomization.
+      - name: Look for races between threads that share a program or one image
+        if: ${{ matrix.shard == 'parts' }}
+        run: |
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          python scripts/ci_report.py run configure-races cmake -B build-races -DCMAKE_BUILD_TYPE=RelWithDebInfo -DIPROP_SFML=OFF -DIPROP_GODOT=OFF -DCMAKE_CXX_FLAGS=-fsanitize=thread -DCMAKE_C_FLAGS=-fsanitize=thread
+          python scripts/ci_report.py run build-races cmake --build build-races --parallel 4 --target capi_threads
+          python scripts/ci_report.py run test-races ctest --timeout 1200 --test-dir build-races -R '^capi_threads$' --no-tests=error --output-on-failure
 
       - name: Summarize the checks
         if: ${{ !cancelled() }}

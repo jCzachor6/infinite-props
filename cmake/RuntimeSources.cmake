@@ -18,6 +18,8 @@ set(IPROP_RUNTIME_SOURCES
     meta.cpp
     code.cpp
     validator.cpp
+    prepare.cpp
+    prepared_run.cpp
     vm.cpp
     constant_evaluation.cpp
     vector_ops.cpp
@@ -34,6 +36,8 @@ set(IPROP_RUNTIME_SOURCES
     math/density.cpp
     math/color.cpp
     seeded.cpp
+    noise_rows.cpp
+    rows.cpp
     canvas.cpp
     mesh_map.cpp
     mesh_contract.cpp
@@ -49,6 +53,7 @@ set(IPROP_RUNTIME_SOURCES
     resource_exports.cpp
     masks.cpp
     outputs.cpp
+    parallel.cpp
     parts.cpp
     dynamic_parts.cpp
     dynamic_part_render.cpp

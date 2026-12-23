@@ -4,6 +4,7 @@
 
 #include <array>
 #include <functional>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -72,7 +73,8 @@ struct Source {
 };
 // Neighbouring texels of one row, (x, y) to (x + count - 1, y), that one
 // triangle covers: the region's triangle at `triangle`. Their samples are the
-// `count` entries from `first` on in each source's span.
+// `count` entries from `first` on in each source's span, at most kMaxRun.
+inline constexpr std::size_t kMaxRun = 256;
 struct Run {
     u32 x = 0;
     u32 y = 0;
@@ -109,9 +111,12 @@ void paintRegion(const PreparedRegion& region, const Canvas& local, const Paint&
 // The same samples in the same order from several sources at once, each the
 // pixels of a `width` x `height` canvas, handed over in batches of runs. The
 // region is scanned once however many sources there are; `work` may hear a
-// row before the batch that holds its texels is handed over.
+// row before the batch that holds its texels is handed over. The triangles
+// `from` to `to` - 1 are painted, by default all; no two of a region cover one
+// texel.
 void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::span<const Source> sources,
-                     const PaintRuns& paint, const Work& work = {});
+                     const PaintRuns& paint, const Work& work = {}, std::size_t from = 0,
+                     std::size_t to = std::numeric_limits<std::size_t>::max());
 
 // K, the derivative of a triangle's map from atlas pixels to canvas pixels:
 // constant on the triangle, it turns the directions sampled there into the

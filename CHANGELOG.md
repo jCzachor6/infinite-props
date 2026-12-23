@@ -1,5 +1,54 @@
 # Changelog
 
+## v2.2.0 — 2026-12-24
+
+Product/source, website, Unity/Python packages: **2.2.0**. C API **0.10**,
+ABI/SONAME **0.6**; binary format remains unversioned. Language-description
+schema **8**. The language does not change: 2.1.2 sources compile to the same
+bytes, and every program keeps its image, outputs, random streams and errors.
+See [migrating to 2.2](docs/language/migration.md#from-212).
+
+### Added
+
+- **Threads share one loaded program.** Load a prop once and generate its
+  seeds on every core. `IPROP_CAP_SHARED_PROGRAM` promises that any number of
+  threads may use one `iprop_program` at the same time, and the Python, Swift,
+  Kotlin and C# programs no longer make one generation wait for another. See
+  [threads](docs/c-api-contracts.md#threads).
+- **A host can lend threads to one large image.** Noise masks, blur, normal
+  maps, mask expansion and shrinking, painting and mesh regions then run on
+  the threads that three new fields of `iprop_execution_limits_ex` provide
+  (`IPROP_CAP_LENT_THREADS`). The runtime starts none itself, and the image,
+  the outputs and an error stay those of a single thread. `ipgen --threads N`
+  lends them on the command line.
+- **The browser loads a prop once.** `iprop.load(bytes)` returns a program to
+  generate from many times, and `generate(bytes)` keeps the last one loaded.
+  `pool.js`, new in the WASM package, generates on several workers at the same
+  time and needs no shared memory. See the
+  [web guide](backends/html5/README.md#several-workers).
+
+### Changed
+
+- **Generation is several times faster.** On 277 different props at their own
+  size it takes 5.9 times fewer processor instructions than 2.1.2 altogether,
+  and 3.8 times fewer for the median prop. Textures made of noise, blur, masks
+  or curves gain most, up to ten times; a few tiny images that were quick
+  already gain nothing. Programs run from a prepared form instead of their
+  bytecode, and pixels are worked on a row at a time.
+- **Loading also prepares a program to run**, so it takes about twice as long
+  as before: well under a millisecond for most props, which the first image
+  usually more than makes up for. Load a prop once and keep it.
+- **Closing a program no longer waits for a generation on another thread.** The
+  Python, Swift, Kotlin and C# programs end for new calls at once; a
+  generation that still runs finishes and releases the native program.
+
+### Fixed
+
+- **`noise.value` and `noise.fault` agree on every processor at any
+  coordinate.** Beyond ±2³¹ x86 processors gave other values than ARM and the
+  browser. They now use the last cell of the lattice everywhere, as ARM and
+  the browser did.
+
 ## v2.1.2 — 2026-12-17
 
 Product/source, website, Unity/Python packages: **2.1.2**. C API **0.9**,

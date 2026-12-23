@@ -3,7 +3,7 @@
 The [Apple](../backends/apple/README.md), [Unity](../backends/unity/README.md),
 [Android](../backends/android/README.md) and [Python](../backends/python/README.md)
 packages call the same [C API](../backends/capi/README.md). They require C API
-0.9 / ABI 0.6 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
+0.10 / ABI 0.6 and load compiled `.iprop` files. Compile `.ips` with `ipc` before
 shipping assets. No compiler, server or network connection is needed at runtime.
 
 ## Shared contract
@@ -27,9 +27,10 @@ shipping assets. No compiler, server or network connection is needed at runtime.
   Float arrays retain their storage bits (inspect without floating-point
   operations that can quiet signaling NaNs); Python additionally exposes `value_bits`
   because Python floats use binary64.
-- Program calls and close/dispose serialize per instance. Use independent
-  programs for parallel native generation. Deterministic output does not
-  imply that calls on one program execute in parallel.
+- Threads may generate from one program at the same time: load it once and
+  spread its seeds over a worker pool. Closing or disposing a program ends it
+  for new calls; generations that still run finish, and the last one releases
+  the native program.
 - Native failures include status, reason, stage and location presence flags.
   Only fields selected by `location_flags` identify a valid VM/file location.
   Messages use an 8192-byte buffer and expose a truncation indicator.

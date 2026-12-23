@@ -11,6 +11,7 @@
 #include "iprop/Outputs.hpp"
 #include "iprop/PartOutput.hpp"
 #include "iprop/PartRenderPlan.hpp"
+#include "iprop/Prepared.hpp"
 #include "iprop/Validator.hpp"
 #include "iprop/Value.hpp"
 #include "iprop/ExecutionLimits.hpp"
@@ -19,6 +20,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace iprop::detail {
@@ -101,6 +103,18 @@ struct LayerScope {
     std::size_t savedClipDepth = 0;
 };
 
+// The trap message of an operand that is not a T.
+template<class T> constexpr const char* operandMismatch() {
+    if constexpr (std::is_same_v<T, i32>) return "stack type mismatch: expected i32";
+    else if constexpr (std::is_same_v<T, f32>) return "stack type mismatch: expected f32";
+    else if constexpr (std::is_same_v<T, Color>) return "stack type mismatch: expected color";
+    else if constexpr (std::is_same_v<T, Vec2>) return "stack type mismatch: expected vec2";
+    else {
+        static_assert(std::is_same_v<T, Distribution>);
+        return "stack type mismatch: expected distribution";
+    }
+}
+
 // All mutable execution state of one generation (spec §8.4). The public VM
 // owns one Execution; group step functions operate on it.
 struct Execution {
@@ -140,6 +154,12 @@ struct Execution {
     // Finished call frames, kept for their storage: a helper call reuses the
     // locals, stack and label buffers of an earlier one.
     std::vector<Frame> spareFrames;
+
+    // The slots of prepared calls, one call after the other (Prepared.hpp).
+    std::vector<Slot> slots;
+    // Prepared calls without a Frame of their own. With `frames` they are the
+    // depth of the call stack.
+    std::size_t sharedCalls = 0;
 
     explicit Execution(const LoadedFile& f) : file(f) { resources.workMeter = workMeter; }
     Canvas& canvas() { return target.canvas(); }
@@ -182,13 +202,11 @@ struct Execution {
         stack.pop_back();
         return result;
     }
-    IPROP_ALWAYS_INLINE i32 popI32() { return popScalar<i32>("stack type mismatch: expected i32"); }
-    IPROP_ALWAYS_INLINE f32 popF32() { return popScalar<f32>("stack type mismatch: expected f32"); }
-    IPROP_ALWAYS_INLINE Color popColor() { return popScalar<Color>("stack type mismatch: expected color"); }
-    IPROP_ALWAYS_INLINE Vec2 popVec2() { return popScalar<Vec2>("stack type mismatch: expected vec2"); }
-    Distribution popDistribution() {
-        return popScalar<Distribution>("stack type mismatch: expected distribution");
-    }
+    IPROP_ALWAYS_INLINE i32 popI32() { return popScalar<i32>(operandMismatch<i32>()); }
+    IPROP_ALWAYS_INLINE f32 popF32() { return popScalar<f32>(operandMismatch<f32>()); }
+    IPROP_ALWAYS_INLINE Color popColor() { return popScalar<Color>(operandMismatch<Color>()); }
+    IPROP_ALWAYS_INLINE Vec2 popVec2() { return popScalar<Vec2>(operandMismatch<Vec2>()); }
+    Distribution popDistribution() { return popScalar<Distribution>(operandMismatch<Distribution>()); }
     // Every handle shares one rule: another alternative is a stack type
     // error, an unassigned handle a runtime violation.
     template<class H> H popHandle(const char* name) {
@@ -207,18 +225,15 @@ struct Execution {
     MaskValue popMask(bool matchTarget = true);
     void allocateResource(u64 bytes);
 
-    // Counts work so the host's cancellation is polled regularly.
-    IPROP_ALWAYS_INLINE void work(u64 units = 1) const { workMeter->location = activeInstruction; workMeter->add(units); }
-    void checkpoint() const { workMeter->checkpoint(); }
-    // Counts all the unit steps of a raster row at once when no clip is
-    // active, so compositing has nothing to check per pixel. The caller then
-    // visits only the pixels it has to; otherwise it counts each step where
-    // the per-pixel loop does.
-    bool prepayRow(u64 steps) const {
-        if (!target.clips.empty()) return false;
-        work(steps);
-        return true;
+    // The instruction that runs from here on: what fails, or is cancelled at
+    // a poll, is reported there.
+    IPROP_ALWAYS_INLINE void locate(const ErrorLocation& at) {
+        activeInstruction = at;
+        workMeter->location = at;
     }
+    // Counts work so the host's cancellation is polled regularly.
+    IPROP_ALWAYS_INLINE void work(u64 units = 1) const { workMeter->add(units); }
+    void checkpoint() const { workMeter->checkpoint(); }
 
     // Frame lifecycle.
     // An empty frame, with the buffers of a finished one when there is one.
@@ -230,8 +245,14 @@ struct Execution {
     void callFunction(u16 functionIndex);
     void callPart(u16 partIndex, u8 transform);
     void leaveFrame();
-    void beginLayer(u16 local, u8 mode);
-    void beginClip();
+    // Releases a finished frame's values and keeps its buffers for a later call.
+    void recycleFrame(Frame&& finished);
+    [[noreturn]] void callDepthLimit() const;
+    // A scope opens as the innermost label, at `labelDepth` counted from one.
+    void beginLayer(u16 local, u8 mode) { beginLayer(local, mode, frame().labels.size() + 1); }
+    void beginLayer(u16 local, u8 mode, std::size_t labelDepth);
+    void beginClip() { beginClip(frame().labels.size() + 1); }
+    void beginClip(std::size_t labelDepth);
     // Unwind layer and clip scopes together, in reverse entry order. Most
     // label exits have no open capture or clip at all.
     void closeLayers(std::size_t labelDepth) {
@@ -252,6 +273,11 @@ struct Execution {
     [[noreturn]] void stackType(const char* mismatch) const;
 };
 
+// Every frame starts each declared local with the same typed zero value.
+Value zeroValue(ValueType type);
+
+// Draws at asset coordinates scaled to the canvas (spec §9.8).
+void drawPixel(Execution& ex, i32 x, i32 y, Color colour);
 // Primitives, part blits and paint use the same rounded RGBA8 kernel.
 void compositePixel(Execution& ex, i32 x, i32 y, const Color& src,
     CompositionMode mode = CompositionMode::Inherited);
@@ -270,16 +296,6 @@ void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived);
 MaskBounds validateSurfaceView(Execution& ex, const SurfaceBuffer& buffer, const SurfaceMapping& mapping,
                                bool matchTarget);
 void weatherPixel(Execution& ex, i32 x, i32 y, Color proposed);
-
-// A prepaid row has no work call per step; this keeps its polls at most
-// kWorkPollInterval physical steps apart.
-struct PrepaidSteps {
-    WorkMeter& meter;
-    u32 sincePoll = 0;
-    void step() {
-        if (++sincePoll == kWorkPollInterval) { sincePoll = 0; meter.poll(); }
-    }
-};
 
 // Per-domain VM adapters own stack access, traps, results and ip advancement.
 // Mathematical kernels are independent of Execution (iprop/math/*.hpp).

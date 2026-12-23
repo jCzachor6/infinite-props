@@ -12,32 +12,31 @@ bool finitePoint(const Vec2& p) {
     return std::isfinite(p.x) && std::isfinite(p.y);
 }
 
-// The smallest squared distance from p to the curve's ends and to every
-// evaluated point of the pinned search: five candidates of at most five
-// Newton evaluations each. The search itself never reads a distance, and a
+// The smallest squared distance from p to every evaluated point of the pinned
+// search, the curve's ends among them: five candidates of at most five Newton
+// evaluations each. The search itself never reads a distance, and a
 // square root is monotone and correctly rounded, so the nearest point's root
 // is the smallest of all the roots; callers take one root at the end.
 // A squared distance at or below `enough` ends the search early; pass a
-// negative value to always complete it.
+// negative value to always complete it. The candidates do not depend on each
+// other: the search may start from any, `first`, and tells which one ended it.
 template <typename Point, typename Derivative, typename SecondDerivative>
-f32 nearestSquared(const Vec2& p, const Vec2& startPoint, const Vec2& endPoint, f32 enough,
+f32 nearestSquared(const Vec2& p, f32 enough, u32& first,
                    Point point, Derivative derivative, SecondDerivative secondDerivative) {
-    const auto squared = [&](const Vec2& q) {
-        const f32 dx = p.x - q.x;
-        const f32 dy = p.y - q.y;
-        return dx * dx + dy * dy;
-    };
-    f32 best = std::min(squared(startPoint), squared(endPoint));
-    if (best <= enough) return best;
-    const f32 candidates[5] = {0.f, 0.25f, 0.5f, 0.75f, 1.f};
-    for (const f32 start : candidates) {
-        f32 t = start;
+    f32 best = std::numeric_limits<f32>::infinity();
+    constexpr std::array<f32, 5> candidates{0.f, 0.25f, 0.5f, 0.75f, 1.f};
+    for (u32 turn = 0; turn < candidates.size(); ++turn) {
+        const u32 candidate = (first + turn) % candidates.size();
+        f32 t = candidates[candidate];
         for (int step = 0; step <= 4; ++step) {
             const Vec2 pt = point(t);
             const f32 rx = pt.x - p.x;
             const f32 ry = pt.y - p.y;
             best = std::min(best, rx * rx + ry * ry);
-            if (best <= enough) return best;
+            if (best <= enough) {
+                first = candidate;
+                return best;
+            }
             if (step == 4) {
                 break;
             }
@@ -95,32 +94,34 @@ BezierKernel BezierKernel::cubic(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
 f32 BezierKernel::distanceTo(Vec2 p) const {
     if (!finite_ || !finitePoint(p)) return std::numeric_limits<f32>::quiet_NaN();
     if (point_) return distCircle(p,points_[0],0.f);
-    return std::sqrt(cubic_ ? nearestCubic(p, -1.f) : nearestQuadratic(p, -1.f));
+    u32 first = 0;
+    return std::sqrt(cubic_ ? nearestCubic(p, -1.f, first) : nearestQuadratic(p, -1.f, first));
 }
 
-bool BezierKernel::within(Vec2 p, f32 radius) const {
+bool BezierKernel::within(Vec2 p, f32 radius, u32& first) const {
     if (!finite_ || !finitePoint(p)) return false; // a NaN distance compares false
     if (point_) return distCircle(p,points_[0],0.f) <= radius;
     // One float below the rounded square is at most the exact square, and a
     // squared distance at most radius * radius has a root at most radius.
     const f32 enough = radius >= 0.f ? std::nextafter(radius * radius, 0.f) : -1.f;
-    const f32 nearest = cubic_ ? nearestCubic(p, enough) : nearestQuadratic(p, enough);
+    const f32 nearest = cubic_ ? nearestCubic(p, enough, first) : nearestQuadratic(p, enough, first);
     return nearest <= enough || std::sqrt(nearest) <= radius;
 }
 
 // The curve is cut into equal parameter steps. Between two samples a
 // coordinate leaves their chord by at most step^2 / 8 times the largest
-// second derivative, so the samples' box grown by that sag holds the piece.
+// second derivative, so the piece lies within that sag of the chord.
 // Everything here is binary64; the search works in binary32 and its points
 // and distances are off by a few units in the last place of the largest
 // coordinate, which the relative margins below exceed a hundredfold.
-std::size_t BezierKernel::cover(std::span<Box> boxes, f32 radius) const {
-    if (!finite_ || point_ || boxes.empty() || !(radius >= 0.f) || !(radius <= 1e30f)) return 0;
+BezierKernel::Cover BezierKernel::cover(f32 radius) const {
+    Cover cover;
+    if (!finite_ || point_ || !(radius >= 0.f) || !(radius <= 1e30f)) return cover;
     const std::size_t count = cubic_ ? 4 : 3;
     double extent = 0.0;
     for (std::size_t i = 0; i < count; ++i)
         extent = std::max({extent, std::fabs(static_cast<double>(points_[i].x)), std::fabs(static_cast<double>(points_[i].y))});
-    if (!(extent <= 1e30)) return 0;
+    if (!(extent <= 1e30)) return cover;
 
     const auto coordinate = [&](std::size_t i, bool vertical) {
         return static_cast<double>(vertical ? points_[i].y : points_[i].x);
@@ -138,23 +139,49 @@ std::size_t BezierKernel::cover(std::span<Box> boxes, f32 radius) const {
         };
         return cubic_ ? 6.0 * std::max(second(0), second(1)) : 2.0 * second(0);
     };
-    const double step = 1.0 / static_cast<double>(boxes.size());
-    const double slack = static_cast<double>(radius) * 1.00001 + extent * 0.00001;
-    const double growX = step * step / 8.0 * bend(false) * 1.00001 + slack;
-    const double growY = step * step / 8.0 * bend(true) * 1.00001 + slack;
+    // As many pieces as keep the sag to a few hundredths of a pixel.
+    const double bendX = bend(false), bendY = bend(true), wanted = std::sqrt((bendX + bendY) * 4.0) + 1.0;
+    cover.count = wanted < static_cast<double>(cover.chords.size()) ? static_cast<std::size_t>(wanted) : cover.chords.size();
+    const double step = 1.0 / static_cast<double>(cover.count);
+    const double sag = step * step / 8.0 * std::sqrt(bendX * bendX + bendY * bendY);
+    cover.reach = (static_cast<double>(radius) + sag) * 1.00001 + extent * 0.00001;
     double x = at(0.0, false), y = at(0.0, true);
-    for (std::size_t i = 0; i < boxes.size(); ++i) {
-        const double t = i + 1 == boxes.size() ? 1.0 : static_cast<double>(i + 1) * step;
-        const double nextX = at(t, false), nextY = at(t, true);
-        boxes[i] = {std::min(x, nextX) - growX, std::min(y, nextY) - growY,
-                    std::max(x, nextX) + growX, std::max(y, nextY) + growY};
-        x = nextX;
-        y = nextY;
+    for (std::size_t i = 0; i < cover.count; ++i) {
+        const double t = i + 1 == cover.count ? 1.0 : static_cast<double>(i + 1) * step;
+        Chord& chord = cover.chords[i];
+        chord = {x, y, at(t, false), at(t, true)};
+        const double dx = chord.toX - x, dy = chord.toY - y;
+        chord.top = std::min(y, chord.toY) - cover.reach;
+        chord.bottom = std::max(y, chord.toY) + cover.reach;
+        chord.level = std::fabs(dy) <= std::fabs(dx) * 0.001;
+        if (!chord.level) {
+            chord.slope = dx / dy;
+            chord.lean = chord.slope * cover.reach / std::sqrt(1.0 + chord.slope * chord.slope);
+        }
+        x = chord.toX;
+        y = chord.toY;
     }
-    return boxes.size();
+    return cover;
 }
 
-f32 BezierKernel::nearestQuadratic(const Vec2& p, f32 enough) const {
+// A circle of radius `reach` around the chord's point `v` rows below the row
+// crosses it up to sqrt(reach^2 - v^2) to each side of that point, which lies
+// `slope` further right with every row. The farthest crossing is that of the
+// circle `lean` below or above the row, or of the chord's nearest one.
+BezierKernel::Stretch BezierKernel::Cover::across(const Chord& chord, double y) const {
+    const double low = std::max(std::min(chord.y, chord.toY) - y, -reach);
+    const double high = std::max(low, std::min(std::max(chord.y, chord.toY) - y, reach));
+    const auto side = [&](double v) { return std::sqrt(std::max(0.0, reach * reach - v * v)); };
+    if (chord.level) {
+        const double widest = side(std::clamp(0.0, low, high));
+        return {std::min(chord.x, chord.toX) - widest, std::max(chord.x, chord.toX) + widest};
+    }
+    const double right = std::clamp(chord.lean, low, high), left = std::clamp(-chord.lean, low, high);
+    const double at = chord.x + chord.slope * (y - chord.y);
+    return {at + chord.slope * left - side(left), at + chord.slope * right + side(right)};
+}
+
+f32 BezierKernel::nearestQuadratic(const Vec2& p, f32 enough, u32& first) const {
     const Vec2 a = points_[0], b = points_[1], c = points_[2];
     const auto point = [&](f32 t) -> Vec2 {
         if (t == 0.f) return a;
@@ -174,10 +201,10 @@ f32 BezierKernel::nearestQuadratic(const Vec2& p, f32 enough) const {
                 w0 * differences_[0].y + w1 * differences_[1].y};
     };
     const Vec2 dd = second_[0];
-    return nearestSquared(p, a, c, enough, point, derivative, [&](f32) { return dd; });
+    return nearestSquared(p, enough, first, point, derivative, [&](f32) { return dd; });
 }
 
-f32 BezierKernel::nearestCubic(const Vec2& p, f32 enough) const {
+f32 BezierKernel::nearestCubic(const Vec2& p, f32 enough, u32& first) const {
     const Vec2 a = points_[0], b = points_[1], c = points_[2], d = points_[3];
     const auto point = [&](f32 t) -> Vec2 {
         if (t == 0.f) return a;
@@ -204,7 +231,7 @@ f32 BezierKernel::nearestCubic(const Vec2& p, f32 enough) const {
         const f32 w1 = 6.f * t;
         return {w0 * ab.x + w1 * bc.x, w0 * ab.y + w1 * bc.y};
     };
-    return nearestSquared(p, a, d, enough, point, derivative, secondDerivative);
+    return nearestSquared(p, enough, first, point, derivative, secondDerivative);
 }
 
 // Shared with the curve rasterizer so distance queries and strokes use the

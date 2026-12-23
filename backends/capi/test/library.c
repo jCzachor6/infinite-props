@@ -34,7 +34,7 @@ int main(void) {
     CHECK(info.product_major == IPROP_TEST_PRODUCT_MAJOR);
     CHECK(info.product_minor == IPROP_TEST_PRODUCT_MINOR);
     CHECK(info.product_patch == IPROP_TEST_PRODUCT_PATCH);
-    CHECK(info.api_major == 0 && info.api_minor == 9);
+    CHECK(info.api_major == 0 && info.api_minor == 10);
     CHECK(info.abi_major == 0 && info.abi_minor == 6);
     /* The file format is unversioned: these fields are reserved zeros. */
     CHECK(info.format_major == 0 && info.format_minor_min == 0 && info.format_minor_max == 0);
@@ -48,7 +48,7 @@ int main(void) {
         IPROP_CAP_RESULT_OUTPUTS | IPROP_CAP_TYPED_OUTPUTS |
         IPROP_CAP_PART_OUTPUTS | IPROP_CAP_RESULT_RESOURCES | IPROP_CAP_EXECUTION_LIMITS |
         IPROP_CAP_AUX_IMAGES | IPROP_CAP_DERIVED_NORMAL | IPROP_CAP_MATERIAL_MAPS |
-          IPROP_CAP_MESH_REGIONS));
+          IPROP_CAP_MESH_REGIONS | IPROP_CAP_SHARED_PROGRAM | IPROP_CAP_LENT_THREADS));
     CHECK(IPROP_OK == 0 && IPROP_E_OOM == 1 && IPROP_E_FORMAT == 2 &&
           IPROP_E_TRAP == 3 && IPROP_E_ARGUMENT == 4);
     CHECK(IPROP_UNIFORM_COLOR == 0 && IPROP_UNIFORM_F32 == 1 && IPROP_UNIFORM_U32 == 2);

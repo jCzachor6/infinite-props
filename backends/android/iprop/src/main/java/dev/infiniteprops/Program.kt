@@ -79,10 +79,14 @@ class IpropException(message: String, val status: Int, val reason: Int, val stag
     val byteOffset: Long, val locationFlags: Int, val offsetSpace: Int,
     val functionIndex: Int, val pc: Int, val debugLine: Int, val messageTruncated: Boolean) : RuntimeException(message)
 
-/** Native calls and close serialize on this instance. Use independent programs
- * for parallel generation. Every result owns copies, including exact f32 bits. */
+/** A loaded program never changes, so threads may generate from one instance at
+ * the same time. [close] ends it for new calls; the last generation still
+ * running releases it. Every result owns copies, including exact f32 bits. */
 class Program(bytes: ByteArray) : AutoCloseable {
+    private val gate = Any() // guards the three fields below, never a generation
     private var handle = Native.load(bytes)
+    private var running = 0
+    private var closed = false
     val metadata: Metadata
     val inputs: List<Input>
     /** The auxiliary images this program can publish; empty for most programs. */
@@ -127,13 +131,11 @@ class Program(bytes: ByteArray) : AutoCloseable {
     /** [deriveNormal] asks the runtime for a normal map when the program
      * publishes none of its own; an authored one always wins. [mesh] paints
      * the regions of a program whose [Program.mesh] is not null. */
-    @Synchronized
     @JvmOverloads
     fun generate(seed: UInt = 0u, inputs: Map<String, InputValue> = emptyMap(), width: UInt = 0u, height: UInt = 0u,
                  limits: ExecutionLimits = ExecutionLimits(), deriveNormal: DerivedNormal? = null,
-                 mesh: HostMesh? = null): GeneratedImage {
-        check(handle != 0L) { "Program is closed" }
-        Native.begin(handle)
+                 mesh: HostMesh? = null): GeneratedImage = withHandle { program ->
+        val parameters = Native.createParameters(program)
         try {
             for ((name, value) in inputs) {
                 val (type, bits) = when (value) {
@@ -142,10 +144,10 @@ class Program(bytes: ByteArray) : AutoCloseable {
                     is InputValue.U32 -> 2 to value.value.toInt()
                     is InputValue.I32 -> 2 to value.value
                 }
-                Native.set(handle, name.toByteArray(Charsets.UTF_8), type, bits)
+                Native.set(parameters, name.toByteArray(Charsets.UTF_8), type, bits)
             }
             val request = deriveNormal ?: DerivedNormal()
-            val invoke = { token: Long -> Native.generate(handle, seed.toInt(), width.toInt(), height.toInt(), token,
+            val invoke = { token: Long -> Native.generate(program, parameters, seed.toInt(), width.toInt(), height.toInt(), token,
                 deriveNormal != null, request.depth.toRawBits(), request.rounding.toRawBits(), request.detail.toRawBits(),
                 mesh?.indices, mesh?.uvs, mesh?.regions?.map { it.name.toByteArray(Charsets.UTF_8) }?.toTypedArray(),
                 mesh?.regions?.map { it.triangles }?.toTypedArray(), mesh?.regions?.map { it.uvs }?.toTypedArray()) }
@@ -160,11 +162,24 @@ class Program(bytes: ByteArray) : AutoCloseable {
                         if (slot[1] == 3L) floatArrayOf() else Native.outputValues(result, index).map { Float.fromBits(it) }.toFloatArray(),
                         if (slot[1] == 3L) readParts(result, index, slot[3].toInt()) else emptyList())
                 }
-                return GeneratedImage(info[0].toUInt(), info[1].toUInt(), info[2].toULong(),
+                GeneratedImage(info[0].toUInt(), info[1].toUInt(), info[2].toULong(),
                     info[3].toUInt(), info[4].toUInt(), info[5].toUInt(), Native.pixels(result), outputs,
                     Statistics(stats[0].toULong(), stats[1].toULong()), readResources(result), readImages(result))
             } finally { Native.freeResult(result) }
-        } finally { Native.end(handle) }
+        } finally { Native.freeParameters(parameters) }
+    }
+
+    /** Keeps the native program until [body] ends, whoever closes it meanwhile. */
+    private fun <T> withHandle(body: (Long) -> T): T {
+        val program = synchronized(gate) {
+            check(!closed) { "Program is closed" }
+            ++running; handle
+        }
+        try { return body(program) }
+        finally { synchronized(gate) { --running; releaseIfClosed() } }
+    }
+    private fun releaseIfClosed() {
+        if (closed && running == 0 && handle != 0L) { Native.close(handle); handle = 0L }
     }
 
     /** Owned copies of every auxiliary image, in result order. */
@@ -178,8 +193,7 @@ class Program(bytes: ByteArray) : AutoCloseable {
             Native.auxImagePixels(result, index))
     }
 
-    @Synchronized
-    override fun close() { if (handle != 0L) { Native.close(handle); handle = 0L } }
+    override fun close() = synchronized(gate) { closed = true; releaseIfClosed() }
 
     @Suppress("deprecation")
     protected fun finalize() { close() }
@@ -193,10 +207,10 @@ internal object Native {
     external fun inputCount(program: Long): Int
     external fun inputInfo(program: Long, index: Int): LongArray
     external fun inputName(program: Long, index: Int): ByteArray
-    external fun begin(program: Long)
-    external fun end(program: Long)
-    external fun set(program: Long, name: ByteArray, type: Int, bits: Int)
-    external fun generate(program: Long, seed: Int, width: Int, height: Int, cancellation: Long,
+    external fun createParameters(program: Long): Long
+    external fun freeParameters(parameters: Long)
+    external fun set(parameters: Long, name: ByteArray, type: Int, bits: Int)
+    external fun generate(program: Long, parameters: Long, seed: Int, width: Int, height: Int, cancellation: Long,
         derive: Boolean, depthBits: Int, roundingBits: Int, detailBits: Int, indices: IntArray?, uvs: FloatArray?,
         names: Array<ByteArray>?, triangles: Array<IntArray>?, locals: Array<FloatArray>?): Long
     external fun meshContract(program: Long): LongArray

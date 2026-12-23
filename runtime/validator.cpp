@@ -6,6 +6,7 @@
 #include "iprop/Instruction.hpp"
 #include "iprop/OpcodeSpec.hpp"
 #include "iprop/D4Transform.hpp"
+#include "iprop/Prepared.hpp"
 #include "iprop/math/Distribution.hpp"
 
 #include <algorithm>
@@ -54,7 +55,8 @@ public:
                       const std::vector<SlotInfo>& slots, u32 functionIndex)
         : file_(file), fn_(function), slots_(slots), functionIndex_(functionIndex) {}
 
-    void run() {
+    // Reports what each instruction does to the typed stack, once it passed.
+    void run(const detail::InstructionVisitor& visit) {
         // The loader admits only the current format version, so every
         // opcode and value type of the table is available here.
         for (const auto* slots : {&fn_.params, &fn_.results, &fn_.locals}) {
@@ -80,11 +82,13 @@ public:
                 fail(i, "unknown layer alpha mode");
             if (spec->aux == AuxPolicy::SurfaceKind && ins.aux > 1)
                 fail(i, "unknown surface.normal receiver kind");
-            if (spec->stack) {
-                applyStack(i, *spec);
-                continue;
-            }
-            step(i, ins);
+            const bool reachable = reachable_;
+            popped_.clear();
+            pushed_.clear();
+            if (spec->stack) applyStack(i, *spec);
+            else step(i, ins);
+            std::reverse(popped_.begin(), popped_.end());
+            visit({static_cast<u32>(i), ins, reachable, reachable_, popped_, pushed_});
         }
         if (!labels_.empty()) {
             fail(count, "unbalanced structured control flow");
@@ -107,6 +111,7 @@ private:
     std::vector<ValueType> stack_;
     std::vector<ControlFrame> labels_;
     bool reachable_ = true;
+    std::vector<ValueType> popped_, pushed_; // by the current instruction
 
     [[noreturn]] void fail(std::size_t instruction, std::string message) const {
         throw FormatError(std::move(message), ErrorReason::InvalidInstruction, ErrorStage::Validate,
@@ -120,6 +125,7 @@ private:
             fail(at, "operand stack depth exceeds limit");
         }
         stack_.push_back(type);
+        pushed_.push_back(type);
     }
 
     ValueType pop(std::size_t at, const char* what) {
@@ -129,6 +135,7 @@ private:
         }
         const ValueType type = stack_.back();
         stack_.pop_back();
+        popped_.push_back(type);
         return type;
     }
 
@@ -842,6 +849,7 @@ LoadedFile loadFile(std::span<const u8> data) {
         parseResourceExports(bytes, *exports, file);
     if (const auto* mesh = file.layout.find(SectionId::Mesh))
         parseMeshSection(bytes, *mesh, file);
+    file.prepared = std::make_shared<detail::PreparedProgram>();
     return file;
 }
 
@@ -849,13 +857,18 @@ void validate(const LoadedFile& file) {
     checkEntry(file);
     checkPartSignatures(file);
     const auto slots = buildSlots(file);
-    for (std::size_t index = 0; index < file.code.functions.size(); ++index) {
-        FunctionValidator(file, file.code.functions[index], slots, static_cast<u32>(index)).run();
+    std::vector<detail::PreparedFunction> prepared;
+    prepared.reserve(file.code.functions.size());
+    for (u32 index = 0; index < file.code.functions.size(); ++index) {
+        FunctionValidator validator(file, file.code.functions[index], slots, index);
+        prepared.push_back(detail::prepareFunction(file, index,
+            [&](const detail::InstructionVisitor& visit) { validator.run(visit); }));
     }
     checkPartAcyclicity(file);
     checkPartHierarchy(file, slots);
     validateResourceOwnership(file);
     validateMeshContract(file);
+    if (file.prepared) file.prepared->functions = std::move(prepared);
 }
 
 } // namespace iprop

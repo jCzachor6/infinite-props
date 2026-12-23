@@ -41,7 +41,8 @@ def main():
                 prefix.mkdir()
                 for name in ("iprop.js", "iprop.wasm"):
                     shutil.copy2(wasm / name, prefix / name)
-                shutil.copy2(ROOT / "backends/html5/js/api.js", prefix / "api.js")
+                for name in ("api.js", "pool.js"):
+                    shutil.copy2(ROOT / "backends/html5/js" / name, prefix / name)
                 shutil.copy2(ROOT / "backends/html5/README.md", prefix / "README.md")
                 shutil.copytree(documentation, prefix, dirs_exist_ok=True)
             verify_documentation(prefix, version, commit, root=ROOT, compiler=compiler, clean=True)

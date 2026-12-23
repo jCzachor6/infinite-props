@@ -40,15 +40,18 @@ returns <code>{ width, height, data, outputs }</code> with RGBA pixels and the s
 <code>uniforms</code> sets declared inputs by name, as <code>ipgen --uniform</code> does: numbers for
 <code>u32</code>/<code>f32</code> inputs and <code>"#RRGGBB"</code> strings for colours. The weapons on the
 home page use it to render their emission maps for the bloom.
-<code>backends/html5/js/api.js</code> wraps it for pages and Node, and
+<code>load(fileBytes)</code> keeps a program ready for many renders, in place of the bytes.
+<code>backends/html5/js/api.js</code> wraps all this for pages and Node,
+<code>backends/html5/js/pool.js</code> renders on several workers at once, and
 <code>node backends/html5/test/run-tests.js build/wasm</code> checks the golden seeds.</p>
 
 <h2 id="capi">The C API</h2>
 <p>A C99 interface (<code>backends/capi/iprop.h</code>, C API {{C_API_VERSION}} on ABI line {{C_ABI_SOVERSION}})
 ships as shared and static libraries. It owns program and result handles, returns RGBA images and
 structured outputs, and reflects the declared inputs, outputs and parts, so a host can build a
-parameter panel without knowing the asset in advance. Every native integration links it, and so can
-yours: anything that can call C can render props.</p>
+parameter panel without knowing the asset in advance. Threads may render from one loaded program at
+the same time, and a host may lend threads to a single large image. Every native integration links it,
+and so can yours: anything that can call C can render props.</p>
 
 <h2 id="engines">SFML and Godot</h2>
 <pre><code>cmake -B build -DCMAKE_BUILD_TYPE=Release \

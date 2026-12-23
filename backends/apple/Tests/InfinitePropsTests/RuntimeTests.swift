@@ -68,6 +68,16 @@ final class RuntimeTests: XCTestCase {
         }
     }
 
+    func testCloseLetsRunningGenerationsFinish() throws {
+        let program = try Program(contentsOf: fixtures.appendingPathComponent("bindings.iprop"))
+        let expected = try program.generate(seed: 17).rgba
+        Thread.detachNewThread { Thread.sleep(forTimeInterval: 0.01); program.close() }
+        DispatchQueue.concurrentPerform(iterations: 4) { _ in
+            while let image = try? program.generate(seed: 17) { XCTAssertEqual(image.rgba, expected) }
+        }
+        XCTAssertThrowsError(try program.generate())
+    }
+
     func testMetalUploadAndReadback() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal device unavailable on this host") }
         let program = try Program(contentsOf: fixtures.appendingPathComponent("bindings.iprop"))

@@ -78,6 +78,14 @@ control tables count a step for each element they move, and geometry storage
 counts a step for each element it constructs, also inside loops whose steps
 were counted in advance.
 
+### Lent threads
+
+A host may lend threads to a generation. A long pixel operation then runs in
+bands, and each band counts its own steps and polls the token at least once
+every 1024 of them. The host poll belongs to the generation's thread, which
+asks it between two calls to the host's threads. Lent threads change no pixel,
+output or random draw, nor which error a generation reports.
+
 Fixed bounded scalar kernels and fixed automatic workspaces run as single
 calls between polls. The largest fixed Voronoi workspace is statically capped
 at 32 KiB; lists and distributions hold at most 256 elements, call depth is
@@ -126,6 +134,9 @@ typedef struct {
     const iprop_cancellation* cancellation;
     iprop_cancel_poll poll;
     void* poll_context;
+    iprop_parallel parallel; /* IPROP_CAP_LENT_THREADS from here on */
+    void* parallel_context;
+    uint32_t threads;
 } iprop_execution_limits_ex;
 
 iprop_status_ex iprop_execution_limits_ex_init(iprop_execution_limits_ex* out, uint32_t capacity);
@@ -167,6 +178,8 @@ nothing when `out` is null or `capacity` is below four; otherwise it sets
   thread, must be bounded, must not throw or reenter generation, and may read
   host-owned atomic or shared memory. `poll_context` is borrowed for the
   call.
+- `parallel`, `parallel_context` and `threads`
+  [lend threads](../docs/c-api-contracts.md#threads) to the generation.
 
 A cancelled call returns `IPROP_EX_E_TRAP` with reason
 `IPROP_REASON_CANCELLED` (3016) and stage `IPROP_STAGE_EXECUTE` (4), leaves

@@ -10,6 +10,8 @@
 // "#RRGGBBAA" colour strings, like `ipgen --uniform`; omitted inputs keep
 // their declared defaults.
 // generate() returns { width, height, data (Uint8Array RGBA), outputs, ... }.
+// load(bytes) keeps a program for many images: { generate(options),
+// meshContract(), free() }. generate(bytes) keeps the last one loaded, too.
 // `data` is a copy, so results stay valid across calls.
 // `signal` (an AbortSignal) or `cancelFlag` (an Int32Array in shared memory)
 // cancels a generation while it runs.
@@ -95,7 +97,16 @@
 
                 function meshContract(fileBytes) { return Module.meshContract(fileBytes); }
 
-                const api = { generate: generate, drawToCanvas: drawToCanvas, meshContract: meshContract,
+                function load(fileBytes) {
+                    const program = Module.load(fileBytes);
+                    return {
+                        generate: function (inputs) { return generate(program, inputs); },
+                        meshContract: function () { return meshContract(program); },
+                        free: function () { program.free(); },
+                    };
+                }
+
+                const api = { generate: generate, load: load, drawToCanvas: drawToCanvas, meshContract: meshContract,
                     SOURCE_AUTHORED: AUTHORED, SOURCE_DERIVED: DERIVED };
                 IMAGE_KINDS.forEach(function (name, i) { api["IMAGE_" + name] = i + 1; });
                 return api;

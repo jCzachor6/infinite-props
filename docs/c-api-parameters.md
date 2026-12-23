@@ -169,11 +169,9 @@ its data, so later parameter changes never alter it.
 
 A parameter set is a single-user builder, not a synchronized object. Never call
 functions on one set from two threads at the same time, and never mutate it
-while another thread reads, clones or generates with it. A program and
-the sets and clones created from it share loaded data and form one handle
-group: hosts serialize calls within a group and use separately loaded programs
-for concurrent workers. Sharing one program across concurrent workers is not
-supported.
+while another thread reads, clones or generates with it. The program behind it
+never changes: give each thread its own set, or a clone, and let all of them
+[generate from one program](c-api-contracts.md#threads).
 
 ## Failures, publication and aliases
 
@@ -205,4 +203,4 @@ storage and parameter values untouched. Named setters may share readable
 name/value bytes because both are consumed before mutation. The common overlap
 check uses fixed protected spans and does not allocate. Invalid pointers,
 stale handles and writes to immutable reflection views remain outside the
-caller contract. No shared-handle concurrency guarantee is added.
+caller contract.

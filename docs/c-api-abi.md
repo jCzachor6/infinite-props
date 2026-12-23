@@ -1,6 +1,6 @@
-# C API 0.9 and ABI line 0.6
+# C API 0.10 and ABI line 0.6
 
-Product 2.1.2 uses C ABI line 0.6; the earliest compatible product is 2.0.0.
+Product 2.2.0 uses C ABI line 0.6; the earliest compatible product is 2.0.0.
 Clients build with the current header. No adapter library or compatibility
 aliases are shipped.
 
@@ -12,7 +12,7 @@ have prefix/tail canaries and complete-field reads and writes.
 The shared library uses SOVERSION/install identity 0.6. Windows uses the DLL
 name `ipropc-0.6.dll`; imported CMake targets resolve the current artifact.
 Package version selection rejects product requests before 2.0.0. Runtime
-queries report API 0.9 and ABI 0.6 independently; the file format is
+queries report API 0.10 and ABI 0.6 independently; the file format is
 unversioned, so the library's format fields are reserved zeros.
 
 Capability bits advertise the feature groups beyond the legacy entries.
@@ -35,6 +35,10 @@ format; a runtime without it rejects them at load.
 `IPROP_CAP_MATERIAL_MAPS` advertises the
 [material maps](c-api-aux-images.md#reading-a-material-map), image kinds 2
 and up, in the same queries. A client that does not know a kind skips it.
+`IPROP_CAP_SHARED_PROGRAM` promises that threads may
+[use one loaded program at the same time](c-api-contracts.md#threads), and
+`IPROP_CAP_LENT_THREADS` that `iprop_execution_limits_ex` ends with the fields
+through which a host lends threads to one generation.
 `IPROP_CAP_MESH_REGIONS` advertises [mesh regions](c-api-mesh.md): the
 `iprop_program_mesh_*` contract queries and `iprop_generate_mesh` with the
 sized `iprop_mesh_ex` descriptor.

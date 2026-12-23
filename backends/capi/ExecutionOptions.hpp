@@ -31,6 +31,9 @@ inline CallOutcome readExecutionRequest(const iprop_execution_limits_ex* descrip
             return request.poll(request.pollContext) != 0;
         };
     }
+    out.limits.parallel = {readField<iprop_parallel>(descriptor, size, offsetof(iprop_execution_limits_ex, parallel)),
+        readField<void*>(descriptor, size, offsetof(iprop_execution_limits_ex, parallel_context)),
+        readField<uint32_t>(descriptor, size, offsetof(iprop_execution_limits_ex, threads))};
     return {};
 }
 

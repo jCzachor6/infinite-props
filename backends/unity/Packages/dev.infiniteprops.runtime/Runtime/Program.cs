@@ -201,11 +201,13 @@ namespace InfiniteProps
         }
     }
 
-    /// <summary>Calls and disposal serialize per program. Returned arrays own
-    /// their data; independent programs may generate concurrently.</summary>
+    /// <summary>A program never changes, so threads may generate from one instance
+    /// at the same time. Dispose ends it for new calls; generations that still run
+    /// finish, and the last one releases the native program. Returned arrays own
+    /// their data.</summary>
     public sealed partial class Program : IDisposable
     {
-        private readonly object gate = new object();
+        private volatile bool disposed;
         private readonly Native.ProgramHandle handle;
         public Metadata Metadata { get; }
         public IReadOnlyList<Input> Inputs { get; }
@@ -223,10 +225,10 @@ namespace InfiniteProps
                 error.Check(Native.iprop_library_query_ex(ref library, ref error.Value));
                 // Bits 18-22: part outputs, result resources, execution limits
                 // (cancellation), auxiliary images and the derived normal image;
-                // bit 24: mesh regions.
-                if (library.ApiMajor != 0 || library.ApiMinor < 9 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
-                    (library.Capabilities & (31UL << 18)) != (31UL << 18) || (library.Capabilities & (1UL << 24)) == 0)
-                    throw new NotSupportedException("Infinite Props requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions");
+                // bits 24 and 25: mesh regions and programs that threads may share.
+                if (library.ApiMajor != 0 || library.ApiMinor < 10 || library.AbiMajor != 0 || library.AbiMinor != 6 ||
+                    (library.Capabilities & (31UL << 18)) != (31UL << 18) || (library.Capabilities & (3UL << 24)) != (3UL << 24))
+                    throw new NotSupportedException("Infinite Props requires C API 0.10 / ABI 0.6 with typed results, cancellation, auxiliary images, mesh regions and shared programs");
                 IntPtr pointer;
                 error.Check(Native.iprop_program_load_ex(bytes.Length == 0 ? new byte[1] : bytes,
                     (ulong)bytes.LongLength, out pointer, ref error.Value));
@@ -297,9 +299,12 @@ namespace InfiniteProps
                                        uint width = 0, uint height = 0, ExecutionLimits limits = null,
                                        DerivedNormal deriveNormal = null, HostMesh mesh = null)
         {
-            lock (gate)
+            if (disposed) throw new ObjectDisposedException(nameof(Program));
+            // This generation keeps the native program, whoever disposes it meanwhile.
+            var kept = false;
+            handle.DangerousAddRef(ref kept);
+            try
             {
-                if (handle.IsClosed) throw new ObjectDisposedException(nameof(Program));
                 using (var error = new Native.ErrorBuffer())
                 {
                     IntPtr parameters;
@@ -351,6 +356,7 @@ namespace InfiniteProps
                     finally { Native.iprop_parameters_free(parameters); }
                 }
             }
+            finally { handle.DangerousRelease(); }
         }
 
         private static GeneratedImage ReadResult(IntPtr result, Native.ErrorBuffer error)
@@ -401,7 +407,7 @@ namespace InfiniteProps
                 Rgba = rgba, Outputs = outputs.AsReadOnly(), Resources = ReadResources(result, error), Images = images.AsReadOnly(), Statistics = new Statistics {
                     ImageByteCount = stats.ImageByteCount, OutputElementCount = stats.OutputElementCount } };
         }
-        public void Dispose() { lock (gate) handle.Dispose(); }
+        public void Dispose() { disposed = true; handle.Dispose(); }
     }
 
     internal static partial class Native

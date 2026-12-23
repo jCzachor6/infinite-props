@@ -81,11 +81,39 @@ geometry from a packed-float stride.
 
 Free functions accept `NULL`. Other handles are required unless their function
 explicitly documents a null default; required output pointers are non-null.
-Functions do not accept stale handles or invalid pointers. No shared-handle
-concurrency guarantee is provided; use separate handle groups on
-different threads. A group is one loaded program with the parameter sets and
-clones created from it, because they share its loaded data; results own their
-data. Calls are synchronous and retain no caller callbacks.
+Functions do not accept stale handles or invalid pointers. Calls are
+synchronous and retain no caller callbacks.
+
+## Threads
+
+A loaded program never changes. Under `IPROP_CAP_SHARED_PROGRAM` any number of
+threads may use one `iprop_program` at the same time, in every function that
+takes it as `const`: queries, `iprop_parameters_create` and every generation
+entry. Load a program once and generate its seeds on as many threads as you
+like; the images are those of one thread. Only `iprop_program_free` has to wait
+until those calls have returned.
+
+A parameter set, a result and an error descriptor serve one thread at a time.
+Sets and clones of one program are independent of each other, so each thread
+takes its own, and a result owns its data. A cancellation handle may be
+cancelled and queried from any thread. There is no global state.
+
+A host can also lend threads to one generation, which shortens large images
+with noise, blur, normal maps or mesh regions. Under `IPROP_CAP_LENT_THREADS`
+set `parallel`, `parallel_context` and `threads` of `iprop_execution_limits_ex`:
+
+```c
+static void parallel(void* context, uint32_t count, iprop_parallel_job job, void* data) {
+    /* job(data, i) once for every i < count, on any threads; return when all are done. */
+    my_pool_for((my_pool*)context, count, job, data);
+}
+```
+
+The library starts no thread itself. It calls `parallel` on the generation's
+thread, and only for work worth splitting; the callback must not throw or
+reenter generation. The image, the outputs and an error are those of a single
+thread, whatever order the jobs run in. To generate many images, share one
+program between threads instead: that keeps every core busy all the time.
 
 ## Sized descriptors and failures
 

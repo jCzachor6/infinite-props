@@ -2,7 +2,7 @@
 #include "iprop/math/Bezier.hpp"
 #include "support/bezier_corpus.hpp"
 
-#include <array>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -44,7 +44,11 @@ TEST_CASE("a stroke test is the distance comparison, at and beside the exact rad
                                      distance * 0.5f, distance * 2.f, 0.f, -1.f, 1e-30f, 1e30f, infinity,
                                      std::numeric_limits<f32>::quiet_NaN()}) {
                 const bool expected = distance <= radius;
-                if (kernel.within(p, radius) != expected) ++disagreements;
+                // Whichever candidate the search starts from.
+                for (u32 first = 0; first < 5; ++first) {
+                    u32 candidate = first;
+                    if (kernel.within(p, radius, candidate) != expected || candidate > 4) ++disagreements;
+                }
                 if (expected) ++inside;
             }
             return distance;
@@ -54,7 +58,7 @@ TEST_CASE("a stroke test is the distance comparison, at and beside the exact rad
     }
 }
 
-TEST_CASE("covering boxes hold every point a stroke of that radius can reach") {
+TEST_CASE("covering capsules hold every point a stroke of that radius can reach") {
     // Probes sit on a ring just inside and just outside the radius around
     // points of the curve, at three coordinate scales.
     for (bool cubic : {false,true}) for (const f32 scale : {1.f/64.f, 1.f, 256.f}) {
@@ -64,15 +68,14 @@ TEST_CASE("covering boxes hold every point a stroke of that radius can reach") {
             const auto kernel = degree ? math::BezierKernel::cubic(c[0],c[1],c[2],c[3])
                                        : math::BezierKernel::quadratic(c[0],c[1],c[2]);
             for (const f32 radius : {0.25f, 1.f, 3.5f, 40.f}) {
-                std::array<math::BezierKernel::Box, 16> boxes;
-                const auto count = kernel.cover(boxes, radius);
-                if (count == 0) continue; // degenerate or nonfinite: nothing may be skipped
+                const auto cover = kernel.cover(radius);
+                if (cover.count == 0) continue; // degenerate or nonfinite: nothing may be skipped
                 ++bounded;
                 const auto covered = [&](Vec2 p) {
-                    for (std::size_t i = 0; i < count; ++i)
-                        if (boxes[i].left <= p.x && p.x <= boxes[i].right && boxes[i].top <= p.y && p.y <= boxes[i].bottom)
-                            return true;
-                    return false;
+                    return std::any_of(cover.chords.begin(), cover.chords.begin() + static_cast<std::ptrdiff_t>(cover.count), [&](const auto& chord) {
+                        const auto [left, right] = cover.across(chord, p.y);
+                        return chord.top <= p.y && p.y <= chord.bottom && left <= p.x && p.x <= right;
+                    });
                 };
                 for (int step = 0; step <= 12; ++step) {
                     const double t = step / 12.0, s = 1.0 - t;
@@ -86,7 +89,7 @@ TEST_CASE("covering boxes hold every point a stroke of that radius can reach") {
                         const double angle = direction * 0.7853981633974483;
                         const Vec2 p{static_cast<f32>(x + radius * reach * std::cos(angle)),
                                      static_cast<f32>(y + radius * reach * std::sin(angle))};
-                        if (!kernel.within(p, radius)) continue;
+                        if (u32 first = 0; !kernel.within(p, radius, first)) continue;
                         ++reached;
                         if (!covered(p)) ++escaped;
                     }

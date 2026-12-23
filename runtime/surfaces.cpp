@@ -1,5 +1,7 @@
-#include "iprop/VmInternals.hpp"
+#include "iprop/Rows.hpp"
+
 #include <algorithm>
+#include <vector>
 
 namespace iprop {
 
@@ -60,55 +62,8 @@ LayerValue Execution::popLayer() {
     return image;
 }
 
-namespace {
-// `stored` maps a source pixel to the pixel that is painted: the identity for
-// a colour buffer, the view's re-orientation for a direction buffer. It is
-// fixed for the whole paint, so the colour instantiation is the loop it was.
-template<class Stored>
-void paintRows(Execution& ex, const LayerValue& image, CompositionMode mode, Stored stored) {
-    const auto& source = image.buffer->raster;
-    const auto& destination = ex.canvas();
-    const RasterPoint extent{static_cast<i32>(source.width), static_cast<i32>(source.height)};
-    const u64 rowSteps = 1u + static_cast<u64>(source.width);
-    for (u32 sy = 0; sy < source.height; ++sy) {
-        if (ex.prepayRow(rowSteps)) {
-            // No clip: each written pixel is one composition into the target.
-            PrepaidSteps polls{*ex.workMeter};
-            Canvas& target = ex.canvas();
-            for (u32 sx = 0; sx < source.width; ++sx) {
-                polls.step();
-                const Color pixel = stored(source.at(sx, sy));
-                if (pixel.a == 0 && mode == CompositionMode::Legacy) continue;
-                const auto mapped = image.mapping.transform.mapPixel(
-                    {static_cast<i32>(sx), static_cast<i32>(sy)}, extent);
-                const i64 x = static_cast<i64>(image.mapping.origin.x) + mapped.x;
-                const i64 y = static_cast<i64>(image.mapping.origin.y) + mapped.y;
-                if (x < 0 || y < 0 || x >= target.width || y >= target.height) continue;
-                Color& into = target.at(static_cast<u32>(x), static_cast<u32>(y));
-                into = composePixel(into, pixel, mode);
-            }
-            continue;
-        }
-        ex.work();
-        for (u32 sx = 0; sx < source.width; ++sx) {
-            ex.work();
-            const Color pixel = stored(source.at(sx, sy));
-            if (pixel.a == 0 && mode == CompositionMode::Legacy) continue;
-            const auto mapped = image.mapping.transform.mapPixel(
-                {static_cast<i32>(sx), static_cast<i32>(sy)}, extent);
-            const i64 x = static_cast<i64>(image.mapping.origin.x) + mapped.x;
-            const i64 y = static_cast<i64>(image.mapping.origin.y) + mapped.y;
-            if (x >= 0 && y >= 0 && x < destination.width && y < destination.height)
-                compositePixel(ex, static_cast<i32>(x), static_cast<i32>(y), pixel, mode);
-        }
-    }
-}
-} // namespace
-
-// Shared by part returns and surface.paint, including transparent-pixel skips,
-// placement rounding and D4's distinction between pixels and edge coordinates.
-// A direction buffer seen through a D4 view has its vectors re-oriented too
-// (spec normal maps v1.1).
+// Shared by part returns and surface.paint, including placement rounding and
+// D4's distinction between pixels and edge coordinates.
 void paintFlat(Execution& ex, const std::shared_ptr<SurfaceBuffer>& buffer, const LayerValue& layer) {
     RenderTarget flat{buffer, CompositionMode::SourceOver, {}};
     std::swap(ex.target, flat);
@@ -119,13 +74,36 @@ void paintFlat(Execution& ex, const std::shared_ptr<SurfaceBuffer>& buffer, cons
 
 void paintSurface(Execution& ex, const LayerValue& image, CompositionMode mode) {
     mode = resolveComposition(mode, ex.target.mode);
+    // A direction buffer seen through a D4 view has its vectors re-oriented.
     const u8 kind = image.buffer->encoding == SurfaceBuffer::Encoding::Direction
         ? image.mapping.transform.kind() : u8{0};
-    if (kind == 0) paintRows(ex, image, mode, [](const Color& pixel) { return pixel; });
-    else paintRows(ex, image, mode, [kind](const Color& pixel) { return reorientDirection(pixel, kind); });
+    const Canvas& target = ex.canvas();
+    const ViewRows view(image.buffer->raster, image.mapping);
+    const Color* const pixels = image.buffer->raster.pixels.data();
+    const i64 left = std::max<i64>(view.left(), 0), right = std::min<i64>(view.right(), target.width);
+    const i64 bottom = std::min<i64>(view.bottom(), target.height);
+    const std::ptrdiff_t step = view.step();
+    const i64 top = std::max<i64>(view.top(), 0);
+    if (left >= right || top >= bottom) return;
+    const auto width = static_cast<u64>(right - left);
+    forBands(*ex.workMeter, static_cast<u32>(bottom - top), width * kPaintCost, 1, [&](u32 first, u32 last, WorkMeter& work, bool) {
+        // A turned view's rows are gathered first; the others lie in the buffer.
+        std::vector<Color> turned(step == 1 && kind == 0 ? 0 : kRunPixels);
+        for (i64 y = top + first; y < top + last; ++y) {
+            const Color* const row = pixels + view.at(left, y);
+            for (i64 x = 0; x < right - left; x += static_cast<i64>(kRunPixels)) {
+                const auto count = static_cast<std::size_t>(std::min<i64>(right - left - x, static_cast<i64>(kRunPixels)));
+                const Color* const from = row + static_cast<std::ptrdiff_t>(x) * step;
+                for (std::size_t i = 0; i < count && !turned.empty(); ++i)
+                    turned[i] = reorientDirection(from[static_cast<std::ptrdiff_t>(i) * step], kind);
+                paintRun(ex.target, work, left + x, y, count, turned.empty() ? from : turned.data(), mode);
+            }
+        }
+        return true;
+    });
 }
 
-void Execution::beginLayer(u16 local, u8 mode) {
+void Execution::beginLayer(u16 local, u8 mode, std::size_t labelDepth) {
     if (!validLayerMode(mode)) trap("unknown layer alpha mode", ErrorReason::InvalidInstruction);
     // A direction capture composes source-over, whatever the active mode.
     const bool direction = mode == kDirectionLayerMode;
@@ -144,7 +122,7 @@ void Execution::beginLayer(u16 local, u8 mode) {
     auto next = RenderTarget::create(resources.makeSurface(surfaceBytes(width, height)), width, height, scale,
         composition, workMeter.get());
     if (direction) next.buffer->encoding = SurfaceBuffer::Encoding::Direction;
-    LayerScope scope{frames.size(), frame().labels.size() + 1, local, std::move(target)};
+    LayerScope scope{frames.size(), labelDepth, local, std::move(target)};
     layerScopes.push_back(std::move(scope));
     target = std::move(next);
 }

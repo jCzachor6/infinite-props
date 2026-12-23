@@ -1145,6 +1145,9 @@ q = at(ix, iy+1)*(1-u) + at(ix+1, iy+1)*u
 return p*(1-v) + q*v
 ```
 
+A floor becomes an index as `f32.to.i32` converts it: beyond the range of i32
+the last index, and 0 for a NaN. `ix+1` and `iy+1` wrap.
+
 ### 12.5 fault(x, y, seed)
 
 With `ix, iy, at, u, v` as in §12.4:
@@ -3364,7 +3367,7 @@ resources ([parts](parts.md)) and optional auxiliary images
 Use the typed host APIs; the JSON result of `ipgen` rejects part outputs
 unless the explicit `--omit-part-outputs` preview option omits them.
 
-The bundled C API 0.9 uses ABI/SONAME line 0.6, with earliest compatible
+The bundled C API 0.10 uses ABI/SONAME line 0.6, with earliest compatible
 product 2.0.0. Layouts are stable within the line; capabilities are negotiated
 through sized descriptors, and auxiliary images are reached through their own
 entry points. Generation options and metadata descriptors contain no
@@ -3374,7 +3377,7 @@ the format is unversioned. A host stops a generation only by cancelling it
 and ordinary inputs. Atlases enumerate seeds with fixed input values rather
 than implicit control axes.
 
-The product and source language (2.1.2), the C API, the language-description
+The product and source language (2.2.0), the C API, the language-description
 JSON schema (8), the diagnostics schema (1) and the documentation manifest
 schema (3) are versioned independently; the format has no version.
 

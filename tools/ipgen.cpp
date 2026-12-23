@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <charconv>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace iprop {
@@ -28,6 +30,7 @@ struct Options {
     u32 seed = 0;
     u32 sizeX = 0; // 0 = use the meta size
     u32 sizeY = 0;
+    u32 threads = 1;
     std::string output; // PNG path; empty = <stem>-<seed>.png
     // PNG path of each auxiliary image by kind (1 = normal, then the material
     // maps); empty = not written.
@@ -36,6 +39,21 @@ struct Options {
     DerivedNormalRequest derived{};
     std::vector<std::pair<std::string, std::string>> uniforms;
 };
+
+// Lends threads to a generation. They start anew for every call: the runtime
+// asks only for work that is worth it.
+void lendThreads(void* threads, u32 count, ParallelHost::Job job, void* data) {
+    std::atomic<u32> next{0};
+    const auto work = [&] { for (u32 index; (index = next++) < count;) job(data, index); };
+    std::vector<std::thread> lent;
+    try {
+        for (u32 i = 1; i < std::min(*static_cast<const u32*>(threads), count); ++i) lent.emplace_back(work);
+    } catch (const std::exception&) {
+        // The system starts no more: those that run do all the jobs.
+    }
+    work();
+    for (auto& thread : lent) thread.join();
+}
 
 // The option that writes the image of a kind: `--roughness-output`. An
 // underscore of a kind's name is a hyphen in its option.
@@ -61,6 +79,8 @@ void printUsage(std::FILE* out) {
                  "Options:\n"
                  "  --seed N            generation seed (default 0)\n"
                  "  --size WxH          requested output size (default: the meta size)\n"
+                 "  --threads N         threads for the long operations of a large image\n"
+                 "                      (default 1); the result never depends on them\n"
                  "  --uniform name=val  uniform override (repeatable); colours are\n"
                  "                      #RRGGBB or #RRGGBBAA, numbers are decimal\n"
                  "  -o, --output PATH   PNG output path (default: <stem>-<seed>.png)\n"
@@ -185,6 +205,8 @@ int ipgenMain(int argc, char* argv[]) {
             if (!parseU32(next("--seed"), options.seed)) invalid = "bad --seed value";
         } else if (arg == "--size") {
             if (!parseSize(next("--size"), options.sizeX, options.sizeY)) invalid = "bad --size value";
+        } else if (arg == "--threads") {
+            if (!parseU32(next("--threads"), options.threads) || options.threads == 0) invalid = "bad --threads value";
         } else if (arg == "--uniform") {
             const std::string pair = next("--uniform");
             const auto eq = pair.find('=');
@@ -258,6 +280,7 @@ int ipgenMain(int argc, char* argv[]) {
     inputs.seed = options.seed;
     inputs.sizeX = options.sizeX;
     inputs.sizeY = options.sizeY;
+    inputs.limits.parallel = {lendThreads, &options.threads, options.threads};
 
     // Uniform overrides: parse per the declared input type.
     for (const auto& [name, value] : options.uniforms) {

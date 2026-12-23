@@ -73,6 +73,7 @@ int main(int argc, char** argv) {
             const iprop_execution_limits_ex* initialized = (const iprop_execution_limits_ex*)storage.bytes;
             CHECK(initialized->struct_size == capacity && initialized->flags == 0);
             CHECK(initialized->cancellation == NULL && initialized->poll == NULL && initialized->poll_context == NULL);
+            CHECK(initialized->parallel == NULL && initialized->parallel_context == NULL && initialized->threads == 0);
         }
     }
     CHECK(iprop_execution_limits_ex_init(&limits, sizeof(limits)) == IPROP_EX_OK);

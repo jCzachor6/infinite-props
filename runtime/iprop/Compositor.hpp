@@ -44,8 +44,9 @@ constexpr CompositionMode resolveComposition(CompositionMode requested, Composit
 
 // Straight RGBA8 in stored channel space. Each operation rounds and stores
 // its result; no linear-light conversion or deferred premultiplied buffer.
-// Inline: every raster kernel calls it once per written pixel.
-inline Color composePixel(Color dst, Color src, CompositionMode mode) {
+// Always inline: every raster kernel runs it once per written pixel, and a
+// caller with one fixed mode or an opaque colour keeps only its part.
+IPROP_ALWAYS_INLINE Color composePixel(Color dst, Color src, CompositionMode mode) {
     if (mode == CompositionMode::SourceOver) {
         // An opaque source replaces the destination and a transparent one
         // leaves it; the arithmetic below gives exactly these.

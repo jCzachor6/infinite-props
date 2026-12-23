@@ -11,8 +11,8 @@ the exact same pixels on every platform.
    of the `.iprop` format or the VM (opcodes, algorithms, section layouts,
    determinism rules) is a spec change first and a code change second. Update
    `spec/` and get agreement before touching behaviour.
-2. **Determinism is sacred.** No environment-dependent behaviour: no
-   time/threading in generation, no FMA contraction, integer control flow
+2. **Determinism is sacred.** No environment-dependent behaviour: results
+   never depend on time or threads, no FMA contraction, integer control flow
    only. When in doubt, read `spec/format.md` §13.
 3. **Golden tests are the law.** Any change that alters a golden image or a
    golden structured output is a breaking change unless the spec changed with

@@ -1,4 +1,4 @@
-"""C API 0.9 / ABI 0.6. Pointer-bearing records use native alignment."""
+"""C API 0.10 / ABI 0.6. Pointer-bearing records use native alignment."""
 import ctypes as c
 from ctypes.util import find_library
 import os
@@ -209,11 +209,11 @@ class Native:
         info = sized(LibraryInfo)
         self.call("library_query_ex", c.byref(info))
         # Bits 18-22: part outputs, result resources, execution limits
-        # (cancellation), auxiliary images and the derived normal image; bit
-        # 24: mesh regions.
-        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 9
-                or info.capabilities & (31 << 18) != 31 << 18 or not info.capabilities & (1 << 24)):
-            raise RuntimeError("Infinite Props requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions")
+        # (cancellation), auxiliary images and the derived normal image; bits
+        # 24 and 25: mesh regions and programs that threads may share.
+        if ((info.api_major, info.abi_major, info.abi_minor) != (0, 0, 6) or info.api_minor < 10
+                or info.capabilities & (31 << 18) != 31 << 18 or info.capabilities & (3 << 24) != 3 << 24):
+            raise RuntimeError("Infinite Props requires C API 0.10 / ABI 0.6 with typed results, cancellation, auxiliary images, mesh regions and shared programs")
         for name, args in signatures.items():
             function = getattr(self.library, "iprop_" + name)
             function.argtypes, function.restype = args, u

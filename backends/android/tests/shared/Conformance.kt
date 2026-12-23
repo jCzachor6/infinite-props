@@ -26,8 +26,14 @@ fun verifyBindings(load: (String) -> ByteArray) {
     try {
         val jobs = (0 until 20).map { executor.submit(Callable { check(program.generate(17u).rgba.contentEquals(expected)) }) }
         jobs.forEach { it.get() }
+        val running = (0 until 4).map { executor.submit(Callable {
+            try { while (true) check(program.generate(17u).rgba.contentEquals(expected)) { "Image of a running generation" } }
+            catch (e: IllegalStateException) { check(e.message == "Program is closed") { e.message!! } }
+        }) }
+        Thread.sleep(10); program.close()
+        running.forEach { it.get() }
     } finally { executor.shutdown() }
-    program.close(); program.close()
+    program.close()
     check(image.rgba.size == 128 && image.output("box")!!.values.size == 4)
     try { program.generate(); error("Expected closed program") } catch (e: IllegalStateException) { check(e.message == "Program is closed") }
     try { Program(byteArrayOf()).close(); error("Expected format error") } catch (e: IpropException) { check(e.status == 2) }

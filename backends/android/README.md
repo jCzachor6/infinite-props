@@ -1,6 +1,6 @@
 # Android / Kotlin
 
-The JNI/Kotlin wrapper requires C API 0.9 / ABI 0.6. `OutputKind.PART` exposes
+The JNI/Kotlin wrapper requires C API 0.10 / ABI 0.6. `OutputKind.PART` exposes
 ordered `parts` with the complete [C snapshot](../../docs/c-api-part-outputs.md).
 `image.resource(id)` resolves nonzero IDs in the shared `resources` table;
 zero is an absent optional texture and `UInt.MAX_VALUE` denotes no region for
@@ -50,9 +50,10 @@ val bitmap = image.toBitmap()
 val collider = image.output("collider", owner = 0u)
 ```
 
-Use `InputValue.F32`, `.U32`, or `.I32` for numeric inputs. Program calls and
-close serialize; independent programs can execute concurrently. `use` closes
-the native handle; results own their arrays. The caller owns returned Bitmaps.
+Use `InputValue.F32`, `.U32`, or `.I32` for numeric inputs. Threads may generate
+from one `Program` at the same time. `use` ends it for new calls; generations
+that still run finish. Results own their arrays. The caller owns returned
+Bitmaps.
 `toBitmap()` preserves all RGBA bytes without premultiplication, including RGB
 under zero alpha. For drawing through Android Canvas/View use the explicit
 `toPremultipliedBitmap()` conversion; its alpha conversion is lossy. Raw `rgba`

@@ -1,7 +1,32 @@
 // Keep both Module.generate and Iprop.generate throwing ordinary JS Errors,
 // after the C++ call has returned and unwound all native/exception storage.
+// Module.load(bytes) returns a program that generate and meshContract take in
+// place of its bytes; free() releases it.
 var ipropInitialized = Module["onRuntimeInitialized"];
 Module["onRuntimeInitialized"] = function () {
+    var checked = function (result) {
+        if (result && result.__ipropError) throw result.__ipropError;
+        return result;
+    };
+    // Releases a program its owner forgot, once the page cannot reach it.
+    var forgotten = typeof FinalizationRegistry === "undefined" ? null
+        : new FinalizationRegistry(function (handle) { Module["_freeProgram"](handle); });
+    function Program(bytes) {
+        this.handle = checked(Module["_loadProgram"](bytes));
+        if (forgotten) forgotten.register(this, this.handle, this);
+    }
+    Program.prototype["free"] = function () {
+        if (this.handle === 0) return;
+        if (forgotten) forgotten.unregister(this);
+        Module["_freeProgram"](this.handle);
+        this.handle = 0;
+    };
+    Module["load"] = function (bytes) { return new Program(bytes); };
+    var handleOf = function (source) {
+        if (!(source instanceof Program)) return checked(Module["_recentProgram"](source));
+        if (source.handle === 0) throw new Error("iprop: the program was freed");
+        return source.handle;
+    };
     var invoke = Module["_generate"];
     Module["generate"] = function () {
         var args = Array.from(arguments);
@@ -39,15 +64,10 @@ Module["onRuntimeInitialized"] = function () {
         }
         if (args.length > 7 && args[7] != null && (typeof args[7] !== "object" || Array.isArray(args[7])))
             throw new TypeError("mesh must be an object with indices, uvs and regions");
-        var result = invoke.apply(Module, args);
-        if (result.__ipropError) throw result.__ipropError;
-        return result;
+        args[0] = handleOf(args[0]);
+        while (args.length < 8) args.push(undefined);
+        return checked(invoke.apply(Module, args));
     };
-    var contract = Module["_meshContract"];
-    Module["meshContract"] = function (bytes) {
-        var result = contract.call(Module, bytes);
-        if (result && result.__ipropError) throw result.__ipropError;
-        return result;
-    };
+    Module["meshContract"] = function (source) { return checked(Module["_meshContract"](handleOf(source))); };
     if (ipropInitialized) ipropInitialized.call(Module);
 };

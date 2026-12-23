@@ -8,7 +8,8 @@ when compression saves space. `--debug` retains source maps/symbols;
 `--strip` restores the default (the last flag wins). `--no-compress` writes
 an expanded file; `--no-opt` disables compiler optimization for inspection.
 `ipval` validates a binary, `ipdis` disassembles it and `ipgen` generates
-pixels/outputs. `ipgen --normal-output normal.png` also writes the
+pixels/outputs; `ipgen --threads 8` works on a large image with eight threads
+and gives the same result. `ipgen --normal-output normal.png` also writes the
 [normal map](relief.md) of a prop that publishes one, and `--derive-normal`
 asks the runtime to derive one from the finished image when it does not;
 `ipsheet --image normal` and `--image lit` show a seed grid of the maps or of

@@ -258,6 +258,17 @@ TEST_CASE("fault matches the pinned vectors and agrees with noise at corners") {
     REQUIRE(bitsOf(faultAt(1.f, 0.f, 7)) == bitsOf(noiseAt(1.f, 0.f, 7)));
 }
 
+TEST_CASE("noise and fault beyond the lattice use its last cells") {
+    // On every processor, whatever its own conversion to an integer gives.
+    REQUIRE(bitsOf(noiseAt(1e10f, -0.25f, 7)) == 0x3e456675u);
+    REQUIRE(bitsOf(noiseAt(-1e10f, 3.75f, 7)) == 0x3f623c37u);
+    REQUIRE(bitsOf(noiseAt(3.75f, 3e38f, 7)) == 0x3f58cdfeu);
+    REQUIRE(bitsOf(noiseAt(-2147483904.f, 2147483648.f, 7)) == 0x3ee64c68u);
+    REQUIRE(bitsOf(faultAt(1e10f, 3.75f, 7)) == 0x4f6c9af9u);
+    REQUIRE(bitsOf(faultAt(-1e10f, -0.25f, 7)) == 0xced7301au);
+    REQUIRE(std::isnan(noiseAt(std::numeric_limits<f32>::quiet_NaN(), 0.f, 7)));
+}
+
 TEST_CASE("smooth and lerp clamp their inputs") {
     REQUIRE(bitsOf(evalProgF32(Prog{}.F(0.f).emit(0x72))) == 0x00000000u);
     REQUIRE(bitsOf(evalProgF32(Prog{}.F(0.25f).emit(0x72))) == 0x3e200000u);

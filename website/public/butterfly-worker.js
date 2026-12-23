@@ -88,6 +88,7 @@ async function initialise() {
     }));
     if (parts.length !== 3 || files.size !== 3) throw new Error("Three butterfly parts are required.");
     interpreter = await module;
+    for (const [id, data] of files) files.set(id, interpreter.load(data)); // each part once
     self.postMessage({ type: "ready", parts });
 }
 

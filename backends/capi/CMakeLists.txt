@@ -303,6 +303,15 @@ endforeach()
 iprop_capi_test(capi_conformance
     test/conformance.c test/generation.c test/test_support.c
     ARGS ${golden})
+
+# Needs no compiled fixture: a thread-sanitizer build of it stays small.
+set(showcase ${CMAKE_SOURCE_DIR}/examples/showcase)
+add_executable(capi_threads test/threads.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(capi_threads PRIVATE iprop_capi_static Threads::Threads)
+iprop_warnings(capi_threads)
+add_test(NAME capi_threads COMMAND capi_threads ${showcase}/sword.iprop ${showcase}/staff.iprop
+    ${showcase}/portraits_rpg.iprop ${showcase}/butterfly-body.iprop)
 endif()
 
 # Distinct loader identity for the intentionally incompatible C ABI.
