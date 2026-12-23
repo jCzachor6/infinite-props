@@ -1,11 +1,11 @@
-// Scans until it is cancelled, however fast that is, then recovers on the
-// same program with enabled=0.
+// Used to cancel inside an active native scan, then recover on the same
+// program with enabled=0.
 asset Slow {
     size 1x1
     input i32 enabled = 1
     output point state
     draw {
-        while (enabled != 0) {
+        if (enabled != 0) {
             field = noise.mask({0, 0}, {2048, 2048}, noise.mode_cell_edge,
                                {0.01, 0.01}, 0.2, seed)
         }
