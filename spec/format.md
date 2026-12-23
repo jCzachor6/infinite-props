@@ -1145,6 +1145,9 @@ q = at(ix, iy+1)*(1-u) + at(ix+1, iy+1)*u
 return p*(1-v) + q*v
 ```
 
+A floor becomes an index as `f32.to.i32` converts it: beyond the range of i32
+the last index, and 0 for a NaN. `ix+1` and `iy+1` wrap.
+
 ### 12.5 fault(x, y, seed)
 
 With `ix, iy, at, u, v` as in §12.4:

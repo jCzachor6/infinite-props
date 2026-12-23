@@ -1,5 +1,6 @@
 #include "iprop/VmInternals.hpp"
 #include "iprop/NoiseRows.hpp"
+#include "iprop/math/Scalar.hpp"
 #include "iprop/math/Curves.hpp"
 #include "iprop/math/Distribution.hpp"
 #include "iprop/math/Color.hpp"
@@ -14,11 +15,10 @@ namespace iprop::detail {
 namespace {
 
 // Lattice corner value (spec §12.4): wrapping u32 products.
-f32 latticeValue(u32 seed, i32 a, i32 b) {
-    const u32 h = hash32(seed ^ (static_cast<u32>(a) * kLatticeX) ^
-                         (static_cast<u32>(b) * kLatticeY));
-    return hashUnit(h);
-}
+f32 latticeValue(u32 seed, u32 a, u32 b) { return hashUnit(hash32(seed ^ (a * kLatticeX) ^ (b * kLatticeY))); }
+
+// The cell of any coordinate: beyond the lattice its last one, 0 for a NaN.
+i32 cellOf(f32 coordinate) { return math::f32ToI32(std::floor(coordinate)); }
 
 } // namespace
 
@@ -26,30 +26,23 @@ f32 latticeValue(u32 seed, i32 a, i32 b) {
 f32 valueNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     ex.work(4);
     if (inLattice(x) && inLattice(y)) [[likely]] return valueAt(x, y, seed);
-    const i32 ix = static_cast<i32>(std::floor(x));
-    const i32 iy = static_cast<i32>(std::floor(y));
-    const f32 u = smoothStep(x - static_cast<f32>(ix));
-    const f32 v = smoothStep(y - static_cast<f32>(iy));
-    const f32 p = latticeValue(seed, ix, iy) * (1.f - u) + latticeValue(seed, ix + 1, iy) * u;
-    const f32 q =
-        latticeValue(seed, ix, iy + 1) * (1.f - u) + latticeValue(seed, ix + 1, iy + 1) * u;
-    return p * (1.f - v) + q * v;
+    return valueInCell(cellOf(x), cellOf(y), x, y, seed);
 }
 
 // Triangular-interpolated noise (spec §12.5).
 f32 faultNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     ex.work(3);
-    const i32 ix = static_cast<i32>(std::floor(x));
-    const i32 iy = static_cast<i32>(std::floor(y));
+    const i32 ix = cellOf(x), iy = cellOf(y);
+    const u32 a = static_cast<u32>(ix), b = static_cast<u32>(iy);
     const f32 u = x - static_cast<f32>(ix);
     const f32 v = y - static_cast<f32>(iy);
     if (u + v < 1.f) {
-        return latticeValue(seed, ix, iy) * (1.f - u - v) +
-               latticeValue(seed, ix + 1, iy) * u + latticeValue(seed, ix, iy + 1) * v;
+        return latticeValue(seed, a, b) * (1.f - u - v) +
+               latticeValue(seed, a + 1, b) * u + latticeValue(seed, a, b + 1) * v;
     }
-    return latticeValue(seed, ix + 1, iy + 1) * (u + v - 1.f) +
-           latticeValue(seed, ix, iy + 1) * (1.f - u) +
-           latticeValue(seed, ix + 1, iy) * (1.f - v);
+    return latticeValue(seed, a + 1, b + 1) * (u + v - 1.f) +
+           latticeValue(seed, a, b + 1) * (1.f - u) +
+           latticeValue(seed, a + 1, b) * (1.f - v);
 }
 
 // ---- the noise v2 (spec §12.10) -------------------------------------------

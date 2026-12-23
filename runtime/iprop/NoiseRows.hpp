@@ -53,15 +53,18 @@ IPROP_ALWAYS_INLINE constexpr f32 gradientAt(f32 x, f32 y, u32 seed) {
     const f32 q = n01 * (1.f - u) + n11 * u;
     return p * (1.f - v) + q * v;
 }
-// Value noise (spec §12.4) at a point inside the lattice.
-IPROP_ALWAYS_INLINE constexpr f32 valueAt(f32 x, f32 y, u32 seed) {
-    const i32 ix = latticeCell(x), iy = latticeCell(y);
+// Value noise (spec §12.4) at a point of the cell (ix, iy).
+IPROP_ALWAYS_INLINE constexpr f32 valueInCell(i32 ix, i32 iy, f32 x, f32 y, u32 seed) {
     const f32 u = smoothStep(x - static_cast<f32>(ix)), v = smoothStep(y - static_cast<f32>(iy));
     const u32 column = static_cast<u32>(ix) * kLatticeX, row = seed ^ (static_cast<u32>(iy) * kLatticeY);
     const u32 below = seed ^ (static_cast<u32>(iy) * kLatticeY + kLatticeY);
     const f32 p = hashUnit(hash32(row ^ column)) * (1.f - u) + hashUnit(hash32(row ^ (column + kLatticeX))) * u;
     const f32 q = hashUnit(hash32(below ^ column)) * (1.f - u) + hashUnit(hash32(below ^ (column + kLatticeX))) * u;
     return p * (1.f - v) + q * v;
+}
+// ... at a point inside the lattice.
+IPROP_ALWAYS_INLINE constexpr f32 valueAt(f32 x, f32 y, u32 seed) {
+    return valueInCell(latticeCell(x), latticeCell(y), x, y, seed);
 }
 
 inline constexpr i32 kExactCellLimit = 16777216; // 2^24: every integer is exact in f32
