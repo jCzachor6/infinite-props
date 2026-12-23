@@ -1,10 +1,11 @@
 """Deterministic native .iprop generation. No game-engine dependency."""
+from contextlib import contextmanager
 import ctypes as c
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 import struct
-from threading import RLock
+from threading import Lock
 from typing import Sequence
 import weakref
 
@@ -403,13 +404,17 @@ class GeneratedImage:
 
 
 class Program:
-    """Owns a validated program. Calls and close serialize per instance.
+    """Owns a validated program. Threads may generate from one instance at the
+    same time: a program never changes. close() ends it for new calls, and the
+    last generation still running releases it.
 
-    Use independent instances for parallel native generation. Every generation
-    starts with fresh defaults and returns independently owned immutable data.
+    Every generation starts with fresh defaults and returns independently owned
+    immutable data.
     """
     def __init__(self, source, *, library=None):
-        self._lock = RLock()
+        self._lock = Lock()  # guards the two fields below, never a native call
+        self._closed = False
+        self._running = 0
         self._native = n.Native(library)
         self._handle = c.c_void_p()
         data = bytes(source) if isinstance(source, (bytes, bytearray, memoryview)) else Path(source).read_bytes()
@@ -468,10 +473,27 @@ class Program:
 
     def close(self):
         with self._lock:
-            self._finalizer()
+            self._closed = True
+            if self._running == 0:
+                self._finalizer()
+
+    @contextmanager
+    def _in_use(self):
+        """Keeps the native program until the block ends, whoever closes it."""
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Program is closed")
+            self._running += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._running -= 1
+                if self._closed and self._running == 0:
+                    self._finalizer()
 
     def __enter__(self):
-        if not self._finalizer.alive:
+        if self._closed:
             raise RuntimeError("Program is closed")
         return self
 
@@ -499,9 +521,7 @@ class Program:
         if cancellation is not None and (not isinstance(cancellation, CancellationToken) or
                 cancellation._native.library._handle != self._native.library._handle):
             raise ValueError("Cancellation token must use this runtime library")
-        with self._lock:
-            if not self._finalizer.alive:
-                raise RuntimeError("Program is closed")
+        with self._in_use():
             parameters = c.c_void_p()
             self._native.call("parameters_create", self._handle, c.byref(parameters))
             try:

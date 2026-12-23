@@ -177,23 +177,28 @@ private func requireRuntime() throws {
     iprop_library_info_ex_init(&library, UInt32(MemoryLayout<iprop_library_info_ex>.size))
     try checked { iprop_library_query_ex(&library, $0) }
     // Bits 18-22: part outputs, result resources, execution limits
-    // (cancellation), auxiliary images and the derived normal image; bit 24:
-    // mesh regions.
-    guard library.api_major == 0, library.api_minor >= 9,
+    // (cancellation), auxiliary images and the derived normal image; bits 24
+    // and 25: mesh regions and programs that threads may share.
+    guard library.api_major == 0, library.api_minor >= 10,
           library.abi_major == 0, library.abi_minor == 6,
           library.capabilities & (UInt64(31) << 18) == UInt64(31) << 18,
-          library.capabilities & (UInt64(1) << 24) != 0 else {
+          library.capabilities & (UInt64(3) << 24) == UInt64(3) << 24 else {
         throw IpropError(status: 4, reason: 4000, stage: 0, byteOffset: 0,
             locationFlags: 0, offsetSpace: 0, functionIndex: 0, pc: 0, debugLine: 0,
-            message: "InfiniteProps requires C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions", messageTruncated: false)
+            message: "InfiniteProps requires C API 0.10 / ABI 0.6 with typed results, cancellation, auxiliary images, mesh regions and shared programs", messageTruncated: false)
     }
 }
 
-/// Owns a validated program. Calls, including close(), serialize on one lock;
-/// use independent programs for parallel generation. Results own their copies.
+/// Owns a validated program. A program never changes, so threads may generate
+/// from one instance at the same time. close() ends it for new calls; the last
+/// generation still running releases it. Results own their copies.
 public final class Program: @unchecked Sendable {
+    // Guards the handle and the count of generations using it, never a C call
+    // that generates.
     private let lock = NSLock()
     private var handle: OpaquePointer?
+    private var running = 0
+    private var closed = false
     public let metadata: Metadata
     public let inputs: [Input]
     /// The auxiliary images this program can publish; empty for most programs.
@@ -261,7 +266,28 @@ public final class Program: @unchecked Sendable {
     deinit { close() }
     public func close() {
         lock.lock(); defer { lock.unlock() }
-        if let handle { iprop_program_free(handle); self.handle = nil }
+        closed = true
+        releaseIfUnused()
+    }
+    private func releaseIfUnused() {
+        guard closed, running == 0, let handle else { return }
+        iprop_program_free(handle)
+        self.handle = nil
+    }
+    // Calls `body` with a handle that stays valid until it returns, whoever
+    // closes the program meanwhile; nil once the program is closed.
+    private func withHandle<Value>(_ body: (OpaquePointer?) throws -> Value) rethrows -> Value {
+        lock.lock()
+        let program = closed ? nil : handle
+        running += 1
+        lock.unlock()
+        defer {
+            lock.lock()
+            running -= 1
+            releaseIfUnused()
+            lock.unlock()
+        }
+        return try body(program)
     }
 
     /// `deriveNormal` asks the runtime for a normal map when the program
@@ -278,7 +304,15 @@ public final class Program: @unchecked Sendable {
     public func generate(seed: UInt32 = 0, width: UInt32 = 0, height: UInt32 = 0,
                          overrides: [InputOverride], limits: ExecutionLimits = ExecutionLimits(),
                          deriveNormal: DerivedNormal? = nil, mesh: HostMesh? = nil) throws -> GeneratedImage {
-        lock.lock(); defer { lock.unlock() }
+        try withHandle {
+            try generate($0, seed: seed, width: width, height: height, overrides: overrides, limits: limits,
+                         deriveNormal: deriveNormal, mesh: mesh)
+        }
+    }
+
+    private func generate(_ handle: OpaquePointer?, seed: UInt32, width: UInt32, height: UInt32,
+                          overrides: [InputOverride], limits: ExecutionLimits, deriveNormal: DerivedNormal?,
+                          mesh: HostMesh?) throws -> GeneratedImage {
         // Passing nil follows the checked API's structured invalid-handle path.
         var parameters: OpaquePointer?
         try checked { iprop_parameters_create(handle, &parameters, $0) }

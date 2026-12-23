@@ -620,7 +620,7 @@ void VM::deriveNormal(const DerivedNormalRequest& request) {
 // prepared form; any other has every operand checked here.
 void VM::drainFrames() {
     detail::Execution& ex = impl_->ex;
-    if (ex.file.prepared && ex.file.prepared->validated()) return detail::runPrepared(ex);
+    if (ex.file.prepared && !ex.file.prepared->functions.empty()) return detail::runPrepared(ex);
     while (!ex.frames.empty()) {
         detail::Frame& frame = ex.frames.back();
         const auto& fn = ex.file.code.functions[frame.functionIndex];

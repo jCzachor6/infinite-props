@@ -6,7 +6,7 @@ Texture2D/Sprite helpers. Unity 2022.3+; native targets are macOS arm64/x86_64,
 Windows/Linux x86_64, Android and iOS arm64. WebGL uses the separate
 [HTML5/WASM backend](../html5/README.md).
 
-The native wrapper requires C API 0.9 / ABI 0.6 and negotiates typed part
+The native wrapper requires C API 0.10 / ABI 0.6 and negotiates typed part
 resources before loading. `OutputKind.Part` slots expose ordered `Parts` and
 empty float `Values`. `GeneratedImage.Resources` owns one copy per result-local
 ID; `image.Resource(id)` returns that shared object, or null for an invalid ID.
@@ -93,7 +93,8 @@ the normal map, except emission, the colour of the glow, which uploads as sRGB
 like the main image. A map that holds one value keeps it in R, G and B.
 
 `InputValue.Float`, `.UInt` and `.Int` preserve explicit binary input types.
-Generate on worker threads if needed; create Unity objects on the main thread.
+Generate on worker threads if needed, as many as you like from one `Program`;
+create Unity objects on the main thread.
 Dispose programs (SafeHandle also provides a finalization fallback). Returned
 arrays own their data. The caller owns generated sprites **and their textures**
 and must destroy both; see the included sample.

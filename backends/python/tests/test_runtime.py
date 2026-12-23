@@ -3,6 +3,7 @@ import os
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 import unittest
 
@@ -74,6 +75,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(result.output("box").values, (1, 2, 3, 4))
         with self.assertRaises(RuntimeError):
             program.generate()
+
+    def test_close_lets_running_generations_finish(self):
+        program = Program(FIXTURES / "bindings.iprop")
+        expected = program.generate(17).rgba
+
+        def generate_until_closed():
+            with self.assertRaisesRegex(RuntimeError, "Program is closed"):
+                while True:
+                    self.assertEqual(program.generate(17).rgba, expected)
+
+        with ThreadPoolExecutor(4) as executor:
+            running = [executor.submit(generate_until_closed) for _ in range(4)]
+            time.sleep(0.01)
+            program.close()
+            for thread in running:
+                thread.result()
 
     def test_byte_counted_names_exact_bits_and_empty_slots(self):
         with Program(FIXTURES / "backend-raw-values.iprop") as program:

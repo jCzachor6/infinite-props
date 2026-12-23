@@ -1,6 +1,6 @@
 # Python
 
-A Python 3.10+ package using stdlib `ctypes` and the native C API 0.9 / ABI 0.6.
+A Python 3.10+ package using stdlib `ctypes` and the native C API 0.10 / ABI 0.6.
 The runtime library is loaded separately; Pillow is an optional image-export
 dependency. See the [shared contract](../../docs/native-bindings.md).
 
@@ -37,7 +37,17 @@ starts with defaults; values are never coerced to a different declared type.
 `F32.from_bits(...)` preserves exact binary32 input bits. Outputs expose
 packed `values` as Python floats and `value_bits` as exact uint32 leaves,
 including NaN payloads and negative zero. Results are immutable copies and
-survive context-manager exit. Calls and close serialize per program.
+survive context-manager exit.
+
+Threads may generate from one `Program` at the same time, and native generation
+runs outside the interpreter lock:
+
+```python
+with Program("stone.iprop") as program, ThreadPoolExecutor() as pool:
+    stones = list(pool.map(program.generate, range(100)))
+```
+
+`close()` ends a program for new calls; generations that still run finish.
 
 Only cancellation stops a running generation: a program that never ends runs
 until it is cancelled. `program.cancellation_token()` returns a one-way token;

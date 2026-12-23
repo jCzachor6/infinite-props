@@ -475,11 +475,10 @@ TEST_CASE("translation reads operands where they lie", "[prepared]") {
     op(Opcode::Return);
     const auto file = loadFile(fullFile(minimalMeta(),
         constSection({"draw"}, program.ints, program.floats, program.colors), codeSection({{0, {}, {}, {1}, program.body}}, {})));
-    CHECK_FALSE(file.prepared->validated());
+    CHECK(file.prepared->functions.empty());
     validate(file);
-    CHECK(file.prepared->validated());
-    const auto& prepared = file.prepared->function(file, 0);
-    CHECK(&prepared == &file.prepared->function(file, 0));
+    REQUIRE(file.prepared->functions.size() == 1);
+    const auto& prepared = file.prepared->functions[0];
     std::vector<u16> ops;
     u32 steps = 0;
     for (const auto& instruction : prepared.code) {

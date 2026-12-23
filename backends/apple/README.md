@@ -1,6 +1,6 @@
 # Apple / Swift
 
-A Swift package over C API 0.9 / ABI 0.6 for macOS 12+ and iOS 15+.
+A Swift package over C API 0.10 / ABI 0.6 for macOS 12+ and iOS 15+.
 It provides typed inputs, metadata, owned RGBA/geometry/statistics results,
 structured errors and CGImage, SpriteKit and Metal helpers. It has no game
 dependencies. See the [shared binding contract](../../docs/native-bindings.md).
@@ -52,6 +52,10 @@ let collider = image.output(named: "collider", owner: 0)
 let cgImage = try image.makeCGImage()
 // Also: image.makeSKTexture(), image.makeMetalTexture(device: device).
 ```
+
+Threads may generate from one `Program` at the same time, for example inside
+`DispatchQueue.concurrentPerform`. `close()` ends a program for new calls;
+generations that still run finish.
 
 `image.normal` is the [normal map](../../docs/native-bindings.md#normal-maps-and-other-auxiliary-images)
 published with the image, or `nil`; `image.images` lists every auxiliary image

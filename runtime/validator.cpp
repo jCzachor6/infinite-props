@@ -55,10 +55,8 @@ public:
                       const std::vector<SlotInfo>& slots, u32 functionIndex)
         : file_(file), fn_(function), slots_(slots), functionIndex_(functionIndex) {}
 
-    // With a visitor, also reports what each instruction does to the typed
-    // stack: a prepared function is translated from the same rules.
-    void run(const detail::InstructionVisitor* visit = nullptr) {
-        visit_ = visit;
+    // Reports what each instruction does to the typed stack, once it passed.
+    void run(const detail::InstructionVisitor& visit) {
         // The loader admits only the current format version, so every
         // opcode and value type of the table is available here.
         for (const auto* slots : {&fn_.params, &fn_.results, &fn_.locals}) {
@@ -89,10 +87,8 @@ public:
             pushed_.clear();
             if (spec->stack) applyStack(i, *spec);
             else step(i, ins);
-            if (visit_) {
-                std::reverse(popped_.begin(), popped_.end());
-                (*visit_)({static_cast<u32>(i), ins, reachable, reachable_, popped_, pushed_});
-            }
+            std::reverse(popped_.begin(), popped_.end());
+            visit({static_cast<u32>(i), ins, reachable, reachable_, popped_, pushed_});
         }
         if (!labels_.empty()) {
             fail(count, "unbalanced structured control flow");
@@ -115,9 +111,7 @@ private:
     std::vector<ValueType> stack_;
     std::vector<ControlFrame> labels_;
     bool reachable_ = true;
-    // For a visitor: the types the current instruction popped and pushed.
-    const detail::InstructionVisitor* visit_ = nullptr;
-    std::vector<ValueType> popped_, pushed_;
+    std::vector<ValueType> popped_, pushed_; // by the current instruction
 
     [[noreturn]] void fail(std::size_t instruction, std::string message) const {
         throw FormatError(std::move(message), ErrorReason::InvalidInstruction, ErrorStage::Validate,
@@ -131,7 +125,7 @@ private:
             fail(at, "operand stack depth exceeds limit");
         }
         stack_.push_back(type);
-        if (visit_) pushed_.push_back(type);
+        pushed_.push_back(type);
     }
 
     ValueType pop(std::size_t at, const char* what) {
@@ -141,7 +135,7 @@ private:
         }
         const ValueType type = stack_.back();
         stack_.pop_back();
-        if (visit_) popped_.push_back(type);
+        popped_.push_back(type);
         return type;
     }
 
@@ -855,7 +849,7 @@ LoadedFile loadFile(std::span<const u8> data) {
         parseResourceExports(bytes, *exports, file);
     if (const auto* mesh = file.layout.find(SectionId::Mesh))
         parseMeshSection(bytes, *mesh, file);
-    file.prepared = std::make_shared<detail::PreparedProgram>(file.code.functions.size());
+    file.prepared = std::make_shared<detail::PreparedProgram>();
     return file;
 }
 
@@ -863,19 +857,18 @@ void validate(const LoadedFile& file) {
     checkEntry(file);
     checkPartSignatures(file);
     const auto slots = buildSlots(file);
-    for (std::size_t index = 0; index < file.code.functions.size(); ++index) {
-        FunctionValidator(file, file.code.functions[index], slots, static_cast<u32>(index)).run();
+    std::vector<detail::PreparedFunction> prepared;
+    prepared.reserve(file.code.functions.size());
+    for (u32 index = 0; index < file.code.functions.size(); ++index) {
+        FunctionValidator validator(file, file.code.functions[index], slots, index);
+        prepared.push_back(detail::prepareFunction(file, index,
+            [&](const detail::InstructionVisitor& visit) { validator.run(visit); }));
     }
     checkPartAcyclicity(file);
     checkPartHierarchy(file, slots);
     validateResourceOwnership(file);
     validateMeshContract(file);
-    if (file.prepared) file.prepared->markValidated();
-}
-
-void detail::visitInstructions(const LoadedFile& file, u32 function, const InstructionVisitor& visit) {
-    const auto slots = buildSlots(file);
-    FunctionValidator(file, file.code.functions[function], slots, function).run(&visit);
+    if (file.prepared) file.prepared->functions = std::move(prepared);
 }
 
 } // namespace iprop

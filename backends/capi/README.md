@@ -162,15 +162,16 @@ message.
    guarantees; the C++ runtime, compiler and tools are implementation
    details and may change freely.
 2. **Independent versions.** `IPROP_API_VERSION_MAJOR`/`_MINOR` describe
-   the header's API feature set, currently `0.9`. Product, source language,
-   binary format and ABI loader identity are separate contracts. API `0.9`
+   the header's API feature set, currently `0.10`. Product, source language,
+   binary format and ABI loader identity are separate contracts. API `0.10`
    uses ABI line `0.6`; clients build with its header.
 3. **Opaque handles.** `iprop_program`/`iprop_result` are incomplete
    types to consumers; their layout is private.
 4. **Borrowed, not owned.** Pointers delivered to the host are valid
-   until the owning handle's `_free`; handles are not shared between
-   threads (no global state, so independent handles may run concurrently).
-5. **Current layouts.** API 0.9 layouts belong to ABI 0.6. Field offsets and
+   until the owning handle's `_free`.
+   [Threads may share a program](../../docs/c-api-contracts.md#threads);
+   every other handle serves one at a time. There is no global state.
+5. **Current layouts.** API 0.10 layouts belong to ABI 0.6. Field offsets and
    array strides are checked by C99 clients against shared and static libraries.
 6. **Ownership is explicit.** Success hands exactly one handle to the
    caller to free; failure hands none.
@@ -272,9 +273,10 @@ implemented.
 `IPROP_CAP_AUX_IMAGES` advertises the auxiliary-image queries on programs and
 results, and `IPROP_CAP_DERIVED_NORMAL` the generation entry that can derive a
 normal image; see [auxiliary images](../../docs/c-api-aux-images.md).
-Cancellation, host memory limits and shared-handle concurrency are not
-advertised by this API. A larger API minor number alone does not imply
-those capabilities.
+`IPROP_CAP_SHARED_PROGRAM` promises that threads may
+[use one loaded program at the same time](../../docs/c-api-contracts.md#threads).
+Host memory limits are not advertised by this API. A larger API minor number
+alone does not imply a capability.
 
 ## The conformance
 

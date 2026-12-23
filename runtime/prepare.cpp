@@ -5,11 +5,11 @@
 #include <array>
 #include <optional>
 #include <stdexcept>
-#include <unordered_map>
+#include <tuple>
 #include <utility>
 
-// The translation of one validated function (Prepared.hpp). It follows the
-// typed stack that validation reports and remembers where each operand lies.
+// The translation of one function (Prepared.hpp). It follows the typed stack
+// that validation reports and remembers where each operand lies.
 // An operand read from a local or a constant stays there until an instruction
 // takes it, the local is written or control flow joins; only then does it move
 // to the slot of its stack position.
@@ -20,6 +20,7 @@ namespace {
 // More distinct constants than this are loaded where they are used: a call
 // copies its constants into its slots.
 constexpr std::size_t kMaxConstantSlots = 1024;
+constexpr u16 kNoSlot = 0xffff;
 constexpr u32 kMaxSteps = 1023; // below the interval between two polls
 
 enum class Place : u8 {
@@ -113,14 +114,16 @@ public:
         for (const auto type : source_.results) out_.framed = out_.framed || !fitsSlot(type);
         out_.parameters = static_cast<u32>(source_.params.size());
         out_.initial.resize(source_.locals.size());
+        out_.code.reserve(source_.code.size() / 4);
+        out_.pcs.reserve(source_.code.size() / 4);
         collectConstants();
-        stackBase_ = locals + constants_.size();
+        stackBase_ = locals + constantCount_;
         pending_ = static_cast<u32>(locals); // a call counts the locals it sets
     }
 
-    PreparedFunction translate() {
+    PreparedFunction translate(const std::function<void(const InstructionVisitor&)>& walk) {
         bool reachable = true;
-        visitInstructions(file_, out_.index, [&](const InstructionEffect& effect) {
+        walk([&](const InstructionEffect& effect) {
             visit(effect);
             reachable = effect.reachableAfter;
         });
@@ -130,7 +133,8 @@ public:
             leaveFunction();
         }
         out_.slots = static_cast<u32>(stackBase_ + deepest_);
-        return std::move(out_);
+        // A copy has no spare capacity, and a program keeps it for good.
+        return out_;
     }
 
 private:
@@ -139,7 +143,8 @@ private:
     PreparedFunction out_;
     std::vector<Entry> stack_;
     std::vector<Block> blocks_;
-    std::unordered_map<u32, u16> constants_; // the slot of each constant's bits
+    std::vector<u16> constants_; // the slot of each constant of the pools, if it has one
+    std::size_t constantCount_ = 0;
     std::size_t stackBase_ = 0;
     std::size_t deepest_ = 0;
     u32 pc_ = 0;
@@ -150,23 +155,34 @@ private:
         return i < source_.params.size() ? source_.params[i] : source_.locals[i - source_.params.size()];
     }
 
-    static std::optional<u32> constantBits(const ConstPool& pool, Instruction ins) {
+    // Where a constant stands in constants_: the pools of numbers and colours,
+    // one after the other. Constants are collected before the walk refuses one
+    // that does not exist.
+    std::optional<std::size_t> constantIndex(Instruction ins) const {
+        const auto& [ints, floats, colors] = std::tie(file_.pool.ints, file_.pool.floats, file_.pool.colors);
+        const std::size_t at = ins.operand;
+        if (ins.opcode == Opcode::ConstI32 && at < ints.size()) return at;
+        if (ins.opcode == Opcode::ConstF32 && at < floats.size()) return ints.size() + at;
+        if (ins.opcode == Opcode::ConstColor && at < colors.size()) return ints.size() + floats.size() + at;
+        return std::nullopt;
+    }
+    Slot constantValue(Instruction ins) const {
         Slot slot;
-        switch (ins.opcode) {
-        case Opcode::ConstI32: slot.set(pool.ints[ins.operand]); break;
-        case Opcode::ConstF32: slot.set(pool.floats[ins.operand]); break;
-        case Opcode::ConstColor: slot.set(pool.colors[ins.operand]); break;
-        default: return std::nullopt;
-        }
-        return slot.as<u32>();
+        if (ins.opcode == Opcode::ConstI32) slot.set(file_.pool.ints[ins.operand]);
+        else if (ins.opcode == Opcode::ConstF32) slot.set(file_.pool.floats[ins.operand]);
+        else slot.set(file_.pool.colors[ins.operand]);
+        return slot;
     }
 
     void collectConstants() {
-        for (std::size_t i = 0; i < source_.code.size() / 4 && constants_.size() < kMaxConstantSlots; ++i) {
-            const auto bits = constantBits(file_.pool, decodeInstruction(source_.code.subspan(i * 4, 4)));
-            const auto slot = static_cast<u16>(source_.params.size() + out_.initial.size());
-            if (!bits || !constants_.emplace(*bits, slot).second) continue;
-            out_.initial.emplace_back().set(*bits);
+        constants_.assign(file_.pool.ints.size() + file_.pool.floats.size() + file_.pool.colors.size(), kNoSlot);
+        for (std::size_t i = 0; i < source_.code.size() / 4 && constantCount_ < kMaxConstantSlots; ++i) {
+            const auto ins = decodeInstruction(source_.code.subspan(i * 4, 4));
+            const auto index = constantIndex(ins);
+            if (!index || constants_[*index] != kNoSlot) continue;
+            constants_[*index] = static_cast<u16>(source_.params.size() + out_.initial.size());
+            out_.initial.push_back(constantValue(ins));
+            ++constantCount_;
         }
     }
 
@@ -290,11 +306,10 @@ private:
     }
 
     void constant(const InstructionEffect& effect) {
-        const u32 bits = *constantBits(file_.pool, effect.instruction);
         const auto type = effect.results[0];
-        if (const auto found = constants_.find(bits); found != constants_.end())
-            return push({Place::Constant, found->second, type});
-        emit(kConstant, stackSlot(stack_.size()), 0, 0, 0, bits);
+        const u16 slot = constants_[*constantIndex(effect.instruction)];
+        if (slot != kNoSlot) return push({Place::Constant, slot, type});
+        emit(kConstant, stackSlot(stack_.size()), 0, 0, 0, constantValue(effect.instruction).as<u32>());
         push({Place::Stack, 0, type});
     }
 
@@ -521,18 +536,9 @@ private:
 
 } // namespace
 
-PreparedFunction prepareFunction(const LoadedFile& file, u32 index) { return Translator(file, index).translate(); }
-
-PreparedProgram::~PreparedProgram() {
-    for (auto& function : functions_) delete function.load(std::memory_order_relaxed);
-}
-
-const PreparedFunction& PreparedProgram::prepare(const LoadedFile& file, u32 index) {
-    auto candidate = std::make_unique<const PreparedFunction>(prepareFunction(file, index));
-    const PreparedFunction* published = nullptr;
-    if (functions_[index].compare_exchange_strong(published, candidate.get(), std::memory_order_acq_rel))
-        return *candidate.release();
-    return *published; // another thread was first
+PreparedFunction prepareFunction(const LoadedFile& file, u32 index,
+                                 const std::function<void(const InstructionVisitor&)>& walk) {
+    return Translator(file, index).translate(walk);
 }
 
 } // namespace iprop::detail

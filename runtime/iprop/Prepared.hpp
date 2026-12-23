@@ -3,8 +3,8 @@
 // The prepared form of a validated program's functions. Internal, like
 // VmInternals.hpp.
 //
-// Validation proves the type and the stack position of every operand, so a
-// function is translated, once per program, into instructions that name their
+// Validation proves the type and the stack position of every operand. While it
+// walks a function it also translates it, into instructions that name their
 // operands. A local, a constant and a stack position are numbered slots of the
 // call; reading a local or a constant costs no instruction of its own, and a
 // comparison jumps by itself. Numbers, colours and points are untagged bytes in
@@ -17,10 +17,8 @@
 #include "iprop/Instruction.hpp"
 #include "iprop/Validator.hpp"
 
-#include <atomic>
 #include <cstring>
 #include <functional>
-#include <memory>
 #include <type_traits>
 #include <vector>
 
@@ -39,8 +37,6 @@ struct InstructionEffect {
     std::span<const ValueType> results;
 };
 using InstructionVisitor = std::function<void(const InstructionEffect&)>;
-// Visits every instruction of a function of a validated file, in order.
-void visitInstructions(const LoadedFile& file, u32 function, const InstructionVisitor& visit);
 
 // An i32, an f32, a colour or a point. Its type is known where it is used.
 struct Slot {
@@ -141,30 +137,18 @@ struct PreparedCall {
     Leaves leaves = Leaves::Slots;
 };
 
-// The prepared functions of one loaded file. Any thread may ask for one: the
-// first translation published is the one every generation uses.
-class PreparedProgram {
-public:
-    explicit PreparedProgram(std::size_t functions) : functions_(functions) {}
-    ~PreparedProgram();
-    PreparedProgram(const PreparedProgram&) = delete;
-    PreparedProgram& operator=(const PreparedProgram&) = delete;
-
-    void markValidated() { validated_.store(true, std::memory_order_release); }
-    bool validated() const { return validated_.load(std::memory_order_acquire); }
-    const PreparedFunction& function(const LoadedFile& file, u32 index) {
-        const auto* ready = functions_[index].load(std::memory_order_acquire);
-        return ready ? *ready : prepare(file, index);
-    }
-
-private:
-    const PreparedFunction& prepare(const LoadedFile& file, u32 index);
-
-    std::atomic<bool> validated_{false};
-    std::vector<std::atomic<const PreparedFunction*>> functions_;
+// The prepared functions of a file, in function-table order: none before it is
+// validated. Nothing changes them afterwards, so any number of threads may run
+// them at the same time.
+struct PreparedProgram {
+    std::vector<PreparedFunction> functions;
 };
 
-PreparedFunction prepareFunction(const LoadedFile& file, u32 index);
+// Translates a function while `walk` validates it. The walk visits every
+// instruction in order, each after it has passed; when one fails, the walk
+// throws and there is no translation.
+PreparedFunction prepareFunction(const LoadedFile& file, u32 index,
+                                 const std::function<void(const InstructionVisitor&)>& walk);
 
 // Runs the top frame of a validated program, and every call it makes, until it
 // returns.

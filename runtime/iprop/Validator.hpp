@@ -14,7 +14,7 @@
 
 namespace iprop {
 
-namespace detail { class PreparedProgram; }
+namespace detail { struct PreparedProgram; }
 
 // The image kind of a record (u16 at offset 10): 0 for an ordinary slot, else
 // an AuxImageKind. An image slot is a layer slot: a normal output's value must
@@ -47,9 +47,8 @@ struct LoadedFile {
     // Present with resource exports, in function-table order. Explicit ownership
     // also validates helper functions and instructions in unreachable code.
     std::vector<u32> functionOwners;
-    // The functions as generation runs them, translated when first called and
-    // shared by every generation of this file, on any thread (Prepared.hpp).
-    // The code they come from must not change after validation.
+    // The functions as generation runs them (Prepared.hpp). validate() fills
+    // this; the code they come from must not change afterwards.
     std::shared_ptr<detail::PreparedProgram> prepared;
 
     std::span<const u8> bytes() const { return storage; }

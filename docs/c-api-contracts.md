@@ -81,11 +81,22 @@ geometry from a packed-float stride.
 
 Free functions accept `NULL`. Other handles are required unless their function
 explicitly documents a null default; required output pointers are non-null.
-Functions do not accept stale handles or invalid pointers. No shared-handle
-concurrency guarantee is provided; use separate handle groups on
-different threads. A group is one loaded program with the parameter sets and
-clones created from it, because they share its loaded data; results own their
-data. Calls are synchronous and retain no caller callbacks.
+Functions do not accept stale handles or invalid pointers. Calls are
+synchronous and retain no caller callbacks.
+
+## Threads
+
+A loaded program never changes. Under `IPROP_CAP_SHARED_PROGRAM` any number of
+threads may use one `iprop_program` at the same time, in every function that
+takes it as `const`: queries, `iprop_parameters_create` and every generation
+entry. Load a program once and generate its seeds on as many threads as you
+like; the images are those of one thread. Only `iprop_program_free` has to wait
+until those calls have returned.
+
+A parameter set, a result and an error descriptor serve one thread at a time.
+Sets and clones of one program are independent of each other, so each thread
+takes its own, and a result owns its data. A cancellation handle may be
+cancelled and queried from any thread. There is no global state.
 
 ## Sized descriptors and failures
 

@@ -23,14 +23,14 @@ namespace {
 
 class PreparedRun {
 public:
-    explicit PreparedRun(Execution& ex) : ex_(ex), meter_(*ex.workMeter), program_(*ex.file.prepared) {}
+    explicit PreparedRun(Execution& ex) : ex_(ex), meter_(*ex.workMeter), functions_(ex.file.prepared->functions) {}
 
     void run();
 
 private:
     Execution& ex_;
     WorkMeter& meter_;
-    PreparedProgram& program_;
+    const std::vector<PreparedFunction>& functions_;
     std::vector<PreparedCall> calls_; // the suspended callers, outermost first
     const PreparedFunction* function_ = nullptr;
     u32 base_ = 0; // the first slot of function_'s call
@@ -68,7 +68,7 @@ private:
     // Starts the function of the top frame, whose locals are all Values.
     Slot* enterFrame(u32 base) {
         Frame& frame = ex_.frames.back();
-        const auto& callee = program_.function(ex_.file, frame.functionIndex);
+        const auto& callee = functions_[frame.functionIndex];
         Slot* const slots = enter(callee, base);
         for (u32 p = 0; p < callee.parameters; ++p) store(slots[p], frame.locals[p]);
         frame.locals.resize(callee.values);
@@ -387,7 +387,7 @@ void PreparedRun::run() {
         }
 
         case kCall: {
-            const PreparedFunction& callee = program_.function(ex_.file, in.c);
+            const PreparedFunction& callee = functions_[in.c];
             // The entry function is a call too, but no caller waits for it.
             if (calls_.size() + 1 >= kMaxCallDepth) [[unlikely]] {
                 locate(in);

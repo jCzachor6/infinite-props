@@ -10,9 +10,12 @@
  *
  * ABI and versioning rules: see backends/capi/README.md.
  *
- * The API is C99-compatible and header-only to consume. Thread safety:
- * handles are not thread-safe; there is no global state, so independent
- * handles may be used from different threads concurrently.
+ * The API is C99-compatible and header-only to consume. Thread safety: a
+ * loaded program never changes, so any number of threads may pass one
+ * iprop_program to functions that take it as const, generation included, at
+ * the same time (IPROP_CAP_SHARED_PROGRAM). Only iprop_program_free has to
+ * wait until those calls have returned. Every other handle serves one thread
+ * at a time. There is no global state.
  */
 
 #ifndef IPROP_H
@@ -36,13 +39,13 @@ extern "C" {
 #endif
 
 /* Header API feature version, independent of the product/file versions.
- * API 0.9 uses ABI line 0.6. Declarations, enum values, layouts and
+ * API 0.10 uses ABI line 0.6. Declarations, enum values, layouts and
  * ownership cannot change in an additive API release. Later APIs add
  * symbols and separate sized descriptors; they do not append fields to
  * these structs. See docs/c-api-abi.md for the policy.
  * These macros describe this header, not a loaded library's capabilities. */
 #define IPROP_API_VERSION_MAJOR 0
-#define IPROP_API_VERSION_MINOR 9
+#define IPROP_API_VERSION_MINOR 10
 
 /* Opaque handles. */
 typedef struct iprop_program iprop_program; /* a loaded, validated .iprop */
@@ -209,6 +212,7 @@ typedef struct {
 #define IPROP_CAP_DERIVED_NORMAL (UINT64_C(1) << 22)
 #define IPROP_CAP_MATERIAL_MAPS (UINT64_C(1) << 23)
 #define IPROP_CAP_MESH_REGIONS (UINT64_C(1) << 24)
+#define IPROP_CAP_SHARED_PROGRAM (UINT64_C(1) << 25)
 
 /* All fields except struct_size are output-only. Set struct_size to the
  * actual caller capacity, at least sizeof(uint32_t). Only complete fields
@@ -455,7 +459,7 @@ IPROP_API iprop_status_ex iprop_program_input_find(const iprop_program* program,
  * A set is a single-user mutable builder. Every update is all-or-nothing: a
  * failed call changes no value. Clone takes an independent value snapshot;
  * generation only reads a const set. No set may be used by two threads at
- * once, and 0.5 asks hosts to serialize calls on handles of one program. */
+ * once; sets of one program are independent of each other. */
 typedef struct iprop_parameters iprop_parameters;
 
 /* Getter: minimum four-byte prefix; absent flags mean zero; nonzero

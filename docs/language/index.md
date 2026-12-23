@@ -8,7 +8,7 @@ seed and optional declared input uniforms.
 This handbook describes source language **2.1.2** and product **2.1.2**.
 Product, source, C API and ABI versions are independent, and the binary format
 is unversioned: `ipc --describe-language` reports the compiler's contracts.
-C API 0.9 uses ABI 0.6.
+C API 0.10 uses ABI 0.6.
 The generated book identifies its product, development/release status and source
 commit. Earlier documentation is available in Git history.
 

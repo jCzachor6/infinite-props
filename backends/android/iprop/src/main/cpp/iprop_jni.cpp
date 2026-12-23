@@ -21,15 +21,11 @@ struct Failure {
     void check(iprop_status_ex status) { if (status != IPROP_EX_OK) throw *this; }
 };
 
-using Parameters = std::unique_ptr<iprop_parameters, decltype(&iprop_parameters_free)>;
-struct Context {
-    std::unique_ptr<iprop_program, decltype(&iprop_program_free)> program{nullptr, iprop_program_free};
-    Parameters parameters{nullptr, iprop_parameters_free};
-};
-Context& context(jlong value) {
+iprop_program* program(jlong value) {
     if (value == 0) throw std::invalid_argument("Program is closed");
-    return *reinterpret_cast<Context*>(static_cast<std::uintptr_t>(value));
+    return reinterpret_cast<iprop_program*>(static_cast<std::uintptr_t>(value));
 }
+iprop_parameters* parameters(jlong value) { return reinterpret_cast<iprop_parameters*>(static_cast<std::uintptr_t>(value)); }
 iprop_result* result(jlong value) { return reinterpret_cast<iprop_result*>(static_cast<std::uintptr_t>(value)); }
 jlong pointer(const void* value) { return static_cast<jlong>(reinterpret_cast<std::uintptr_t>(value)); }
 
@@ -102,7 +98,7 @@ iprop_input_info_ex input(jlong value, jint index) {
     Failure f;
     iprop_input_info_ex info{};
     iprop_input_info_ex_init(&info, sizeof(info));
-    f.check(iprop_program_input_get(context(value).program.get(), static_cast<std::uint32_t>(index), &info, &f.error));
+    f.check(iprop_program_input_get(program(value), static_cast<std::uint32_t>(index), &info, &f.error));
     return info;
 }
 iprop_image_view_ex image(jlong value) {
@@ -118,7 +114,7 @@ iprop_aux_image_view_ex auxImage(jlong value, jint index) {
 }
 iprop_aux_image_info_ex declaredImage(jlong value, jint index) {
     Failure f; iprop_aux_image_info_ex info{}; iprop_aux_image_info_ex_init(&info, sizeof(info));
-    f.check(iprop_program_aux_image_get(context(value).program.get(), static_cast<std::uint32_t>(index), &info, &f.error)); return info;
+    f.check(iprop_program_aux_image_get(program(value), static_cast<std::uint32_t>(index), &info, &f.error)); return info;
 }
 } // namespace
 
@@ -131,33 +127,32 @@ JNI_METHOD(jlong, load)(JNIEnv* env, jobject, jbyteArray data) {
         iprop_library_info_ex_init(&library, sizeof(library));
         f.check(iprop_library_query_ex(&library, &f.error));
         const std::uint64_t required = IPROP_CAP_PART_OUTPUTS | IPROP_CAP_RESULT_RESOURCES | IPROP_CAP_EXECUTION_LIMITS |
-            IPROP_CAP_AUX_IMAGES | IPROP_CAP_DERIVED_NORMAL | IPROP_CAP_MESH_REGIONS;
-        if (library.api_major != 0 || library.api_minor < 9 || library.abi_major != 0 || library.abi_minor != 6 ||
+            IPROP_CAP_AUX_IMAGES | IPROP_CAP_DERIVED_NORMAL | IPROP_CAP_MESH_REGIONS |
+            IPROP_CAP_SHARED_PROGRAM;
+        if (library.api_major != 0 || library.api_minor < 10 || library.abi_major != 0 || library.abi_minor != 6 ||
             (library.capabilities & required) != required)
-            throw std::invalid_argument("C API 0.9 / ABI 0.6 with typed results, cancellation, auxiliary images and mesh regions required");
-        auto owner = std::make_unique<Context>();
+            throw std::invalid_argument("C API 0.10 / ABI 0.6 with typed results, cancellation, auxiliary images, mesh regions and shared programs required");
         const auto count = env->GetArrayLength(data);
         std::vector<std::uint8_t> buffer(static_cast<std::size_t>(count) + 1);
         env->GetByteArrayRegion(data, 0, count, reinterpret_cast<jbyte*>(buffer.data()));
         if (env->ExceptionCheck()) return jlong{};
-        iprop_program* program = nullptr;
-        f.check(iprop_program_load_ex(buffer.data(), static_cast<std::uint64_t>(count), &program, &f.error));
-        owner->program.reset(program);
-        return pointer(owner.release());
+        iprop_program* loaded = nullptr;
+        f.check(iprop_program_load_ex(buffer.data(), static_cast<std::uint64_t>(count), &loaded, &f.error));
+        return pointer(loaded);
     });
 }
-JNI_METHOD(void, close)(JNIEnv*, jobject, jlong value) { delete reinterpret_cast<Context*>(static_cast<std::uintptr_t>(value)); }
+JNI_METHOD(void, close)(JNIEnv*, jobject, jlong value) { iprop_program_free(program(value)); }
 JNI_METHOD(jlongArray, metadata)(JNIEnv* env, jobject, jlong value) {
     return guarded<jlongArray>(env, [&] {
         Failure f; iprop_program_info_ex m{}; iprop_program_info_ex_init(&m, sizeof(m));
-        f.check(iprop_program_query(context(value).program.get(), &m, &f.error));
+        f.check(iprop_program_query(program(value), &m, &f.error));
         return longs(env, {m.size_x, m.size_y, bits(m.origin_x), bits(m.origin_y),
             m.has_emission, color(m.emission_color), bits(m.emission_offset_x), bits(m.emission_offset_y), bits(m.emission_radius), m.container_flags});
     });
 }
 JNI_METHOD(jint, inputCount)(JNIEnv* env, jobject, jlong value) {
     return guarded<jint>(env, [&] { Failure f; std::uint32_t count = 0;
-        f.check(iprop_program_input_count(context(value).program.get(), &count, &f.error)); return static_cast<jint>(count); });
+        f.check(iprop_program_input_count(program(value), &count, &f.error)); return static_cast<jint>(count); });
 }
 JNI_METHOD(jlongArray, inputInfo)(JNIEnv* env, jobject, jlong value, jint index) {
     return guarded<jlongArray>(env, [&] { auto v = input(value, index);
@@ -166,11 +161,11 @@ JNI_METHOD(jlongArray, inputInfo)(JNIEnv* env, jobject, jlong value, jint index)
 JNI_METHOD(jbyteArray, inputName)(JNIEnv* env, jobject, jlong value, jint index) {
     return guarded<jbyteArray>(env, [&] { auto v = input(value, index); return bytes(env, v.name.data, v.name.byte_count); });
 }
-JNI_METHOD(void, begin)(JNIEnv* env, jobject, jlong value) {
-    guarded<int>(env, [&] { Failure f; auto& c = context(value); iprop_parameters* p = nullptr;
-        f.check(iprop_parameters_create(c.program.get(), &p, &f.error)); c.parameters.reset(p); return 0; });
+JNI_METHOD(jlong, createParameters)(JNIEnv* env, jobject, jlong value) {
+    return guarded<jlong>(env, [&] { Failure f; iprop_parameters* p = nullptr;
+        f.check(iprop_parameters_create(program(value), &p, &f.error)); return pointer(p); });
 }
-JNI_METHOD(void, end)(JNIEnv* env, jobject, jlong value) { guarded<int>(env, [&] { context(value).parameters.reset(); return 0; }); }
+JNI_METHOD(void, freeParameters)(JNIEnv*, jobject, jlong value) { iprop_parameters_free(parameters(value)); }
 JNI_METHOD(void, set)(JNIEnv* env, jobject, jlong value, jbyteArray name, jint type, jint raw) {
     guarded<int>(env, [&] {
         Failure f; const auto count = env->GetArrayLength(name);
@@ -178,7 +173,7 @@ JNI_METHOD(void, set)(JNIEnv* env, jobject, jlong value, jbyteArray name, jint t
         if (count) env->GetByteArrayRegion(name, 0, count, reinterpret_cast<jbyte*>(buffer.data()));
         if (env->ExceptionCheck()) return 0;
         iprop_utf8_view view{buffer.data(), static_cast<std::uint32_t>(count)};
-        auto* p = context(value).parameters.get();
+        auto* p = parameters(value);
         const auto u = static_cast<std::uint32_t>(raw);
         if (type == 0) f.check(iprop_parameters_set_color_named(p, view,
             {std::uint8_t(u >> 24), std::uint8_t(u >> 16), std::uint8_t(u >> 8), std::uint8_t(u)}, &f.error));
@@ -190,10 +185,10 @@ JNI_METHOD(void, set)(JNIEnv* env, jobject, jlong value, jbyteArray name, jint t
 // derive selects a derived normal image; its three floats travel as raw bits.
 // A null indices array means no mesh; otherwise the region arrays run in
 // parallel: names as UTF-8, triangles and six UVs per triangle.
-JNI_METHOD(jlong, generate)(JNIEnv* env, jobject, jlong value, jint seed, jint width, jint height, jlong cancellation,
+JNI_METHOD(jlong, generate)(JNIEnv* env, jobject, jlong value, jlong set, jint seed, jint width, jint height, jlong cancellation,
                             jboolean derive, jint depth, jint rounding, jint detail, jintArray indices, jfloatArray uvs,
                             jobjectArray names, jobjectArray triangles, jobjectArray locals) {
-    return guarded<jlong>(env, [&] { Failure f; auto& c = context(value);
+    return guarded<jlong>(env, [&] { Failure f;
         std::vector<std::uint32_t> indexBuffer;
         std::vector<float> uvBuffer;
         std::vector<std::string> nameBuffers;
@@ -245,34 +240,34 @@ JNI_METHOD(jlong, generate)(JNIEnv* env, jobject, jlong value, jint seed, jint w
         iprop_derived_normal_ex request{}; iprop_derived_normal_ex_init(&request, sizeof(request));
         request.depth = std::bit_cast<float>(depth); request.rounding = std::bit_cast<float>(rounding); request.detail = std::bit_cast<float>(detail);
         iprop_result* generated = nullptr;
-        f.check(iprop_generate_mesh(c.program.get(), &options, c.parameters.get(), &limits,
+        f.check(iprop_generate_mesh(program(value), &options, parameters(set), &limits,
             derive ? &request : nullptr, indices != nullptr ? &mesh : nullptr, &generated, &f.error)); return pointer(generated); });
 }
 // The root's mesh contract: {has_contract, region_count, draw_count}, then per
 // region {optional} and its UTF-8 name, per draw {region, width, height}.
 JNI_METHOD(jlongArray, meshContract)(JNIEnv* env, jobject, jlong value) {
     return guarded<jlongArray>(env, [&] { Failure f; iprop_mesh_contract_ex m{}; iprop_mesh_contract_ex_init(&m, sizeof(m));
-        f.check(iprop_program_mesh_contract(context(value).program.get(), &m, &f.error));
+        f.check(iprop_program_mesh_contract(program(value), &m, &f.error));
         return longs(env, {m.has_contract, m.region_count, m.draw_count}); });
 }
 JNI_METHOD(jboolean, meshRegionOptional)(JNIEnv* env, jobject, jlong value, jint index) {
     return guarded<jboolean>(env, [&] { Failure f; iprop_mesh_region_info_ex r{}; iprop_mesh_region_info_ex_init(&r, sizeof(r));
-        f.check(iprop_program_mesh_region_get(context(value).program.get(), static_cast<std::uint32_t>(index), &r, &f.error));
+        f.check(iprop_program_mesh_region_get(program(value), static_cast<std::uint32_t>(index), &r, &f.error));
         return static_cast<jboolean>(r.optional != 0); });
 }
 JNI_METHOD(jbyteArray, meshRegionName)(JNIEnv* env, jobject, jlong value, jint index) {
     return guarded<jbyteArray>(env, [&] { Failure f; iprop_mesh_region_info_ex r{}; iprop_mesh_region_info_ex_init(&r, sizeof(r));
-        f.check(iprop_program_mesh_region_get(context(value).program.get(), static_cast<std::uint32_t>(index), &r, &f.error));
+        f.check(iprop_program_mesh_region_get(program(value), static_cast<std::uint32_t>(index), &r, &f.error));
         return bytes(env, r.name.data, r.name.byte_count); });
 }
 JNI_METHOD(jlongArray, meshDrawInfo)(JNIEnv* env, jobject, jlong value, jint index) {
     return guarded<jlongArray>(env, [&] { Failure f; iprop_mesh_draw_info_ex d{}; iprop_mesh_draw_info_ex_init(&d, sizeof(d));
-        f.check(iprop_program_mesh_draw_get(context(value).program.get(), static_cast<std::uint32_t>(index), &d, &f.error));
+        f.check(iprop_program_mesh_draw_get(program(value), static_cast<std::uint32_t>(index), &d, &f.error));
         return longs(env, {d.region_index, d.width, d.height}); });
 }
 JNI_METHOD(jint, declaredImageCount)(JNIEnv* env, jobject, jlong value) {
     return guarded<jint>(env, [&] { Failure f; std::uint32_t count = 0;
-        f.check(iprop_program_aux_image_count(context(value).program.get(), &count, &f.error)); return static_cast<jint>(count); });
+        f.check(iprop_program_aux_image_count(program(value), &count, &f.error)); return static_cast<jint>(count); });
 }
 JNI_METHOD(jlongArray, declaredImageInfo)(JNIEnv* env, jobject, jlong value, jint index) {
     return guarded<jlongArray>(env, [&] { const auto v = declaredImage(value, index); return longs(env, {v.image_index, v.kind}); });

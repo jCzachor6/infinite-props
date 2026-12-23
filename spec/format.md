@@ -3364,7 +3364,7 @@ resources ([parts](parts.md)) and optional auxiliary images
 Use the typed host APIs; the JSON result of `ipgen` rejects part outputs
 unless the explicit `--omit-part-outputs` preview option omits them.
 
-The bundled C API 0.9 uses ABI/SONAME line 0.6, with earliest compatible
+The bundled C API 0.10 uses ABI/SONAME line 0.6, with earliest compatible
 product 2.0.0. Layouts are stable within the line; capabilities are negotiated
 through sized descriptors, and auxiliary images are reached through their own
 entry points. Generation options and metadata descriptors contain no

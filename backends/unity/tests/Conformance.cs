@@ -36,8 +36,13 @@ static class Conformance
             catch (IpropException e) { Require(e.Reason == item.Item3 && e.Stage == 3, "structured error"); }
         }
         var expected = program.Generate(17).Rgba;
-        Parallel.For(0, 20, i => Require(program.Generate(17).Rgba.SequenceEqual(expected), "serialized calls"));
-        program.Dispose(); program.Dispose();
+        Parallel.For(0, 20, i => Require(program.Generate(17).Rgba.SequenceEqual(expected), "concurrent calls"));
+        var running = Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(() =>
+        {
+            try { while (true) Require(program.Generate(17).Rgba.SequenceEqual(expected), "image of a running generation"); }
+            catch (ObjectDisposedException) { }
+        }, TaskCreationOptions.LongRunning)).ToArray();
+        Thread.Sleep(10); program.Dispose(); program.Dispose(); Task.WaitAll(running);
         Require(result.Rgba.Length == 128 && result.FindOutput("box").Values.Length == 4, "result ownership");
         try { program.Generate(); throw new Exception("expected disposed error"); } catch (ObjectDisposedException) { }
         try { using (new Program(Array.Empty<byte>())) { } throw new Exception("expected format error"); } catch (IpropException e) { Require(e.Status == 2, "format status"); }
