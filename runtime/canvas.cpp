@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <span>
+#include <tuple>
 #include <vector>
 
 namespace iprop::detail {
@@ -64,37 +65,43 @@ void strokeCurve(Execution& ex, std::array<Vec2, 4> points, std::size_t count,
         ? math::BezierKernel::quadratic(points[0], points[1], points[2])
         : math::BezierKernel::cubic(points[0], points[1], points[2], points[3]);
     // Most of a thin stroke's box is nowhere near the curve. A pixel outside
-    // every covering box cannot be within the radius, so its search is
-    // skipped; its work steps are reserved all the same.
-    std::array<math::BezierKernel::Box, 16> boxes;
-    const std::size_t boxCount = kernel.cover(boxes, radius);
-    std::array<std::array<double, 2>, 16> spans;
+    // every covering capsule cannot be within the radius and is not searched.
+    const auto cover = kernel.cover(radius);
+    struct Columns { i32 from, to; };
+    std::array<Columns, std::tuple_size_v<decltype(cover.chords)>> stretches;
     const i32 firstColumn = std::max(x0, 0), lastColumn = std::min(x1, static_cast<i32>(ex.canvas().width) - 1);
     const i32 lastRow = std::min(y1, static_cast<i32>(ex.canvas().height) - 1);
     const CompositionMode mode = ex.target.mode;
+    u32 candidate = 0;
     for (i32 y = std::max(y0, 0); y <= lastRow; ++y) {
         ex.work();
-        std::size_t spanCount = 0;
-        double from = boxCount == 0 ? firstColumn : lastColumn + 1.0, to = boxCount == 0 ? lastColumn : firstColumn - 1.0;
-        for (std::size_t i = 0; i < boxCount; ++i) {
-            if (boxes[i].top > y || y > boxes[i].bottom) continue;
-            spans[spanCount++] = {boxes[i].left, boxes[i].right};
-            from = std::min(from, boxes[i].left);
-            to = std::max(to, boxes[i].right);
+        // The columns the row shares with each capsule, from left to right.
+        std::size_t count = 0;
+        if (cover.count == 0) stretches[count++] = {firstColumn, lastColumn};
+        for (std::size_t i = 0; i < cover.count; ++i) {
+            if (cover.chords[i].top > y || y > cover.chords[i].bottom) continue;
+            const auto [left, right] = cover.across(cover.chords[i], y);
+            const double from = std::max(std::ceil(left), static_cast<double>(firstColumn));
+            const double to = std::min(std::floor(right), static_cast<double>(lastColumn));
+            if (from > to) continue;
+            const Columns columns{static_cast<i32>(from), static_cast<i32>(to)};
+            std::size_t at = count++;
+            for (; at > 0 && stretches[at - 1].from > columns.from; --at) stretches[at] = stretches[at - 1];
+            stretches[at] = columns;
         }
         // Neighbouring pixels inside the stroke are painted together.
-        const i32 last = static_cast<i32>(std::min(std::floor(to), static_cast<double>(lastColumn)));
-        i32 x = static_cast<i32>(std::max(std::ceil(from), static_cast<double>(firstColumn))), begin = x;
-        for (; x <= last; ++x) {
-            bool inside = boxCount == 0;
-            for (std::size_t i = 0; i < spanCount && !inside; ++i) inside = spans[i][0] <= x && x <= spans[i][1];
-            if (inside) {
-                ex.work(25); // Five candidates with at most five Newton evaluations.
-                inside = kernel.within({static_cast<f32>(x), static_cast<f32>(y)}, radius);
+        i32 begin = firstColumn, x = begin;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (stretches[i].from > x) {
+                paintRun(ex, begin, y, x - begin, colour, mode);
+                begin = x = stretches[i].from;
             }
-            if (inside) continue;
-            paintRun(ex, begin, y, x - begin, colour, mode);
-            begin = x + 1;
+            for (; x <= stretches[i].to; ++x) {
+                ex.work(25); // Five candidates with at most five Newton evaluations.
+                if (kernel.within({static_cast<f32>(x), static_cast<f32>(y)}, radius, candidate)) continue;
+                paintRun(ex, begin, y, x - begin, colour, mode);
+                begin = x + 1;
+            }
         }
         paintRun(ex, begin, y, x - begin, colour, mode);
     }

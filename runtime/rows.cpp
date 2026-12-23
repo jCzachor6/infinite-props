@@ -1,5 +1,7 @@
 #include "iprop/Rows.hpp"
 
+#include <bit>
+
 namespace iprop::detail {
 
 ViewRows::ViewRows(const Canvas& raster, const SurfaceMapping& mapping) {
@@ -53,19 +55,85 @@ namespace {
 
 Color* rowAt(Execution& ex, i64 x, i64 y) { return &ex.canvas().at(static_cast<u32>(x), static_cast<u32>(y)); }
 
-// A pixel the clips or a mask do not cover at all is left alone; the kernel
+// Whether the compiler runs the loops of composeBlock on several pixels at
+// once. Where it does not, a branch for every pixel is faster.
+#if (defined(__wasm__) && !defined(__wasm_simd128__)) || (defined(_MSC_VER) && !defined(__clang__))
+constexpr bool kVectorRows = false;
+#else
+constexpr bool kVectorRows = true;
+#endif
+constexpr std::size_t kBlock = 64;
+
+// Paints up to kBlock pixels, each of `over` with its own `alpha`, as
+// composePixel does. A pixel whose `covered` is zero is left alone; the kernel
 // would clear a transparent one's hidden colour.
-Color covered(Color colour, u8 coverage) {
-    colour.a = multiplyCoverage(colour.a, coverage);
-    return colour;
+void composeBlock(Color* into, const Color* over, const u8* alpha, const u8* covered, std::size_t count, CompositionMode mode) {
+    const bool legacy = mode == CompositionMode::Legacy;
+    u8 opaque = 255;
+    for (std::size_t i = 0; i < count; ++i) opaque &= into[i].a;
+    if (legacy || opaque == 255) {
+        // The destination keeps its alpha, so every channel is divided by 255:
+        // its byte counts with the weight 255 - 0.
+        std::array<u32, kBlock> weights;
+        constexpr u32 channels = std::bit_cast<u32>(Color{1, 1, 1, 0});
+        for (std::size_t i = 0; i < count; ++i) weights[i] = alpha[i] * channels;
+        const auto* const weight = reinterpret_cast<const u8*>(weights.data());
+        const auto* const source = reinterpret_cast<const u8*>(over);
+        auto* const target = reinterpret_cast<u8*>(into);
+        const u32 half = legacy ? 0u : 127u;
+        for (std::size_t i = 0; i < 4 * count; ++i)
+            target[i] = by255(static_cast<u32>(source[i]) * weight[i] + static_cast<u32>(target[i]) * static_cast<u8>(~weight[i]) + half);
+        if (legacy) for (std::size_t i = 0; i < count; ++i) into[i].a = alpha[i] == 255 ? u8{255} : into[i].a;
+        return;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const Color source = over[i], target = into[i];
+        const i32 a = alpha[i], weight = target.a * (255 - a), sum = a * 255 + weight;
+        const f32 divisor = static_cast<f32>(sum == 0 ? 1 : sum);
+        // Exact: the dividend is below 2^24, and a quotient that is not whole
+        // is farther from the next whole number than binary32 rounds.
+        const auto channel = [&](i32 s, i32 t) {
+            return static_cast<u8>(static_cast<i32>(static_cast<f32>(s * a * 255 + t * weight + sum / 2) / divisor));
+        };
+        const Color composed{channel(source.r, target.r), channel(source.g, target.g), channel(source.b, target.b),
+            by255(static_cast<u32>(sum) + 127u)};
+        into[i] = covered[i] != 0 ? composed : target;
+    }
 }
 
-// The mode is fixed for the run: each loop is compiled for its own.
-template<CompositionMode Mode> void composeRow(Color* into, const Color* colours, std::size_t count) {
-    for (std::size_t i = 0; i < count; ++i) {
-        // The legacy kernel leaves what a transparent pixel is painted on.
-        if (Mode == CompositionMode::Legacy && colours[i].a == 0) continue;
-        into[i] = composePixel(into[i], colours[i], Mode);
+// A run of at most kRunPixels: one colour, or a row of them, under a coverage
+// of its own, if any, and the active clips.
+void composeRun(Execution& ex, i64 x, i64 y, std::size_t count, const Color* colours, bool one, const u8* coverage, CompositionMode mode) {
+    Color* const into = rowAt(ex, x, y);
+    CoverageRun alpha, clip;
+    const u8* covered = coverage;
+    if (!ex.target.clips.empty()) {
+        readClips(ex, x, y, clip.data(), count);
+        covered = clip.data();
+    }
+    if (!kVectorRows || count < 16) {
+        for (std::size_t i = 0; i < count; ++i) {
+            Color colour = one ? *colours : colours[i];
+            if ((coverage && coverage[i] == 0) || (covered && covered[i] == 0)) continue;
+            if (coverage) colour.a = multiplyCoverage(colour.a, coverage[i]);
+            if (covered != coverage) colour.a = multiplyCoverage(colour.a, clip[i]);
+            into[i] = composePixel(into[i], colour, mode);
+        }
+        return;
+    }
+    for (std::size_t i = 0; i < count; ++i) alpha[i] = one ? colours->a : colours[i].a;
+    if (coverage) for (std::size_t i = 0; i < count; ++i) alpha[i] = multiplyCoverage(alpha[i], coverage[i]);
+    if (covered != coverage) for (std::size_t i = 0; i < count; ++i) alpha[i] = multiplyCoverage(alpha[i], clip[i]);
+    if (covered != coverage && coverage) for (std::size_t i = 0; i < count; ++i) clip[i] = std::min(clip[i], coverage[i]);
+    if (!covered) {
+        std::fill_n(clip.data(), count, u8{255});
+        covered = clip.data();
+    }
+    std::array<Color, kBlock> repeated;
+    if (one) repeated.fill(*colours);
+    for (std::size_t at = 0; at < count; at += kBlock) {
+        const std::size_t block = std::min(kBlock, count - at);
+        composeBlock(into + at, one ? repeated.data() : colours + at, alpha.data() + at, covered + at, block, mode);
     }
 }
 
@@ -73,49 +141,20 @@ template<CompositionMode Mode> void composeRow(Color* into, const Color* colours
 
 void paintRun(Execution& ex, i64 x, i64 y, i64 count, Color colour, CompositionMode mode) {
     const auto clips = ex.target.clips.size();
-    Color* const row = rowAt(ex, x, y);
     forRuns(ex, count, 1 + clips, [&](i64 first, std::size_t run) {
-        Color* const into = row + first;
-        if (clips == 0) {
-            if (colour.a == 255) std::fill_n(into, run, colour);
-            else for (std::size_t i = 0; i < run; ++i) into[i] = composePixel(into[i], colour, mode);
-            return;
-        }
-        CoverageRun clip;
-        readClips(ex, x + first, y, clip.data(), run);
-        for (std::size_t i = 0; i < run; ++i)
-            if (clip[i]) into[i] = composePixel(into[i], covered(colour, clip[i]), mode);
+        if (clips == 0 && colour.a == 255) std::fill_n(rowAt(ex, x + first, y), run, colour);
+        else composeRun(ex, x + first, y, run, &colour, true, nullptr, mode);
     });
 }
 
 void paintRun(Execution& ex, i64 x, i64 y, std::size_t count, Color colour, const u8* coverage, CompositionMode mode) {
-    const auto clips = ex.target.clips.size();
-    ex.work(count * (1 + clips));
-    Color* const into = rowAt(ex, x, y);
-    if (clips == 0) {
-        for (std::size_t i = 0; i < count; ++i)
-            if (coverage[i]) into[i] = composePixel(into[i], covered(colour, coverage[i]), mode);
-        return;
-    }
-    CoverageRun clip;
-    readClips(ex, x, y, clip.data(), count);
-    for (std::size_t i = 0; i < count; ++i)
-        if (coverage[i] && clip[i]) into[i] = composePixel(into[i], covered(covered(colour, coverage[i]), clip[i]), mode);
+    ex.work(count * (1 + ex.target.clips.size()));
+    composeRun(ex, x, y, count, &colour, true, coverage, mode);
 }
 
 void paintRun(Execution& ex, i64 x, i64 y, std::size_t count, const Color* colours, CompositionMode mode) {
-    const auto clips = ex.target.clips.size();
-    ex.work(count * (1 + clips));
-    Color* const into = rowAt(ex, x, y);
-    if (clips == 0) {
-        if (mode == CompositionMode::Legacy) composeRow<CompositionMode::Legacy>(into, colours, count);
-        else composeRow<CompositionMode::SourceOver>(into, colours, count);
-        return;
-    }
-    CoverageRun clip;
-    readClips(ex, x, y, clip.data(), count);
-    for (std::size_t i = 0; i < count; ++i)
-        if (clip[i]) into[i] = composePixel(into[i], covered(colours[i], clip[i]), mode);
+    ex.work(count * (1 + ex.target.clips.size()));
+    composeRun(ex, x, y, count, colours, false, nullptr, mode);
 }
 
 void paintMask(Execution& ex, const MaskValue& mask, Color colour, CompositionMode mode) {

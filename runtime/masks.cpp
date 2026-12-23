@@ -151,7 +151,7 @@ MaskValue noiseMask(Execution& ex, Vec2 origin, Vec2 size, i32 kind, Vec2 freque
     i64 first = bounds.x, last = first + bounds.width;
     while (first < last && centre(static_cast<i32>(first), scale.x) < origin.x) ++first;
     while (last > first && centre(static_cast<i32>(last - 1), scale.x) >= end.x) --last;
-    std::array<f32, kNoiseRun> x, y, value;
+    NoiseRun x, value;
     for (u32 row = 0; row < bounds.height; ++row) {
         ex.work();
         const f32 localY = centre(static_cast<i32>(top + row), scale.y);
@@ -160,18 +160,12 @@ MaskValue noiseMask(Execution& ex, Vec2 origin, Vec2 size, i32 kind, Vec2 freque
         for (i64 at = first; at < last; at += static_cast<i64>(kNoiseRun)) {
             const auto count = static_cast<std::size_t>(std::min<i64>(last - at, static_cast<i64>(kNoiseRun)));
             const auto pixel = static_cast<i32>(at);
-            const auto place = [&] {
-                for (std::size_t i = 0; i < count; ++i) {
-                    x[i] = centre(pixel + static_cast<i32>(i), scale.x) * frequency.x;
-                    y[i] = localY * frequency.y;
-                }
-            };
+            for (std::size_t i = 0; i < count; ++i) x[i] = centre(pixel + static_cast<i32>(i), scale.x) * frequency.x;
+            const f32 y = localY * frequency.y;
             ex.work(count * field.steps());
-            place();
-            if (!sampleNoiseRun(field, x.data(), y.data(), value.data(), count)) {
-                place();
+            if (!sampleNoiseRun(field, x, y, value, count)) {
                 for (std::size_t i = 0; i < count; ++i) {
-                    Vec2 point{x[i], y[i]};
+                    Vec2 point{x[i], y};
                     if (warpAmount != 0.f) point = warpNoisePoint(ex, point, warpAmount, seed);
                     value[i] = sampleNoise(ex, field.mode, point, octaves, seed);
                 }

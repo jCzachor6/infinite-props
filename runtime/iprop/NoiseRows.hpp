@@ -8,6 +8,7 @@
 #include "iprop/Noise.hpp"
 #include "iprop/math/Curves.hpp"
 
+#include <array>
 #include <bit>
 #include <cstddef>
 
@@ -25,13 +26,17 @@ constexpr i32 latticeCell(f32 coordinate) {
     return truncated - (coordinate < static_cast<f32>(truncated) ? 1 : 0);
 }
 
-// The corner's gradient, one of eight by h & 7 — (±1, ±1), (±1, 0), (0, ±1) —
-// against the offset from the corner.
-IPROP_ALWAYS_INLINE constexpr f32 gradientCorner(u32 h, f32 dx, f32 dy) {
+// The corner's gradient, one of eight by h & 7: (±1, ±1), (±1, 0), (0, ±1).
+IPROP_ALWAYS_INLINE constexpr Vec2 gradientOf(u32 h) {
     const u32 g = h & 7u, one = 0x3f800000u, odd = g << 31u, second = (g & 2u) << 30u;
     const u32 x = g < 6u ? one | odd : 0u;
     const u32 y = g < 4u ? one | second : g < 6u ? 0u : one | odd;
-    return std::bit_cast<f32>(x) * dx + std::bit_cast<f32>(y) * dy;
+    return {std::bit_cast<f32>(x), std::bit_cast<f32>(y)};
+}
+// ... against the offset from the corner.
+IPROP_ALWAYS_INLINE constexpr f32 gradientCorner(u32 h, f32 dx, f32 dy) {
+    const Vec2 gradient = gradientOf(h);
+    return gradient.x * dx + gradient.y * dy;
 }
 // Gradient noise (spec §12.10) at a point inside the lattice.
 IPROP_ALWAYS_INLINE constexpr f32 gradientAt(f32 x, f32 y, u32 seed) {
@@ -92,11 +97,12 @@ struct NoiseField {
     u64 steps() const;
 };
 inline constexpr std::size_t kNoiseRun = 256;
+using NoiseRun = std::array<f32, kNoiseRun>;
 
-// Samples the field at `count` <= kNoiseRun points into `out`; warping moves
-// the points themselves. Returns false when a sample would trap or lies beyond
-// the exact cells: sampling the points one by one, from where they were, then
-// finds the values or the error.
-bool sampleNoiseRun(const NoiseField& field, f32* x, f32* y, f32* out, std::size_t count);
+// Samples the field at the first `count` points of a row into `out`: their x,
+// which never decreases, and the y they share. Returns false when a sample
+// would trap or lies beyond the exact cells: sampling the points one by one
+// then finds the values or the error.
+bool sampleNoiseRun(const NoiseField& field, const NoiseRun& x, f32 y, NoiseRun& out, std::size_t count);
 
 } // namespace iprop::detail

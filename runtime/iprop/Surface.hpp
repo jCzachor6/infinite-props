@@ -105,9 +105,13 @@ inline constexpr u64 maskBytes(u32 width, u32 height) {
 }
 
 // Multiplication at each coverage boundary uses nearest rounding, ties up.
-constexpr u8 multiplyCoverage(u8 a, u8 b) {
-    return static_cast<u8>((static_cast<u32>(a) * b + 127u) / 255u);
+// v / 255 rounded down, for a v of at most 65279. It fits 16 bits, so a loop
+// divides many at once.
+constexpr u8 by255(u32 v) {
+    const auto narrow = static_cast<u16>(v);
+    return static_cast<u8>(static_cast<u16>(narrow + 1u + (narrow >> 8u)) >> 8u);
 }
+constexpr u8 multiplyCoverage(u8 a, u8 b) { return by255(static_cast<u32>(a) * b + 127u); }
 
 struct MaskBounds {
     i32 x = 0, y = 0;
