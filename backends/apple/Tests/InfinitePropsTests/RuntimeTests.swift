@@ -123,7 +123,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertFalse(token.isCancelled)
         let fired = DispatchSemaphore(value: 0)
         DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(10)) { token.cancel(); fired.signal() }
-        XCTAssertThrowsError(try program.generate(limits: ExecutionLimits(cancellation: token))) { error in
+        XCTAssertThrowsError(try program.generate(width: 3, height: 3, limits: ExecutionLimits(cancellation: token))) { error in
             let failure = error as? IpropError
             XCTAssertEqual(failure?.reason, 3016); XCTAssertEqual(failure?.stage, 4)
             XCTAssertNotEqual((failure?.locationFlags ?? 0) & 4, 0, "cancelled within executing instruction")

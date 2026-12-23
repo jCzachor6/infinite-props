@@ -135,7 +135,7 @@ func _init() -> void:
 	demand(token.is_valid() and not token.is_cancelled(), "fresh cancellation token")
 	var thread := Thread.new()
 	demand(thread.start(cancel_later.bind(token)) == OK, "cancellation thread")
-	var interrupted: Image = slow.generate(26, 0, 0, {"cancellation": token})
+	var interrupted: Image = slow.generate(26, 3, 3, {"cancellation": token})
 	thread.wait_to_finish()
 	demand(interrupted == null and slow.last_error.reason == 3016 and slow.last_error.stage == 4 and (int(slow.last_error.location_flags) & 4) != 0, "cancellation inside active opcode")
 	demand(token.is_cancelled(), "one-way token")

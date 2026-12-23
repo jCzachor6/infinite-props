@@ -63,7 +63,7 @@ fun verifyBindings(load: (String) -> ByteArray) {
         val thread = Thread { Thread.sleep(10); token.cancel(); token.close() }
         thread.start()
         try {
-            try { slow.generate(limits = ExecutionLimits(cancellation = token)); error("Cancellation was ignored") }
+            try { slow.generate(width = 3u, height = 3u, limits = ExecutionLimits(cancellation = token)); error("Cancellation was ignored") }
             catch (failure: IpropException) { check(failure.reason == 3016 && failure.stage == 4 && (failure.locationFlags and 4) != 0) }
         } finally { thread.join(); token.close() }
         try { token.cancel(); error("Closed token accepted") } catch (e: IllegalStateException) { check(e.message == "Cancellation token is closed") }

@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
             iprop_cancellation_cancel(retained.get());
         });
         try {
-            Result rejected(generate(program.get(),26,nullptr,0,0,{token}),iprop_result_free);
+            Result rejected(generate(program.get(),26,nullptr,3,3,{token}),iprop_result_free);
             throw std::runtime_error("active cancellation ignored");
         } catch (const Failure& failure) {
             require(failure.reason == IPROP_REASON_CANCELLED && failure.stage == IPROP_STAGE_EXECUTE &&

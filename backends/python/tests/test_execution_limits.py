@@ -22,7 +22,7 @@ class ExecutionLimitTests(unittest.TestCase):
             timer.start()
             try:
                 with self.assertRaises(IpropError) as error:
-                    program.generate(cancellation=token)
+                    program.generate(width=3, height=3, cancellation=token)
                 self.assertEqual((error.exception.reason, error.exception.stage), (3016, 4))
                 self.assertTrue(error.exception.location_flags & 4, 'cancelled inside the active scan')
             finally:

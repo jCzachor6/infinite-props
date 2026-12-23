@@ -1,5 +1,6 @@
 // Used to cancel inside an active native scan, then recover on the same
-// program with enabled=0.
+// program with enabled=0. A canvas of 3x3 makes the scan nine times longer, so
+// that it outlives the timer of a test on a fast computer.
 asset Slow {
     size 1x1
     input i32 enabled = 1

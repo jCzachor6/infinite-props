@@ -235,7 +235,7 @@ static class Conformance
         using (var cancel = new CancellationTokenSource())
         {
             cancel.CancelAfter(10);
-            try { program.Generate(limits: new ExecutionLimits(cancellation: cancel.Token)); throw new Exception("active cancellation was ignored"); }
+            try { program.Generate(width: 3, height: 3, limits: new ExecutionLimits(cancellation: cancel.Token)); throw new Exception("active cancellation was ignored"); }
             catch (IpropException failure)
             {
                 Require(failure.Reason == 3016 && failure.Stage == 4 && (failure.LocationFlags & 4) != 0, "cancel inside native scan");
