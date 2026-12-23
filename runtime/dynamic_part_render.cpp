@@ -1,6 +1,6 @@
 #include "iprop/DynamicParts.hpp"
 #include "iprop/Regions.hpp"
-#include "iprop/VmInternals.hpp"
+#include "iprop/Rows.hpp"
 
 #include <type_traits>
 
@@ -40,8 +40,9 @@ MaskValue maskPart(Execution& ex,const Part2dValue& part){
     buffer->format=SurfaceBuffer::Format::A8;buffer->raster.width=width;buffer->raster.height=height;
     buffer->raster.scaleX=f.scale.x;buffer->raster.scaleY=f.scale.y;
     initializeWork(buffer->coverage,static_cast<std::size_t>(count),u8{0},*ex.workMeter);
-    for(u32 y=0;y<height;++y){ ex.work(); for(u32 x=0;x<width;++x)
-        { ex.work(); buffer->coverage[static_cast<std::size_t>(y)*width+x]=maskCoverage(mask,static_cast<i64>(left)+x,static_cast<i64>(top)+y); } }
+    const CoverageRows rows(mask);
+    for(u32 y=0;y<height;++y){ ex.work(1u+static_cast<u64>(width));
+        rows.read(left,static_cast<i64>(top)+y,buffer->coverage.data()+static_cast<std::size_t>(y)*width,width); }
     const auto mapping=partSurfaceMapping(ex,p,*buffer,{{},{left,top}});return {std::move(buffer),mapping};
 }
 void drawPart(Execution& ex,const Part2dValue& part){
@@ -58,9 +59,10 @@ void drawPart(Execution& ex,const Part2dValue& part){
         paintSurface(ex,image);return;
     }
     const auto mask=originalMask(ex,p);const auto mapping=partSurfaceMapping(ex,p,*mask.buffer,mask.mapping);
+    if(p.fill){paintMask(ex,{mask.buffer,mapping},*p.fill,ex.target.mode);return;}
     const auto& raster=mask.buffer->raster;
     const RasterPoint extent{static_cast<i32>(raster.width),static_cast<i32>(raster.height)};
-    const auto texture=p.fill?std::nullopt:std::optional<LayerPixels>(*p.texture);
+    const LayerPixels texture(*p.texture);
     for(u32 y=0;y<raster.height;++y){ ex.work(); for(u32 x=0;x<raster.width;++x){
         ex.work();
         const auto at=static_cast<std::size_t>(y)*raster.width+x;
@@ -69,13 +71,9 @@ void drawPart(Execution& ex,const Part2dValue& part){
         const auto destination=mapping.transform.mapPixel({static_cast<i32>(x),static_cast<i32>(y)},extent);
         const i64 dx=static_cast<i64>(mapping.origin.x)+destination.x,dy=static_cast<i64>(mapping.origin.y)+destination.y;
         if(dx<0||dy<0||dx>=ex.canvas().width||dy>=ex.canvas().height)continue;
-        Color color;
-        if(p.fill)color=*p.fill;
-        else{
-            const auto original=mask.mapping.transform.mapPixel({static_cast<i32>(x),static_cast<i32>(y)},extent);
-            color=texture->at(static_cast<i64>(mask.mapping.origin.x)+original.x,
-                static_cast<i64>(mask.mapping.origin.y)+original.y);
-        }
+        const auto original=mask.mapping.transform.mapPixel({static_cast<i32>(x),static_cast<i32>(y)},extent);
+        Color color=texture.at(static_cast<i64>(mask.mapping.origin.x)+original.x,
+            static_cast<i64>(mask.mapping.origin.y)+original.y);
         color.a=multiplyCoverage(color.a,coverage);
         compositePixel(ex,static_cast<i32>(dx),static_cast<i32>(dy),color);
     } }

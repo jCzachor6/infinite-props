@@ -8,10 +8,13 @@
 #include "iprop/MeshContract.hpp"
 #include "iprop/NormalMap.hpp"
 
+#include <memory>
 #include <span>
 #include <vector>
 
 namespace iprop {
+
+namespace detail { class PreparedProgram; }
 
 // The image kind of a record (u16 at offset 10): 0 for an ordinary slot, else
 // an AuxImageKind. An image slot is a layer slot: a normal output's value must
@@ -44,6 +47,10 @@ struct LoadedFile {
     // Present with resource exports, in function-table order. Explicit ownership
     // also validates helper functions and instructions in unreachable code.
     std::vector<u32> functionOwners;
+    // The functions as generation runs them, translated when first called and
+    // shared by every generation of this file, on any thread (Prepared.hpp).
+    // The code they come from must not change after validation.
+    std::shared_ptr<detail::PreparedProgram> prepared;
 
     std::span<const u8> bytes() const { return storage; }
 
@@ -74,7 +81,9 @@ inline const MeshContract& readMeshContract(const LoadedFile& file) noexcept { r
 // entry naming and signature, per-function structured control flow and stack
 // type checking (integer-only branch conditions), index ranges, reserved
 // opcodes, part function signatures and part-graph acyclicity. Throws a
-// located FormatError on the first violation; never mutates the file.
+// located FormatError on the first violation; never mutates the file. A
+// validated file runs in prepared form, any other in the interpreter that
+// checks every operand.
 void validate(const LoadedFile& file);
 
 } // namespace iprop

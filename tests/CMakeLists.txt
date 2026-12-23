@@ -93,6 +93,7 @@ add_executable(iprop_tests
     vm_test.cpp
     vm_result_test.cpp
     execution_limits_test.cpp
+    prepared_test.cpp
     control_test.cpp
     control_validation_test.cpp
     math/integer_test.cpp

@@ -54,6 +54,9 @@ public:
         if (--untilPoll_ == 0) [[unlikely]] { poll(); untilPoll_ = kWorkPollInterval; }
     }
     void poll() const;
+    // The countdown to the next poll, for a loop that keeps it in a register.
+    u64 untilPoll() const { return untilPoll_; }
+    void untilPoll(u64 steps) { untilPoll_ = steps; }
 
 private:
     ExecutionLimits limits_;

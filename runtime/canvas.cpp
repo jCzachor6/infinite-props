@@ -1,4 +1,4 @@
-#include "iprop/VmInternals.hpp"
+#include "iprop/Rows.hpp"
 #include "iprop/math/Bezier.hpp"
 
 #include <algorithm>
@@ -69,38 +69,42 @@ void strokeCurve(Execution& ex, std::array<Vec2, 4> points, std::size_t count,
     std::array<math::BezierKernel::Box, 16> boxes;
     const std::size_t boxCount = kernel.cover(boxes, radius);
     std::array<std::array<double, 2>, 16> spans;
-    const i32 clipX1 = std::min(x1, static_cast<i32>(ex.canvas().width) - 1);
-    const i32 clipY1 = std::min(y1, static_cast<i32>(ex.canvas().height) - 1);
-    for (i32 y = std::max(y0, 0); y <= clipY1; ++y) {
+    const i32 firstColumn = std::max(x0, 0), lastColumn = std::min(x1, static_cast<i32>(ex.canvas().width) - 1);
+    const i32 lastRow = std::min(y1, static_cast<i32>(ex.canvas().height) - 1);
+    const CompositionMode mode = ex.target.mode;
+    for (i32 y = std::max(y0, 0); y <= lastRow; ++y) {
         ex.work();
         std::size_t spanCount = 0;
-        for (std::size_t i = 0; i < boxCount; ++i)
-            if (boxes[i].top <= y && y <= boxes[i].bottom) spans[spanCount++] = {boxes[i].left, boxes[i].right};
-        for (i32 x = std::max(x0, 0); x <= clipX1; ++x) {
-            ex.work();
-            const Vec2 p{static_cast<f32>(x), static_cast<f32>(y)};
-            ex.work(25); // Five candidates with at most five Newton evaluations.
-            bool near = boxCount == 0;
-            for (std::size_t i = 0; i < spanCount && !near; ++i) near = spans[i][0] <= x && x <= spans[i][1];
-            if (near && kernel.within(p, radius)) {
-                compositePixel(ex, x, y, colour);
-            }
+        double from = boxCount == 0 ? firstColumn : lastColumn + 1.0, to = boxCount == 0 ? lastColumn : firstColumn - 1.0;
+        for (std::size_t i = 0; i < boxCount; ++i) {
+            if (boxes[i].top > y || y > boxes[i].bottom) continue;
+            spans[spanCount++] = {boxes[i].left, boxes[i].right};
+            from = std::min(from, boxes[i].left);
+            to = std::max(to, boxes[i].right);
         }
+        // Neighbouring pixels inside the stroke are painted together.
+        const i32 last = static_cast<i32>(std::min(std::floor(to), static_cast<double>(lastColumn)));
+        i32 x = static_cast<i32>(std::max(std::ceil(from), static_cast<double>(firstColumn))), begin = x;
+        for (; x <= last; ++x) {
+            bool inside = boxCount == 0;
+            for (std::size_t i = 0; i < spanCount && !inside; ++i) inside = spans[i][0] <= x && x <= spans[i][1];
+            if (inside) {
+                ex.work(25); // Five candidates with at most five Newton evaluations.
+                inside = kernel.within({static_cast<f32>(x), static_cast<f32>(y)}, radius);
+            }
+            if (inside) continue;
+            paintRun(ex, begin, y, x - begin, colour, mode);
+            begin = x + 1;
+        }
+        paintRun(ex, begin, y, x - begin, colour, mode);
     }
 }
 
-// Rows with at most this many edge crossings sort them (at most 496 moves).
-constexpr std::size_t kSortedCrossings = 32;
-
-// §11.2 point-in-polygon fill over scaled (f32) coordinates. Charges the
-// bounding-box visit count up front (spec §8.3/§11.2).
-//
-// The rule is unchanged: a pixel is inside when an odd number of edges that
-// straddle its centre row cross to the right of its centre, each crossing
-// evaluated in the pinned operation order. A crossing depends only on the row,
-// so it is computed once per row and the pixels compare against the sorted
-// values. Work is still one step per row, per pixel visit and per edge of
-// every visit, reserved before the pixel it belongs to.
+// §11.2 point-in-polygon fill over scaled (f32) coordinates: a pixel is inside
+// when an odd number of edges that straddle its centre row cross to the right
+// of its centre, each crossing evaluated in the pinned operation order. A
+// crossing depends only on the row, so a row's crossings are sorted and cut it
+// into runs that are inside and outside in turn.
 void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colour) {
     if (points.empty()) {
         return;
@@ -124,30 +128,15 @@ void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colou
     if (n > fixed.size()) large.resize(n);
     f32* const crossings = n > fixed.size() ? large.data() : fixed.data();
 
-    const u64 pixelSteps = 1u + static_cast<u64>(n); // the visit and its edges
-    const u64 rowSteps = 1u + static_cast<u64>(static_cast<i64>(x1) - x0 + 1) * pixelSteps;
-    const i64 lastColumn = static_cast<i64>(ex.canvas().width) - 1;
-    const i64 lastRow = static_cast<i64>(ex.canvas().height) - 1;
-    for (i64 py = y0; py <= y1; ++py) {
-        // Without clips a pixel cannot trap, so an affordable row is reserved
-        // whole and only its on-canvas pixels are visited. Otherwise every
-        // pixel reserves its own steps first, exactly as a per-edge loop.
-        const bool prepaid = ex.prepayRow(rowSteps);
-        i64 from = x0, to = x1;
-        if (prepaid) {
-            from = std::max<i64>(from, 0);
-            to = std::min(to, lastColumn);
-            if (py < 0 || py > lastRow || from > to) continue;
-        } else {
-            ex.work();
-        }
-        PrepaidSteps polls{*ex.workMeter};
-        const auto step = [&] { if (prepaid) polls.step(); };
-
+    const i64 from = std::max(x0, 0), to = std::min<i64>(x1, static_cast<i64>(ex.canvas().width) - 1);
+    const i64 lastRow = std::min<i64>(y1, static_cast<i64>(ex.canvas().height) - 1);
+    const CompositionMode mode = ex.target.mode;
+    if (from > to) return;
+    for (i64 py = std::max(y0, 0); py <= lastRow; ++py) {
+        ex.work(1 + n);
         const f32 cy = static_cast<f32>(py) + .5f;
         std::size_t count = 0;
         for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
-            step();
             const auto& a = points[i]; // current vertex
             const auto& d = points[j]; // previous vertex
             if ((a.y > cy) != (d.y > cy)) {
@@ -158,33 +147,62 @@ void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colou
                 if (crossing == crossing) crossings[count++] = crossing;
             }
         }
-        // A few crossings are sorted once: centres only move right, so the
-        // crossings at or left of the centre form a growing prefix and the
-        // rest are the edges it is left of. Many crossings are counted per
-        // pixel instead, which never does more than the reserved edge steps.
-        const bool sorted = count <= kSortedCrossings;
-        for (std::size_t i = 1; sorted && i < count; ++i) {
-            const f32 value = crossings[i];
-            std::size_t at = i;
-            for (; at > 0 && crossings[at - 1] > value; --at) crossings[at] = crossings[at - 1];
-            crossings[at] = value;
+        std::sort(crossings, crossings + count);
+        // The first pixel whose centre is not left of a crossing. Centres are
+        // halves below 2^24 and a crossing is an f32: binary64 holds both.
+        const auto pastCrossing = [&](f32 crossing) -> i64 {
+            const double at = static_cast<double>(crossing) - 0.5;
+            if (at <= static_cast<double>(from)) return from;
+            return at > static_cast<double>(to) ? to + 1 : static_cast<i64>(std::ceil(at));
+        };
+        i64 begin = from;
+        for (std::size_t passed = 0; passed <= count && begin <= to; ++passed) {
+            const i64 end = passed < count ? pastCrossing(crossings[passed]) : to + 1;
+            if (((count - passed) & 1u) != 0 && end > begin) paintRun(ex, begin, py, end - begin, colour, mode);
+            begin = std::max(begin, end);
         }
-        std::size_t passed = 0;
-        for (i64 px = from; px <= to; ++px) {
-            if (prepaid) step();
-            else ex.work(pixelSteps);
-            const f32 cx = static_cast<f32>(px) + .5f;
-            bool inside = false;
-            if (sorted) {
-                while (passed < count && !(cx < crossings[passed])) ++passed;
-                inside = ((count - passed) & 1u) != 0;
-            } else {
-                for (std::size_t i = 0; i < count; ++i) { step(); inside ^= cx < crossings[i]; }
-            }
-            if (inside) {
-                compositePixel(ex, static_cast<i32>(px), static_cast<i32>(py), colour);
-            }
+    }
+}
+
+// An ellipse: the pixels whose offset from the centre, scaled by the radii,
+// has a length of at most one (spec §11.3). Every step of the test is monotone
+// in the distance from the centre column, so a row's pixels are neighbours
+// around it and only the ends need the test.
+void fillOval(Execution& ex, f32 x, f32 y, f32 rx, f32 ry, const Color& colour) {
+    const i32 y0 = coordToInt(ex, std::floor(y - ry), "oval y");
+    const i32 y1 = coordToInt(ex, std::ceil(y + ry), "oval y");
+    const i32 x0 = coordToInt(ex, std::floor(x - rx), "oval x");
+    const i32 x1 = coordToInt(ex, std::ceil(x + rx), "oval x");
+    const i64 from = std::max(x0, 0), to = std::min<i64>(x1, static_cast<i64>(ex.canvas().width) - 1);
+    const i64 lastRow = std::min<i64>(y1, static_cast<i64>(ex.canvas().height) - 1);
+    if (from > to) return;
+    const CompositionMode mode = ex.target.mode;
+    for (i64 py = std::max(y0, 0); py <= lastRow; ++py) {
+        ex.work();
+        const f32 ny = (static_cast<f32>(py) - y) / ry;
+        const auto inside = [&](i64 px) {
+            const f32 nx = (static_cast<f32>(px) - x) / rx;
+            return nx * nx + ny * ny <= 1.f;
+        };
+        // The covered pixel nearest to the centre column, if there is one.
+        i64 middle = std::clamp(static_cast<i64>(std::floor(static_cast<double>(x) + 0.5)), from, to);
+        if (!inside(middle)) {
+            if (middle > from && inside(middle - 1)) --middle;
+            else if (middle < to && inside(middle + 1)) ++middle;
+            else continue;
         }
+        // Close to both ends in binary64, then exactly there.
+        const double reach = std::fabs(static_cast<double>(rx)) *
+            std::sqrt(std::max(0.0, 1.0 - static_cast<double>(ny) * static_cast<double>(ny)));
+        const auto end = [&](double estimate, i64 outward, i64 limit) {
+            i64 px = std::clamp(static_cast<i64>(estimate), std::min(middle, limit), std::max(middle, limit));
+            while (!inside(px)) { ex.work(); px -= outward; }
+            while (px != limit && inside(px + outward)) { ex.work(); px += outward; }
+            return px;
+        };
+        const i64 first = end(std::ceil(static_cast<double>(x) - reach), -1, from);
+        const i64 last = end(std::floor(static_cast<double>(x) + reach), 1, to);
+        paintRun(ex, first, py, last - first + 1, colour, mode);
     }
 }
 
@@ -207,6 +225,12 @@ void compositePixel(Execution& ex, i32 x, i32 y, const Color& src, CompositionMo
     dst = composePixel(dst, source, resolveComposition(mode, ex.target.mode));
 }
 
+void drawPixel(Execution& ex, i32 x, i32 y, Color colour) {
+    const i32 row = scaledCoord(ex, static_cast<f32>(y), ex.canvas().scaleY);
+    const i32 column = scaledCoord(ex, static_cast<f32>(x), ex.canvas().scaleX);
+    compositePixel(ex, column, row, colour);
+}
+
 // Canvas operations (spec §9.8, exact rasterization §11).
 bool stepCanvas(Execution& ex, Instruction ins) {
     const f32 sX = ex.canvas().scaleX;
@@ -214,9 +238,9 @@ bool stepCanvas(Execution& ex, Instruction ins) {
     switch (ins.opcode) {
     case Opcode::Pixel: {
         const Color colour = ex.popColor();
-        const i32 y = scaledCoord(ex, static_cast<f32>(ex.popI32()), sY);
-        const i32 x = scaledCoord(ex, static_cast<f32>(ex.popI32()), sX);
-        compositePixel(ex, x, y, colour);
+        const i32 y = ex.popI32();
+        const i32 x = ex.popI32();
+        drawPixel(ex, x, y, colour);
         ++ex.frame().ip;
         return true;
     }
@@ -249,10 +273,11 @@ bool stepCanvas(Execution& ex, Instruction ins) {
                 ex.work();
                 const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
                 const i32 ix = static_cast<i32>(std::round(ax + dx * t));
-                const i32 iy = static_cast<i32>(std::round(ay + dy * t));
-                for (i32 q = 0; q < thickness; ++q) {
+                const i64 iy = static_cast<i32>(std::round(ay + dy * t));
+                const i64 end = std::min<i64>(iy + thickness, ex.canvas().height);
+                for (i64 y = std::max<i64>(iy, 0); y < end; ++y) {
                     ex.work();
-                    compositePixel(ex, ix, iy + q, colour);
+                    compositePixel(ex, ix, static_cast<i32>(y), colour);
                 }
             }
         }
@@ -313,35 +338,7 @@ bool stepCanvas(Execution& ex, Instruction ins) {
         const f32 rx = ex.popF32() * sX;
         const f32 y = ex.popF32() * sY;
         const f32 x = ex.popF32() * sX;
-        const i32 y0 = coordToInt(ex, std::floor(y - ry), "oval y");
-        const i32 y1 = coordToInt(ex, std::ceil(y + ry), "oval y");
-        const i32 x0 = coordToInt(ex, std::floor(x - rx), "oval x");
-        const i32 x1 = coordToInt(ex, std::ceil(x + rx), "oval x");
-        const u64 rowSteps = 1u + static_cast<u64>(static_cast<i64>(x1) - x0 + 1);
-        const i64 lastColumn = static_cast<i64>(ex.canvas().width) - 1;
-        const i64 lastRow = static_cast<i64>(ex.canvas().height) - 1;
-        for (i64 py = y0; py <= y1; ++py) {
-            // A prepaid row tests only its on-canvas pixels.
-            const bool prepaid = ex.prepayRow(rowSteps);
-            i64 from = x0, to = x1;
-            if (prepaid) {
-                from = std::max<i64>(from, 0);
-                to = std::min(to, lastColumn);
-                if (py < 0 || py > lastRow) continue;
-            } else {
-                ex.work();
-            }
-            PrepaidSteps polls{*ex.workMeter};
-            const f32 ny = (static_cast<f32>(py) - y) / ry;
-            for (i64 px = from; px <= to; ++px) {
-                if (prepaid) polls.step();
-                else ex.work();
-                const f32 nx = (static_cast<f32>(px) - x) / rx;
-                if (nx * nx + ny * ny <= 1.f) {
-                    compositePixel(ex, static_cast<i32>(px), static_cast<i32>(py), colour);
-                }
-            }
-        }
+        fillOval(ex, x, y, rx, ry, colour);
         ++ex.frame().ip;
         return true;
     }

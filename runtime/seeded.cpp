@@ -1,5 +1,5 @@
 #include "iprop/VmInternals.hpp"
-#include "iprop/Noise.hpp"
+#include "iprop/NoiseRows.hpp"
 #include "iprop/math/Curves.hpp"
 #include "iprop/math/Distribution.hpp"
 #include "iprop/math/Color.hpp"
@@ -13,37 +13,19 @@
 namespace iprop::detail {
 namespace {
 
-// splitmix32 (spec §12.1), pinned bit-exactly.
-u32 hash32(u32 x) {
-    x ^= x >> 16u;
-    x *= 0x7feb352du;
-    x ^= x >> 15u;
-    x *= 0x846ca68bu;
-    x ^= x >> 16u;
-    return x;
-}
-
-// [0, 1) from the top 24 bits of a hash (spec §12.2).
-f32 hashUnit(u32 h) {
-    return static_cast<f32>(h >> 8u) / 16777216.0f;
-}
-
-// spec §12.6: t clamped, t*t*(3-2t).
-f32 smoothStep(f32 t) {
-    t = std::clamp(t, 0.f, 1.f);
-    return t * t * (3.f - 2.f * t);
-}
-
 // Lattice corner value (spec §12.4): wrapping u32 products.
 f32 latticeValue(u32 seed, i32 a, i32 b) {
-    const u32 h = hash32(seed ^ (static_cast<u32>(a) * 73856093u) ^
-                         (static_cast<u32>(b) * 19349663u));
+    const u32 h = hash32(seed ^ (static_cast<u32>(a) * kLatticeX) ^
+                         (static_cast<u32>(b) * kLatticeY));
     return hashUnit(h);
 }
 
+} // namespace
+
 // Smoothstep-interpolated value noise (spec §12.4).
-f32 noise(Execution& ex, f32 x, f32 y, u32 seed) {
+f32 valueNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     ex.work(4);
+    if (inLattice(x) && inLattice(y)) [[likely]] return valueAt(x, y, seed);
     const i32 ix = static_cast<i32>(std::floor(x));
     const i32 iy = static_cast<i32>(std::floor(y));
     const f32 u = smoothStep(x - static_cast<f32>(ix));
@@ -55,7 +37,7 @@ f32 noise(Execution& ex, f32 x, f32 y, u32 seed) {
 }
 
 // Triangular-interpolated noise (spec §12.5).
-f32 fault(Execution& ex, f32 x, f32 y, u32 seed) {
+f32 faultNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     ex.work(3);
     const i32 ix = static_cast<i32>(std::floor(x));
     const i32 iy = static_cast<i32>(std::floor(y));
@@ -72,7 +54,7 @@ f32 fault(Execution& ex, f32 x, f32 y, u32 seed) {
 
 // ---- the noise v2 (spec §12.10) -------------------------------------------
 
-constexpr i32 kExactCellLimit = 16777216; // 2^24: every integer is exact in f32
+namespace {
 
 // Check in double before converting: f32(INT32_MAX) rounds up to 2^31.
 // Bounds include the neighbours each algorithm needs, not just the base cell.
@@ -90,7 +72,9 @@ i32 latticeIndex(Execution& ex, f32 coordinate, i32 lower, i32 upper) {
 
 // Absolute feature coordinates must remain inside [cell, cell+1) after
 // rounding. Some large i32 cells contain no f32 at all; reject those cells.
-f32 jitterCoordinate(Execution& ex, i32 cell, f32 offset) {
+f32 jitterCoordinate(Execution& ex, i32 cell, u32 h) {
+    if (exactCell(cell)) [[likely]] return featureAt(cell, h);
+    const f32 offset = hashUnit(h);
     const f32 lower = static_cast<f32>(cell);
     if (static_cast<double>(lower) != static_cast<double>(cell)) {
         ex.trap("cell index is not representable as f32", ErrorReason::NumericRange);
@@ -102,39 +86,12 @@ f32 jitterCoordinate(Execution& ex, i32 cell, f32 offset) {
         : coordinate;
 }
 
-// The cell hash from §12.4 (the u32 wraparound lattice mix).
-u32 cellHash(u32 seed, i32 cx, i32 cy) {
-    return hash32(seed ^ (static_cast<u32>(cx) * 73856093u) ^
-                  (static_cast<u32>(cy) * 19349663u));
-}
-
-// The gradient corner: the 8-entry Perlin set selected by h & 7.
-f32 gradCorner(u32 seed, i32 cx, i32 cy, f32 fx, f32 fy, f32 ox, f32 oy) {
-    const u32 gi = cellHash(seed, cx, cy) & 7u;
-    const f32 gx = gi < 4u ? ((gi & 1u) != 0 ? -1.f : 1.f)
-                           : (gi == 4u ? 1.f : gi == 5u ? -1.f : 0.f);
-    const f32 gy = gi < 4u ? ((gi & 2u) != 0 ? -1.f : 1.f)
-                           : (gi == 6u ? 1.f : gi == 7u ? -1.f : 0.f);
-    return gx * (fx - ox) + gy * (fy - oy);
-}
+} // namespace
 
 f32 gradNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     ex.work(4);
-    const i32 ix = latticeIndex(ex, x, std::numeric_limits<i32>::min(),
-                               std::numeric_limits<i32>::max() - 1);
-    const i32 iy = latticeIndex(ex, y, std::numeric_limits<i32>::min(),
-                               std::numeric_limits<i32>::max() - 1);
-    const f32 fx = x - static_cast<f32>(ix);
-    const f32 fy = y - static_cast<f32>(iy);
-    const f32 u = math::quinticPolynomial(fx);
-    const f32 v = math::quinticPolynomial(fy);
-    const f32 n00 = gradCorner(seed, ix, iy, fx, fy, 0.f, 0.f);
-    const f32 n10 = gradCorner(seed, ix + 1, iy, fx, fy, 1.f, 0.f);
-    const f32 n01 = gradCorner(seed, ix, iy + 1, fx, fy, 0.f, 1.f);
-    const f32 n11 = gradCorner(seed, ix + 1, iy + 1, fx, fy, 1.f, 1.f);
-    const f32 p = n00 * (1.f - u) + n10 * u;
-    const f32 q = n01 * (1.f - u) + n11 * u;
-    return p * (1.f - v) + q * v;
+    if (!inLattice(x) || !inLattice(y)) [[unlikely]] ex.trap("noise coordinate out of range", ErrorReason::NumericRange);
+    return gradientAt(x, y, seed);
 }
 
 f32 fbmNoise(Execution& ex, f32 x, f32 y, i32 octaves, u32 seed) {
@@ -147,7 +104,7 @@ f32 fbmNoise(Execution& ex, f32 x, f32 y, i32 octaves, u32 seed) {
         ex.work();
         const f32 g = gradNoise(ex,
             x * frequency, y * frequency,
-            seed + static_cast<u32>(i) * 0x9e3779b9u);
+            seed + static_cast<u32>(i) * kOctaveSeed);
         sum += amplitude * g;
         total += amplitude;
         amplitude *= 0.5f;
@@ -158,29 +115,23 @@ f32 fbmNoise(Execution& ex, f32 x, f32 y, i32 octaves, u32 seed) {
 
 Vec2 cellJitter(Execution& ex, i32 cx, i32 cy, u32 seed) {
     const u32 h = cellHash(seed, cx, cy);
-    const f32 u = hashUnit(h);
-    const f32 v = hashUnit(hash32(h ^ 0x9e3779b9u));
-    return {jitterCoordinate(ex, cx, u), jitterCoordinate(ex, cy, v)};
+    return {jitterCoordinate(ex, cx, h), jitterCoordinate(ex, cy, hash32(h ^ kFeatureY))};
 }
-
-struct CellSample {
-    f32 first = std::numeric_limits<f32>::infinity();
-    f32 second = std::numeric_limits<f32>::infinity();
-    u32 winner = 0;
-};
 
 CellSample cellNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     // All cells in the 5x5 window must have exactly representable origins.
     const i32 ix = latticeIndex(ex, x, -kExactCellLimit + 2, kExactCellLimit - 2);
     const i32 iy = latticeIndex(ex, y, -kExactCellLimit + 2, kExactCellLimit - 2);
+    ex.work(30); // five rows of five cells
+    const bool exact = inCells(x) && inCells(y);
     CellSample sample;
     for (i32 dy = -2; dy <= 2; ++dy) {
-        ex.work();
         for (i32 dx = -2; dx <= 2; ++dx) {
-            ex.work();
             const i32 cx = ix + dx;
             const i32 cy = iy + dy;
-            const Vec2 point = cellJitter(ex, cx, cy, seed);
+            const u32 h = cellHash(seed, cx, cy);
+            const Vec2 point = exact ? Vec2{featureAt(cx, h), featureAt(cy, hash32(h ^ kFeatureY))}
+                                     : cellJitter(ex, cx, cy, seed);
             const f32 rx = point.x - x;
             const f32 ry = point.y - y;
             const f32 d = std::sqrt(rx * rx + ry * ry);
@@ -189,7 +140,7 @@ CellSample cellNoise(Execution& ex, f32 x, f32 y, u32 seed) {
             if (d < sample.first) {
                 sample.second = sample.first;
                 sample.first = d;
-                sample.winner = cellHash(seed, cx, cy);
+                sample.winner = h;
             } else if (d < sample.second) {
                 sample.second = d;
             }
@@ -197,6 +148,8 @@ CellSample cellNoise(Execution& ex, f32 x, f32 y, u32 seed) {
     }
     return sample;
 }
+
+namespace {
 
 f32 configuredFbm(Execution& ex, f32 x, f32 y, i32 octaves,
                   f32 lacunarity, f32 gain, u32 seed) {
@@ -211,7 +164,7 @@ f32 configuredFbm(Execution& ex, f32 x, f32 y, i32 octaves,
     for (i32 i = 0; i < samples; ++i) {
         ex.work();
         const f32 g = gradNoise(ex, x * frequency, y * frequency,
-            seed + static_cast<u32>(i) * 0x9e3779b9u);
+            seed + static_cast<u32>(i) * kOctaveSeed);
         sum += amplitude * g;
         total += amplitude;
         amplitude *= gain;
@@ -250,6 +203,8 @@ f32 warpNoise(Execution& ex, f32 x, f32 y, f32 amount, u32 seed) {
     return fbmNoise(ex, wx, wy, 4, seed);
 }
 
+} // namespace
+
 f32 ridgeNoise(Execution& ex, f32 x, f32 y, i32 octaves, u32 seed) {
     octaves = std::clamp(octaves, 1, 8);
     f32 sum = 0.f;
@@ -260,7 +215,7 @@ f32 ridgeNoise(Execution& ex, f32 x, f32 y, i32 octaves, u32 seed) {
         ex.work();
         const f32 g = gradNoise(ex,
             x * frequency, y * frequency,
-            seed + static_cast<u32>(i) * 0x9e3779b9u);
+            seed + static_cast<u32>(i) * kOctaveSeed);
         const f32 r0 = 1.f - std::fabs(g);
         const f32 r = r0 * r0;
         sum += r * amplitude;
@@ -292,12 +247,23 @@ i32 uniformInt(Execution& ex, i32 lo, i32 hi) {
 // Uniform f32 range (spec v0.5 §3.2): one unit() step, the pinned lerp, and
 // the bounds restored when rounding leaves them.
 f32 uniformFloat(Execution& ex, f32 lo, f32 hi) {
-    Frame& frame = ex.frame();
-    frame.stream += 0x9e3779b9u;
-    const f32 u = hashUnit(hash32(frame.stream));
+    const f32 u = drawUnit(ex);
     const f32 value = lo * (1.f - u) + hi * u;
     return value < lo ? lo : value > hi ? hi : value;
 }
+
+f32 drawUnit(Execution& ex) {
+    Frame& frame = ex.frame();
+    frame.stream += 0x9e3779b9u; // the Weyl constant; wraps (spec §12.2)
+    return hashUnit(hash32(frame.stream));
+}
+
+i32 drawIndex(Execution& ex, u32 n) {
+    const f32 u = drawUnit(ex);
+    return n == 0 ? 0 : static_cast<i32>(std::min(n - 1, static_cast<u32>(u * static_cast<f32>(n))));
+}
+
+namespace {
 
 // A range draw shaped by a distribution (spec v0.5 §4.4): one stream step and
 // the coefficient u = (x + 1/2) / 2^32.
@@ -325,14 +291,6 @@ Distribution constructed(Execution& ex, DistributionFamily family, std::size_t c
     return distribution;
 }
 
-// Advances the current stream by the Weyl constant and pushes unit().
-void advanceAndPushUnit(Execution& ex) {
-    Frame& frame = ex.frame();
-    frame.stream += 0x9e3779b9u; // wraps (spec §12.2)
-    ex.push(hashUnit(hash32(frame.stream)));
-    ++frame.ip;
-}
-
 } // namespace
 
 u32 regionalStream(u32 seed, std::string_view region, u32 ordinal) {
@@ -356,7 +314,7 @@ f32 sampleNoise(Execution& ex, NoiseMode kind, Vec2 point, i32 octaves, u32 seed
         // without changing the frozen scalar instruction's error behavior.
         (void)latticeIndex(ex, x, std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max() - 1);
         (void)latticeIndex(ex, y, std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max() - 1);
-        return noise(ex, x, y, seed);
+        return valueNoise(ex, x, y, seed);
     case NoiseMode::Grad: return gradNoise(ex, x, y, seed);
     case NoiseMode::Fbm: return fbmNoise(ex, x, y, octaves, seed);
     case NoiseMode::Cell: return cellNoise(ex, x, y, seed).first;
@@ -436,32 +394,20 @@ bool stepSeeded(Execution& ex, Instruction ins) {
         return true;
     }
     case Opcode::RngUnit:
-        advanceAndPushUnit(ex);
+        ex.push(drawUnit(ex));
+        ++ex.frame().ip;
         return true;
     case Opcode::RngRange: {
         const f32 b = ex.popF32();
         const f32 a = ex.popF32();
-        Frame& frame = ex.frame();
-        frame.stream += 0x9e3779b9u;
-        const f32 u = hashUnit(hash32(frame.stream));
-        ex.push(a + (b - a) * u);
-        ++frame.ip;
+        ex.push(a + (b - a) * drawUnit(ex));
+        ++ex.frame().ip;
         return true;
     }
-    case Opcode::RngIndex: {
-        const u32 n = static_cast<u32>(ex.popI32());
-        Frame& frame = ex.frame();
-        frame.stream += 0x9e3779b9u;
-        const f32 u = hashUnit(hash32(frame.stream));
-        if (n == 0) {
-            ex.push(i32{0});
-        } else {
-            ex.push(static_cast<i32>(
-                std::min(n - 1, static_cast<u32>(u * static_cast<f32>(n)))));
-        }
-        ++frame.ip;
+    case Opcode::RngIndex:
+        ex.push(drawIndex(ex, static_cast<u32>(ex.popI32())));
+        ++ex.frame().ip;
         return true;
-    }
     case Opcode::RngInt: {
         const i32 hi = ex.popI32();
         const i32 lo = ex.popI32();
@@ -543,7 +489,7 @@ bool stepSeeded(Execution& ex, Instruction ins) {
         const u32 seed = static_cast<u32>(ex.popI32());
         const f32 y = ex.popF32();
         const f32 x = ex.popF32();
-        ex.push(noise(ex, x, y, seed));
+        ex.push(valueNoise(ex, x, y, seed));
         ++ex.frame().ip;
         return true;
     }
@@ -551,7 +497,7 @@ bool stepSeeded(Execution& ex, Instruction ins) {
         const u32 seed = static_cast<u32>(ex.popI32());
         const f32 y = ex.popF32();
         const f32 x = ex.popF32();
-        ex.push(fault(ex, x, y, seed));
+        ex.push(faultNoise(ex, x, y, seed));
         ++ex.frame().ip;
         return true;
     }

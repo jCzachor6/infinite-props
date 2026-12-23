@@ -13,9 +13,8 @@
 #include <utility>
 
 namespace iprop {
-namespace {
+namespace detail {
 
-// Every frame starts each declared local with the same typed zero value.
 Value zeroValue(ValueType type) {
     switch (type.kind) {
     case ValueType::I32: return Value(i32{0});
@@ -37,10 +36,6 @@ Value zeroValue(ValueType type) {
     }
     return Value(i32{0});
 }
-
-} // namespace
-
-namespace detail {
 
 namespace {
 using Step = bool (*)(Execution&, Instruction);
@@ -106,6 +101,7 @@ bool stepCore(Execution& ex, Instruction ins) {
 void Execution::stackUnderflow() const { trap("stack underflow", ErrorReason::StackUnderflow); }
 void Execution::stackLimit() const { trap("operand stack depth exceeds limit", ErrorReason::StackLimit); }
 void Execution::stackType(const char* mismatch) const { trap(mismatch, ErrorReason::StackType); }
+void Execution::callDepthLimit() const { trap("call depth exceeds limit", ErrorReason::CallDepth); }
 
 void WorkMeter::poll() const {
     if ((limits_.cancellation && limits_.cancellation->cancelled()) ||
@@ -158,9 +154,7 @@ void Execution::zeroLocals(Frame& next, const Function& callee) {
 }
 
 void Execution::callFunction(u16 functionIndex) {
-    if (frames.size() >= kMaxCallDepth) {
-        trap("call depth exceeds limit", ErrorReason::CallDepth);
-    }
+    if (frames.size() >= kMaxCallDepth) callDepthLimit();
     const auto& callee = file.code.functions[functionIndex];
     Frame next = spareFrame();
     popArguments(next, callee);
@@ -176,9 +170,7 @@ void Execution::callPart(u16 partIndex, u8 transform) {
     if (partIndex >= file.code.parts.size()) {
         trap("part index out of range", ErrorReason::IndexRange);
     }
-    if (frames.size() >= kMaxCallDepth) {
-        trap("call depth exceeds limit", ErrorReason::CallDepth);
-    }
+    if (frames.size() + sharedCalls >= kMaxCallDepth) callDepthLimit();
     const auto& part = file.code.parts[partIndex];
 
     // Stack order (spec §9.10): uniforms…, seed, atX,
@@ -254,8 +246,11 @@ void Execution::leaveFrame() {
         work();
         appendValue(caller.stack, value);
     }
-    // Release the frame's values now, as its destruction did, and keep its
-    // buffers. spareFrame() reserved the slot, so this cannot throw.
+    recycleFrame(std::move(finished));
+}
+
+// spareFrame() reserved the slot, so this cannot throw.
+void Execution::recycleFrame(Frame&& finished) {
     finished.locals.clear();
     finished.stack.clear();
     finished.savedStreams.clear();
@@ -469,7 +464,7 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
         impl_->ex.resourceSlots.reserve(file.resourceExports.size());
         for (const auto& output : file.resourceExports) {
             impl_->ex.work();
-            impl_->ex.resourceSlots.push_back(zeroValue(output.type));
+            impl_->ex.resourceSlots.push_back(detail::zeroValue(output.type));
         }
     }
 
@@ -518,7 +513,7 @@ void VM::setup(const LoadedFile& file, const GenerationInputs& inputs,
     }
     for (const ValueType type : entry.locals) {
         impl_->ex.work();
-        root.locals.push_back(zeroValue(type));
+        root.locals.push_back(detail::zeroValue(type));
     }
     root.stream = inputs.seed;
     root.initialSeed = inputs.seed;
@@ -621,28 +616,16 @@ void VM::deriveNormal(const DerivedNormalRequest& request) {
     impl_->derivedNormal = request;
 }
 
-// Interprets until the frame stack is empty.
+// Interprets until the frame stack is empty. A validated program runs in its
+// prepared form; any other has every operand checked here.
 void VM::drainFrames() {
     detail::Execution& ex = impl_->ex;
+    if (ex.file.prepared && ex.file.prepared->validated()) return detail::runPrepared(ex);
     while (!ex.frames.empty()) {
         detail::Frame& frame = ex.frames.back();
         const auto& fn = ex.file.code.functions[frame.functionIndex];
-        // The snapshot and the meter's copy are both written from registers:
-        // copying one out of the other would wait on the stores just made.
-        const auto location = ErrorLocation::instruction(fn.fileOffset + frame.ip * 4,
-            frame.functionIndex, static_cast<u32>(frame.ip));
-        const auto locate = [&](ErrorLocation& target) {
-            target.flags = location.flags;
-            target.offsetSpace = location.offsetSpace;
-            target.byteOffset = location.byteOffset;
-            target.functionIndex = location.functionIndex;
-            target.pc = location.pc;
-            target.debugLine = location.debugLine;
-        };
-        detail::WorkMeter& meter = *ex.workMeter;
-        locate(ex.activeInstruction);
-        locate(meter.location);
-        meter.add();
+        ex.locate(ErrorLocation::instruction(fn.fileOffset + frame.ip * 4, frame.functionIndex, static_cast<u32>(frame.ip)));
+        ex.workMeter->add();
         if (frame.ip >= fn.code.size() / 4) {
             // Implicit return: the validated function ends with its declared
             // results on the stack.
@@ -682,6 +665,7 @@ void VM::run() {
         {
             impl_->failed = true;
             ex.regionalDraw = false;
+            ex.sharedCalls = 0;
             ex.frames.clear(); ex.entryStack.clear(); ex.partCalls.clear(); ex.layerScopes.clear();
             ex.target = ex.rootTarget;
             ex.resourceSlots.clear();
@@ -706,7 +690,7 @@ void VM::runRegionalDraw(const DrawStep& step) {
     const auto& fn = ex.file.code.functions[step.function];
     // Nothing of the draw has run yet: what fails before its first
     // instruction is reported there, not where the draw before it ended.
-    ex.activeInstruction = ErrorLocation::instruction(fn.fileOffset, step.function, 0);
+    ex.locate(ErrorLocation::instruction(fn.fileOffset, step.function, 0));
     std::shared_ptr<SurfaceBuffer> buffer;
     if (step.sized) {
         const u64 bytes = static_cast<u64>(step.width) * step.height * sizeof(Color);

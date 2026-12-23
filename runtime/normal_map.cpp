@@ -1,7 +1,7 @@
 #include "iprop/NormalMap.hpp"
 
 #include "iprop/ResourceMemory.hpp"
-#include "iprop/VmInternals.hpp"
+#include "iprop/Rows.hpp"
 #include "iprop/math/Distribution.hpp"
 
 #include <algorithm>
@@ -84,8 +84,12 @@ void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 si
         std::fill(row, row + columns, 0.0);
         for (i32 j = -radius; j <= radius; ++j) {
             const double weight = weights[static_cast<std::size_t>(j + radius)];
-            for (u32 x = 0; x < width; ++x)
-                row[x] = row[x] + line[clampIndex(static_cast<i64>(x) + j, width)] * weight;
+            // Columns whose tap falls off either end read the edge pixel.
+            const i64 begin = std::clamp<i64>(-static_cast<i64>(j), 0, width);
+            const i64 end = std::clamp<i64>(static_cast<i64>(width) - j, begin, width);
+            for (i64 x = 0; x < begin; ++x) row[x] = row[x] + line[0] * weight;
+            for (i64 x = begin; x < end; ++x) row[x] = row[x] + line[static_cast<std::size_t>(x + j)] * weight;
+            for (i64 x = end; x < static_cast<i64>(width); ++x) row[x] = row[x] + line[columns - 1] * weight;
         }
     }
 
@@ -157,7 +161,6 @@ std::shared_ptr<const SurfaceBuffer> heightDirections(Execution& ex, const Surfa
     result->raster.width = width; result->raster.height = height;
     result->raster.scaleX = raster.scaleX; result->raster.scaleY = raster.scaleY;
     WorkMeter& work = *ex.workMeter;
-    work.location = ex.activeInstruction;
     initializeWork(result->raster.pixels, static_cast<std::size_t>(pixels), Color{}, work);
     std::vector<double> plane;
     initializeWork(plane, static_cast<std::size_t>(pixels), 0.0, work);
@@ -260,9 +263,8 @@ bool stepNormalMap(Execution& ex, Instruction ins) {
 
 void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived) {
     // Result packing: no instruction is executing any more.
-    ex.activeInstruction = {};
+    ex.locate({});
     WorkMeter& work = *ex.workMeter;
-    work.location = {};
     const auto& exports = ex.file.resourceExports;
     // By kind, whatever the order of the declarations: a normal map first,
     // then the material maps.
@@ -281,8 +283,12 @@ void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived) {
             // One source-over paint with no clips onto the background: the
             // ordinary paint, including the re-orientation of a D4 view.
             paintFlat(ex, buffer, *layer);
-            if (info.holds == AuxImageHolds::Value)
-                for (Color& pixel : buffer->raster.pixels) { work.add(); pixel = Color{pixel.r, pixel.r, pixel.r, 255}; }
+            if (info.holds == AuxImageHolds::Value) {
+                Color* const values = buffer->raster.pixels.data();
+                forRuns(ex, static_cast<i64>(pixels), 1, [&](i64 first, std::size_t count) {
+                    for (Color* p = values + first; p != values + first + count; ++p) *p = Color{p->r, p->r, p->r, 255};
+                });
+            }
             AuxImage image;
             image.kind = static_cast<AuxImageKind>(kind);
             image.source = AuxImageSource::Authored;
