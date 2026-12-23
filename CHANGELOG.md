@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.2.0 — 2026-12-23
+## v2.2.0 — 2026-12-24
 
 Product/source, website, Unity/Python packages: **2.2.0**. C API **0.10**,
 ABI/SONAME **0.6**; binary format remains unversioned. Language-description
