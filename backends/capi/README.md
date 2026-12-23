@@ -53,7 +53,7 @@ set them locally before exporting, following its README.
 
 The documentation manifest records separate product, source language, C API
 and C ABI versions. The generated handbook is
-`share/iprop/docs/language-v2.1.2.md`, named after the source language. See
+`share/iprop/docs/language-v2.2.0.md`, named after the source language. See
 [current export contracts](../../docs/export-contracts.md).
 
 The file format is unversioned, in plain or compressed form: the header bytes

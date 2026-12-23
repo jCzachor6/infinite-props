@@ -1,11 +1,31 @@
-# Migrating to 2.1
+# Migrating to 2.2
 
-2.1 adds [mesh regions](mesh-regions.md) to 2.0 and removes nothing. 2.0
-removed fuel, the work limit and the deadline: nothing limits how long a
+2.2 generates faster and lets threads work together; the language and the
+results stay as they are. 2.1 added [mesh regions](mesh-regions.md) to 2.0.
+2.0 removed fuel, the work limit and the deadline: nothing limits how long a
 program runs, and a generation finishes, traps or is cancelled by its host.
 The [specification](../../spec/README.md) describes the current contract. The
-C API is **0.9** on ABI/SONAME **0.6**; the binary format has no version
+C API is **0.10** on ABI/SONAME **0.6**; the binary format has no version
 field.
+
+## From 2.1.2
+
+Every 2.1.2 source compiles under 2.2 to the same bytes. A 2.2 runtime runs
+every program that 2.1.2 compiled with the same image, outputs, random streams
+and errors, and 2.1.2 runs every program that 2.2 compiles.
+
+- C API 0.10 lets threads
+  [share one loaded program](../c-api-contracts.md#threads) and appends the
+  fields that lend threads to `iprop_execution_limits_ex`. It changes nothing
+  else: a C client built against 0.9 runs on the 2.2 library as it is. The
+  Python, Swift, Kotlin and C# wrappers of 2.2 need the 2.2 library and refuse
+  an older one when they load.
+- Those wrappers no longer make one generation wait for another. Closing or
+  disposing a program does not wait either: it ends the program for new calls,
+  and a generation that still runs finishes.
+- The module functions behind the web API take a program that `load` returned
+  in place of a file's bytes. `generate(bytes)` works as before and keeps the
+  last program in memory.
 
 ## From 2.1.1
 

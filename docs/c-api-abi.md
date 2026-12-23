@@ -1,6 +1,6 @@
 # C API 0.10 and ABI line 0.6
 
-Product 2.1.2 uses C ABI line 0.6; the earliest compatible product is 2.0.0.
+Product 2.2.0 uses C ABI line 0.6; the earliest compatible product is 2.0.0.
 Clients build with the current header. No adapter library or compatibility
 aliases are shipped.
 
