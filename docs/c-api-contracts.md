@@ -98,6 +98,23 @@ Sets and clones of one program are independent of each other, so each thread
 takes its own, and a result owns its data. A cancellation handle may be
 cancelled and queried from any thread. There is no global state.
 
+A host can also lend threads to one generation, which shortens large images
+with noise, blur, normal maps or mesh regions. Under `IPROP_CAP_LENT_THREADS`
+set `parallel`, `parallel_context` and `threads` of `iprop_execution_limits_ex`:
+
+```c
+static void parallel(void* context, uint32_t count, iprop_parallel_job job, void* data) {
+    /* job(data, i) once for every i < count, on any threads; return when all are done. */
+    my_pool_for((my_pool*)context, count, job, data);
+}
+```
+
+The library starts no thread itself. It calls `parallel` on the generation's
+thread, and only for work worth splitting; the callback must not throw or
+reenter generation. The image, the outputs and an error are those of a single
+thread, whatever order the jobs run in. To generate many images, share one
+program between threads instead: that keeps every core busy all the time.
+
 ## Sized descriptors and failures
 
 The caller supplies at least four readable bytes for `struct_size`, which is

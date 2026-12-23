@@ -83,19 +83,24 @@ void paintSurface(Execution& ex, const LayerValue& image, CompositionMode mode) 
     const i64 left = std::max<i64>(view.left(), 0), right = std::min<i64>(view.right(), target.width);
     const i64 bottom = std::min<i64>(view.bottom(), target.height);
     const std::ptrdiff_t step = view.step();
-    // A turned view's rows are gathered first; the others lie in the buffer.
-    std::vector<Color> turned(step == 1 && kind == 0 ? 0 : kRunPixels);
-    if (left >= right) return;
-    for (i64 y = std::max<i64>(view.top(), 0); y < bottom; ++y) {
-        const Color* const row = pixels + view.at(left, y);
-        for (i64 first = 0; first < right - left; first += static_cast<i64>(kRunPixels)) {
-            const auto count = static_cast<std::size_t>(std::min<i64>(right - left - first, static_cast<i64>(kRunPixels)));
-            const Color* const from = row + static_cast<std::ptrdiff_t>(first) * step;
-            for (std::size_t i = 0; i < count && !turned.empty(); ++i)
-                turned[i] = reorientDirection(from[static_cast<std::ptrdiff_t>(i) * step], kind);
-            paintRun(ex, left + first, y, count, turned.empty() ? from : turned.data(), mode);
+    const i64 top = std::max<i64>(view.top(), 0);
+    if (left >= right || top >= bottom) return;
+    const auto width = static_cast<u64>(right - left);
+    forBands(*ex.workMeter, static_cast<u32>(bottom - top), width * kPaintCost, 1, [&](u32 first, u32 last, WorkMeter& work, bool) {
+        // A turned view's rows are gathered first; the others lie in the buffer.
+        std::vector<Color> turned(step == 1 && kind == 0 ? 0 : kRunPixels);
+        for (i64 y = top + first; y < top + last; ++y) {
+            const Color* const row = pixels + view.at(left, y);
+            for (i64 x = 0; x < right - left; x += static_cast<i64>(kRunPixels)) {
+                const auto count = static_cast<std::size_t>(std::min<i64>(right - left - x, static_cast<i64>(kRunPixels)));
+                const Color* const from = row + static_cast<std::ptrdiff_t>(x) * step;
+                for (std::size_t i = 0; i < count && !turned.empty(); ++i)
+                    turned[i] = reorientDirection(from[static_cast<std::ptrdiff_t>(i) * step], kind);
+                paintRun(ex.target, work, left + x, y, count, turned.empty() ? from : turned.data(), mode);
+            }
         }
-    }
+        return true;
+    });
 }
 
 void Execution::beginLayer(u16 local, u8 mode, std::size_t labelDepth) {

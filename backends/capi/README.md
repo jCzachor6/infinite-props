@@ -274,7 +274,8 @@ implemented.
 results, and `IPROP_CAP_DERIVED_NORMAL` the generation entry that can derive a
 normal image; see [auxiliary images](../../docs/c-api-aux-images.md).
 `IPROP_CAP_SHARED_PROGRAM` promises that threads may
-[use one loaded program at the same time](../../docs/c-api-contracts.md#threads).
+[use one loaded program at the same time](../../docs/c-api-contracts.md#threads),
+and `IPROP_CAP_LENT_THREADS` that a host may lend threads to one generation.
 Host memory limits are not advertised by this API. A larger API minor number
 alone does not imply a capability.
 

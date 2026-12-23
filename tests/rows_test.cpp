@@ -82,9 +82,9 @@ TEST_CASE("a painted row is its pixels composed one by one", "[rows]") {
             expected[x + i] = composePixel(expected[x + i], source, mode);
         }
         const auto at = static_cast<i64>(x);
-        if (variant == 0) paintRun(ex, at, 0, static_cast<i64>(count), colour, mode);
-        else if (variant == 1) paintRun(ex, at, 0, count, colour, coverage.data(), mode);
-        else paintRun(ex, at, 0, count, colours.data(), mode);
+        if (variant == 0) paintRun(ex.target, *ex.workMeter, at, 0, static_cast<i64>(count), colour, mode);
+        else if (variant == 1) paintRun(ex.target, *ex.workMeter, at, 0, count, colour, coverage.data(), mode);
+        else paintRun(ex.target, *ex.workMeter, at, 0, count, colours.data(), mode);
         for (std::size_t i = 0; i < width; ++i) wrong += !(ex.canvas().pixels[i] == expected[i]);
         painted += count;
     }

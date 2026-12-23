@@ -21,13 +21,28 @@ private:
     std::atomic<bool> cancelled_{false};
 };
 
-// What a host can do to a running generation: cancel it.
+// Threads a host lends to one generation. The runtime starts none itself:
+// inside a long pixel operation it asks the host to run jobs. Without a host,
+// or for a small operation, the generation's own thread does all of it. The
+// images, outputs and errors are the same either way.
+struct ParallelHost {
+    using Job = void (*)(void* data, u32 index);
+    // Calls job(data, i) once for every i below `count`, on any threads and in
+    // any order, and returns when all the calls have returned. It runs on the
+    // generation's thread, which may do jobs too, and must not throw.
+    void (*run)(void* context, u32 count, Job job, void* data) = nullptr;
+    void* context = nullptr;
+    u32 threads = 1; // how many jobs the host runs at the same time
+};
+
+// What a host can do to a running generation: cancel it and lend it threads.
 struct ExecutionLimits {
     std::shared_ptr<const CancellationToken> cancellation;
     // Optional synchronous host poll (for example shared-memory cancellation
     // in a WASM worker). It must not throw, reenter the VM or modify inputs.
     bool (*cancelled)(void*) = nullptr;
     void* context = nullptr;
+    ParallelHost parallel{};
 };
 
 namespace detail {
@@ -54,6 +69,14 @@ public:
         if (--untilPoll_ == 0) [[unlikely]] { poll(); untilPoll_ = kWorkPollInterval; }
     }
     void poll() const;
+    const ParallelHost& parallel() const { return limits_.parallel; }
+    // The meter of a band on a lent thread. It polls the token alone: the
+    // host's own poll belongs to the generation's thread.
+    WorkMeter forBand() const {
+        ExecutionLimits limits;
+        limits.cancellation = limits_.cancellation;
+        return WorkMeter(std::move(limits));
+    }
     // The countdown to the next poll, for a loop that keeps it in a register.
     u64 untilPoll() const { return untilPoll_; }
     void untilPoll(u64 steps) { untilPoll_ = steps; }

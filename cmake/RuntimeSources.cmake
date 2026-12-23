@@ -53,6 +53,7 @@ set(IPROP_RUNTIME_SOURCES
     resource_exports.cpp
     masks.cpp
     outputs.cpp
+    parallel.cpp
     parts.cpp
     dynamic_parts.cpp
     dynamic_part_render.cpp

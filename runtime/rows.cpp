@@ -42,10 +42,10 @@ void CoverageRows::read(i64 x, i64 y, u8* out, std::size_t count) const {
     }
 }
 
-void readClips(const Execution& ex, i64 x, i64 y, u8* out, std::size_t count) {
+void readClips(const RenderTarget& target, i64 x, i64 y, u8* out, std::size_t count) {
     std::fill_n(out, count, u8{255});
     CoverageRun clip;
-    for (const MaskValue& mask : ex.target.clips) {
+    for (const MaskValue& mask : target.clips) {
         CoverageRows(mask).read(x, y, clip.data(), count);
         for (std::size_t i = 0; i < count; ++i) out[i] = multiplyCoverage(out[i], clip[i]);
     }
@@ -53,7 +53,7 @@ void readClips(const Execution& ex, i64 x, i64 y, u8* out, std::size_t count) {
 
 namespace {
 
-Color* rowAt(Execution& ex, i64 x, i64 y) { return &ex.canvas().at(static_cast<u32>(x), static_cast<u32>(y)); }
+Color* rowAt(RenderTarget& target, i64 x, i64 y) { return &target.canvas().at(static_cast<u32>(x), static_cast<u32>(y)); }
 
 // Whether the compiler runs the loops of composeBlock on several pixels at
 // once. Where it does not, a branch for every pixel is faster.
@@ -103,12 +103,12 @@ void composeBlock(Color* into, const Color* over, const u8* alpha, const u8* cov
 
 // A run of at most kRunPixels: one colour, or a row of them, under a coverage
 // of its own, if any, and the active clips.
-void composeRun(Execution& ex, i64 x, i64 y, std::size_t count, const Color* colours, bool one, const u8* coverage, CompositionMode mode) {
-    Color* const into = rowAt(ex, x, y);
+void composeRun(RenderTarget& target, i64 x, i64 y, std::size_t count, const Color* colours, bool one, const u8* coverage, CompositionMode mode) {
+    Color* const into = rowAt(target, x, y);
     CoverageRun alpha, clip;
     const u8* covered = coverage;
-    if (!ex.target.clips.empty()) {
-        readClips(ex, x, y, clip.data(), count);
+    if (!target.clips.empty()) {
+        readClips(target, x, y, clip.data(), count);
         covered = clip.data();
     }
     if (!kVectorRows || count < 16) {
@@ -139,37 +139,42 @@ void composeRun(Execution& ex, i64 x, i64 y, std::size_t count, const Color* col
 
 } // namespace
 
-void paintRun(Execution& ex, i64 x, i64 y, i64 count, Color colour, CompositionMode mode) {
-    const auto clips = ex.target.clips.size();
-    forRuns(ex, count, 1 + clips, [&](i64 first, std::size_t run) {
-        if (clips == 0 && colour.a == 255) std::fill_n(rowAt(ex, x + first, y), run, colour);
-        else composeRun(ex, x + first, y, run, &colour, true, nullptr, mode);
+void paintRun(RenderTarget& target, WorkMeter& work, i64 x, i64 y, i64 count, Color colour, CompositionMode mode) {
+    const auto clips = target.clips.size();
+    forRuns(work, count, 1 + clips, [&](i64 first, std::size_t run) {
+        if (clips == 0 && colour.a == 255) std::fill_n(rowAt(target, x + first, y), run, colour);
+        else composeRun(target, x + first, y, run, &colour, true, nullptr, mode);
     });
 }
 
-void paintRun(Execution& ex, i64 x, i64 y, std::size_t count, Color colour, const u8* coverage, CompositionMode mode) {
-    ex.work(count * (1 + ex.target.clips.size()));
-    composeRun(ex, x, y, count, &colour, true, coverage, mode);
+void paintRun(RenderTarget& target, WorkMeter& work, i64 x, i64 y, std::size_t count, Color colour, const u8* coverage, CompositionMode mode) {
+    work.add(count * (1 + target.clips.size()));
+    composeRun(target, x, y, count, &colour, true, coverage, mode);
 }
 
-void paintRun(Execution& ex, i64 x, i64 y, std::size_t count, const Color* colours, CompositionMode mode) {
-    ex.work(count * (1 + ex.target.clips.size()));
-    composeRun(ex, x, y, count, colours, false, nullptr, mode);
+void paintRun(RenderTarget& target, WorkMeter& work, i64 x, i64 y, std::size_t count, const Color* colours, CompositionMode mode) {
+    work.add(count * (1 + target.clips.size()));
+    composeRun(target, x, y, count, colours, false, nullptr, mode);
 }
 
 void paintMask(Execution& ex, const MaskValue& mask, Color colour, CompositionMode mode) {
     const MaskBounds bounds = maskBounds(mask);
     const CoverageRows rows(mask);
-    const i64 left = std::max<i64>(bounds.x, 0);
+    const i64 left = std::max<i64>(bounds.x, 0), top = std::max<i64>(bounds.y, 0);
     const i64 right = std::min<i64>(static_cast<i64>(bounds.x) + bounds.width, ex.canvas().width);
     const i64 bottom = std::min<i64>(static_cast<i64>(bounds.y) + bounds.height, ex.canvas().height);
-    CoverageRun coverage;
-    for (i64 y = std::max<i64>(bounds.y, 0); y < bottom; ++y) {
-        forRuns(ex, right - left, 1, [&](i64 first, std::size_t count) {
-            rows.read(left + first, y, coverage.data(), count);
-            paintRun(ex, left + first, y, count, colour, coverage.data(), mode);
-        });
-    }
+    if (left >= right || top >= bottom) return;
+    const auto width = static_cast<u64>(right - left);
+    forBands(*ex.workMeter, static_cast<u32>(bottom - top), width * kPaintCost, 1, [&](u32 from, u32 to, WorkMeter& work, bool) {
+        CoverageRun coverage;
+        for (i64 y = top + from; y < top + to; ++y) {
+            forRuns(work, right - left, 1, [&](i64 first, std::size_t count) {
+                rows.read(left + first, y, coverage.data(), count);
+                paintRun(ex.target, work, left + first, y, count, colour, coverage.data(), mode);
+            });
+        }
+        return true;
+    });
 }
 
 } // namespace iprop::detail

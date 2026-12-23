@@ -93,17 +93,17 @@ void strokeCurve(Execution& ex, std::array<Vec2, 4> points, std::size_t count,
         i32 begin = firstColumn, x = begin;
         for (std::size_t i = 0; i < count; ++i) {
             if (stretches[i].from > x) {
-                paintRun(ex, begin, y, x - begin, colour, mode);
+                paintRun(ex.target, *ex.workMeter, begin, y, x - begin, colour, mode);
                 begin = x = stretches[i].from;
             }
             for (; x <= stretches[i].to; ++x) {
                 ex.work(25); // Five candidates with at most five Newton evaluations.
                 if (kernel.within({static_cast<f32>(x), static_cast<f32>(y)}, radius, candidate)) continue;
-                paintRun(ex, begin, y, x - begin, colour, mode);
+                paintRun(ex.target, *ex.workMeter, begin, y, x - begin, colour, mode);
                 begin = x + 1;
             }
         }
-        paintRun(ex, begin, y, x - begin, colour, mode);
+        paintRun(ex.target, *ex.workMeter, begin, y, x - begin, colour, mode);
     }
 }
 
@@ -165,7 +165,7 @@ void fillPolygon(Execution& ex, std::span<const Vec2> points, const Color& colou
         i64 begin = from;
         for (std::size_t passed = 0; passed <= count && begin <= to; ++passed) {
             const i64 end = passed < count ? pastCrossing(crossings[passed]) : to + 1;
-            if (((count - passed) & 1u) != 0 && end > begin) paintRun(ex, begin, py, end - begin, colour, mode);
+            if (((count - passed) & 1u) != 0 && end > begin) paintRun(ex.target, *ex.workMeter, begin, py, end - begin, colour, mode);
             begin = std::max(begin, end);
         }
     }
@@ -209,7 +209,7 @@ void fillOval(Execution& ex, f32 x, f32 y, f32 rx, f32 ry, const Color& colour) 
         };
         const i64 first = end(std::ceil(static_cast<double>(x) - reach), -1, from);
         const i64 last = end(std::floor(static_cast<double>(x) + reach), 1, to);
-        paintRun(ex, first, py, last - first + 1, colour, mode);
+        paintRun(ex.target, *ex.workMeter, first, py, last - first + 1, colour, mode);
     }
 }
 

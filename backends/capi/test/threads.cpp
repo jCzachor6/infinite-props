@@ -1,9 +1,11 @@
 // Threads and the C API: many of them generate from one loaded program at the
-// same time (IPROP_CAP_SHARED_PROGRAM). Built with -fsanitize=thread this is
+// same time (IPROP_CAP_SHARED_PROGRAM), and a host lends some to a single
+// generation (IPROP_CAP_LENT_THREADS). Built with -fsanitize=thread this is
 // the check that they share nothing that changes.
 #include "iprop.h"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -58,7 +60,8 @@ std::vector<std::uint8_t> content(const iprop_result* result) {
     return bytes;
 }
 
-std::vector<std::uint8_t> generate(const iprop_program* program, std::uint32_t seed) {
+std::vector<std::uint8_t> generate(const iprop_program* program, std::uint32_t seed, std::uint32_t scale = 1,
+                                   const iprop_execution_limits_ex* execution = nullptr) {
     iprop_program_info_ex info{};
     CHECK(iprop_program_info_ex_init(&info, sizeof(info)) == IPROP_EX_OK);
     CHECK(iprop_program_query(program, &info, nullptr) == IPROP_EX_OK && info.size_x != 0);
@@ -69,8 +72,10 @@ std::vector<std::uint8_t> generate(const iprop_program* program, std::uint32_t s
     CHECK(iprop_generate_options_ex_init(&options, sizeof(options)) == IPROP_EX_OK);
     options.flags = IPROP_GENERATE_PART_OUTPUTS;
     options.seed = seed;
+    options.size_x = info.size_x * scale;
+    options.size_y = info.size_y * scale;
     iprop_result* generated = nullptr;
-    CHECK(iprop_generate_ex(program, &options, parameters.get(), &generated, nullptr) == IPROP_EX_OK);
+    CHECK(iprop_generate_controlled(program, &options, parameters.get(), execution, &generated, nullptr) == IPROP_EX_OK);
     const Result result(generated, iprop_result_free);
     return generated != nullptr ? content(generated) : std::vector<std::uint8_t>{};
 }
@@ -94,20 +99,58 @@ void sharedProgram(const std::vector<std::uint8_t>& bytes) {
     CHECK(together == alone);
 }
 
+// Starts its threads anew for every call.
+struct Host {
+    static constexpr std::uint32_t kThreads = 4;
+    std::uint32_t calls = 0;
+    static void parallel(void* context, std::uint32_t count, iprop_parallel_job job, void* data) {
+        ++static_cast<Host*>(context)->calls;
+        std::atomic<std::uint32_t> next{0};
+        std::vector<std::thread> threads;
+        for (std::uint32_t t = 0; t < kThreads; ++t)
+            threads.emplace_back([&] { for (std::uint32_t index; (index = next++) < count;) job(data, index); });
+        for (auto& thread : threads) thread.join();
+    }
+};
+
+void lentThreads(const std::vector<std::uint8_t>& bytes, std::uint32_t& calls) {
+    const Program program = load(bytes);
+    Host host;
+    iprop_execution_limits_ex execution{};
+    CHECK(iprop_execution_limits_ex_init(&execution, sizeof(execution)) == IPROP_EX_OK);
+    execution.parallel = Host::parallel;
+    execution.parallel_context = &host;
+    execution.threads = Host::kThreads;
+    CHECK(generate(program.get(), 3, 12, &execution) == generate(program.get(), 3, 12));
+    calls += host.calls;
+    // One thread is none to lend, and a descriptor may end before the fields.
+    host.calls = 0;
+    execution.threads = 1;
+    CHECK(generate(program.get(), 3, 12, &execution) == generate(program.get(), 3, 12));
+    execution.threads = Host::kThreads;
+    execution.struct_size = offsetof(iprop_execution_limits_ex, parallel);
+    CHECK(generate(program.get(), 3, 12, &execution) == generate(program.get(), 3, 12));
+    CHECK(host.calls == 0);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     iprop_library_info_ex library{};
     library.struct_size = sizeof(library);
-    CHECK(iprop_library_query(&library) == IPROP_EX_OK && (library.capabilities & IPROP_CAP_SHARED_PROGRAM) != 0);
+    CHECK(iprop_library_query(&library) == IPROP_EX_OK && (library.capabilities & IPROP_CAP_SHARED_PROGRAM) != 0 &&
+          (library.capabilities & IPROP_CAP_LENT_THREADS) != 0);
     CHECK(argc > 1);
+    std::uint32_t calls = 0;
     for (int i = 1; i < argc; ++i) {
         std::ifstream file(argv[i], std::ios::binary);
         const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
         CHECK(!bytes.empty());
         sharedProgram(bytes);
+        lentThreads(bytes, calls);
     }
+    CHECK(calls > 0);
     if (failures != 0) return 1;
-    std::printf("threads: %d programs generated alike on one thread and on eight\n", argc - 1);
+    std::printf("threads: %d programs generated alike on one thread, on eight and with lent ones\n", argc - 1);
     return 0;
 }

@@ -109,6 +109,22 @@ TEST_CASE("ipgen generates a PNG and the result JSON") {
     REQUIRE(json.find("\"size\"") != std::string::npos);
 }
 
+TEST_CASE("ipgen --threads gives the same image") {
+    TempPath temp("fixture");
+    writeFixture(temp);
+    CapturedStdout captured;
+    const std::string file = temp.path.string(), png = temp.pngPath().string();
+    std::vector<std::vector<u8>> images;
+    for (const char* threads : {"1", "3"}) {
+        const char* args[] = {"ipgen", file.c_str(), "--size", "2048x1024", "--threads", threads, "-o", png.c_str(), nullptr};
+        REQUIRE(ipgenMain(8, const_cast<char**>(args)) == 0);
+        images.push_back(tools::readPng(png).rgba);
+    }
+    CHECK((images[0] == images[1]));
+    const char* args[] = {"ipgen", file.c_str(), "--threads", "0", nullptr};
+    CHECK(ipgenMain(4, const_cast<char**>(args)) == 1);
+}
+
 TEST_CASE("--uniform overrides the palette") {
     TempPath temp("fixture");
     writeFixture(temp);

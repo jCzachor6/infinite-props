@@ -213,6 +213,7 @@ typedef struct {
 #define IPROP_CAP_MATERIAL_MAPS (UINT64_C(1) << 23)
 #define IPROP_CAP_MESH_REGIONS (UINT64_C(1) << 24)
 #define IPROP_CAP_SHARED_PROGRAM (UINT64_C(1) << 25)
+#define IPROP_CAP_LENT_THREADS (UINT64_C(1) << 26)
 
 /* All fields except struct_size are output-only. Set struct_size to the
  * actual caller capacity, at least sizeof(uint32_t). Only complete fields
@@ -954,14 +955,31 @@ IPROP_API iprop_status_ex iprop_generate_ex(const iprop_program* program,
  * unknown-tail policy. A null limits pointer means no cancellation.
  * Failure preserves *out_result, publishes no partial result and returns a
  * structured reason; CANCELLED is E_TRAP at Execute stage, including
- * generation setup, without a fabricated PC. */
+ * generation setup, without a fabricated PC.
+ *
+ * IPROP_CAP_LENT_THREADS: a host may lend threads to one generation, which
+ * helps with large images. The library starts no thread of its own. Inside a
+ * long pixel operation it calls parallel(context, count, job, data) on the
+ * generation's thread; the host calls job(data, i) once for every i below
+ * count, on any threads and in any order, and returns when all of those calls
+ * have returned. It must not throw or reenter generation. `threads` tells how
+ * many jobs the host runs at the same time; below two, or with a null
+ * `parallel`, the generation's own thread does all the work. Images, outputs
+ * and errors are the same either way. parallel_context is borrowed for the
+ * call. While jobs run, poll is asked between two calls to `parallel`, every
+ * few milliseconds, and the cancellation token as often as always. */
 typedef uint32_t (*iprop_cancel_poll)(void* context);
+typedef void (*iprop_parallel_job)(void* data, uint32_t index);
+typedef void (*iprop_parallel)(void* context, uint32_t count, iprop_parallel_job job, void* data);
 typedef struct {
     uint32_t struct_size;
     uint32_t flags;
     const iprop_cancellation* cancellation;
     iprop_cancel_poll poll;
     void* poll_context;
+    iprop_parallel parallel;
+    void* parallel_context;
+    uint32_t threads;
 } iprop_execution_limits_ex;
 IPROP_API iprop_status_ex iprop_execution_limits_ex_init(iprop_execution_limits_ex* out, uint32_t capacity);
 IPROP_API iprop_status_ex iprop_cancellation_create(iprop_cancellation** out, iprop_error_ex* error);

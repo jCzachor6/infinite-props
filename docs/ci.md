@@ -57,7 +57,9 @@ C++ exception runtime before loading the native library. Only the host
 interpreter's own allocator frames are filtered from LSan shutdown reports;
 native allocations retain leak detection. Separate native overflow and leak
 probes must both be diagnosed in Python subprocesses before the binding tests
-run. The standalone native ASan/UBSan suite keeps its full leak checks.
+run. The standalone native ASan/UBSan suite keeps its full leak checks. A
+ThreadSanitizer build of `capi_threads` looks for races between threads that
+share a program and between those that work on one image.
 
 Packaging scripts unpack their completed archives into a separate directory
 and rerun installed SDK consumers, included native integrations and web/WASM

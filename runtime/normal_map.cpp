@@ -70,50 +70,57 @@ void smoothHeightPlane(std::vector<double>& plane, u32 width, u32 height, f32 si
     for (u32 j = 0; j < kernel; ++j) { work.add(); weights[j] = weights[j] / total; }
 
     const std::size_t columns = width;
-    const std::unique_ptr<double[]> line(new double[columns]);
     const u64 rowTaps = static_cast<u64>(width) * kernel;
     const auto clampIndex = [](i64 value, u32 extent) {
         return static_cast<std::size_t>(std::clamp(value, i64{0}, static_cast<i64>(extent) - 1));
     };
 
-    for (u32 y = 0; y < height; ++y) {
-        work.add();
-        work.add(rowTaps);
-        double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
-        std::copy(row, row + columns, line.get());
-        std::fill(row, row + columns, 0.0);
-        for (i32 j = -radius; j <= radius; ++j) {
-            const double weight = weights[static_cast<std::size_t>(j + radius)];
-            // Columns whose tap falls off either end read the edge pixel.
-            const i64 begin = std::clamp<i64>(-static_cast<i64>(j), 0, width);
-            const i64 end = std::clamp<i64>(static_cast<i64>(width) - j, begin, width);
-            for (i64 x = 0; x < begin; ++x) row[x] = row[x] + line[0] * weight;
-            for (i64 x = begin; x < end; ++x) row[x] = row[x] + line[static_cast<std::size_t>(x + j)] * weight;
-            for (i64 x = end; x < static_cast<i64>(width); ++x) row[x] = row[x] + line[columns - 1] * weight;
+    forBands(work, height, rowTaps * 2, 1, [&](u32 from, u32 to, WorkMeter& steps, bool) {
+        const std::unique_ptr<double[]> line(new double[columns]);
+        for (u32 y = from; y < to; ++y) {
+            steps.add();
+            steps.add(rowTaps);
+            double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
+            std::copy(row, row + columns, line.get());
+            std::fill(row, row + columns, 0.0);
+            for (i32 j = -radius; j <= radius; ++j) {
+                const double weight = weights[static_cast<std::size_t>(j + radius)];
+                // Columns whose tap falls off either end read the edge pixel.
+                const i64 begin = std::clamp<i64>(-static_cast<i64>(j), 0, width);
+                const i64 end = std::clamp<i64>(static_cast<i64>(width) - j, begin, width);
+                for (i64 x = 0; x < begin; ++x) row[x] = row[x] + line[0] * weight;
+                for (i64 x = begin; x < end; ++x) row[x] = row[x] + line[static_cast<std::size_t>(x + j)] * weight;
+                for (i64 x = end; x < static_cast<i64>(width); ++x) row[x] = row[x] + line[columns - 1] * weight;
+            }
         }
-    }
+        return true;
+    });
 
     // Rows at or below the one being written still hold their horizontal
-    // sums in the plane; the rows above it are read from the ring.
+    // sums in the plane; the rows above it are read from the ring. Columns do
+    // not depend on each other: a band is some of them, over the full height.
     const auto ringRows = static_cast<std::size_t>(radius);
     std::vector<double> ring;
     initializeWork(ring, ringRows * columns, 0.0, work);
-    for (u32 y = 0; y < height; ++y) {
-        work.add();
-        work.add(rowTaps);
-        double* const sums = line.get();
-        std::fill(sums, sums + columns, 0.0);
-        for (i32 j = -radius; j <= radius; ++j) {
-            const auto sy = clampIndex(static_cast<i64>(y) + j, height);
-            const double* const from = sy < y ? ring.data() + (sy % ringRows) * columns
-                                              : plane.data() + sy * columns;
-            const double weight = weights[static_cast<std::size_t>(j + radius)];
-            for (std::size_t x = 0; x < columns; ++x) sums[x] = sums[x] + from[x] * weight;
+    forBands(work, width, static_cast<u64>(height) * kernel * 2, 64, [&](u32 from, u32 to, WorkMeter& steps, bool) {
+        const std::size_t count = to - from;
+        const std::unique_ptr<double[]> sums(new double[count]);
+        for (u32 y = 0; y < height; ++y) {
+            steps.add();
+            steps.add(count * kernel);
+            std::fill(sums.get(), sums.get() + count, 0.0);
+            for (i32 j = -radius; j <= radius; ++j) {
+                const auto sy = clampIndex(static_cast<i64>(y) + j, height);
+                const double* const taps = (sy < y ? ring.data() + (sy % ringRows) * columns : plane.data() + sy * columns) + from;
+                const double weight = weights[static_cast<std::size_t>(j + radius)];
+                for (std::size_t x = 0; x < count; ++x) sums[x] = sums[x] + taps[x] * weight;
+            }
+            double* const row = plane.data() + static_cast<std::size_t>(y) * columns + from;
+            std::copy(row, row + count, ring.data() + (static_cast<std::size_t>(y) % ringRows) * columns + from);
+            std::copy(sums.get(), sums.get() + count, row);
         }
-        double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
-        std::copy(row, row + columns, ring.data() + (static_cast<std::size_t>(y) % ringRows) * columns);
-        std::copy(sums, sums + columns, row);
-    }
+        return true;
+    });
 }
 
 // Kernel steps 3-4: central differences with nearest-edge repetition, then
@@ -123,23 +130,26 @@ template<class Alpha>
 void encodeDirections(const std::vector<double>& plane, u32 width, u32 height,
                       double k, Alpha alpha, std::vector<Color>& out, WorkMeter& work) {
     const std::size_t columns = width;
-    for (u32 y = 0; y < height; ++y) {
-        work.add();
-        work.add(static_cast<u64>(width) * 4u);
-        const double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
-        const double* const above = plane.data() + static_cast<std::size_t>(y == 0 ? 0 : y - 1) * columns;
-        const double* const below = plane.data() + static_cast<std::size_t>(y + 1 == height ? y : y + 1) * columns;
-        for (u32 x = 0; x < width; ++x) {
-            const double gx = (row[x + 1 == width ? x : x + 1] - row[x == 0 ? 0 : x - 1]) * 0.5;
-            const double gy = (below[x] - above[x]) * 0.5;
-            const double vx = -(gx * k);
-            const double vy = gy * k;
-            const double length = std::sqrt((vx * vx + vy * vy) + 1.0);
-            const auto index = static_cast<std::size_t>(y) * columns + x;
-            out[index] = Color{directionByte(vx / length), directionByte(vy / length),
-                               directionByte(1.0 / length), alpha(index)};
+    forBands(work, height, static_cast<u64>(width) * 40u, 1, [&](u32 from, u32 to, WorkMeter& steps, bool) {
+        for (u32 y = from; y < to; ++y) {
+            steps.add();
+            steps.add(static_cast<u64>(width) * 4u);
+            const double* const row = plane.data() + static_cast<std::size_t>(y) * columns;
+            const double* const above = plane.data() + static_cast<std::size_t>(y == 0 ? 0 : y - 1) * columns;
+            const double* const below = plane.data() + static_cast<std::size_t>(y + 1 == height ? y : y + 1) * columns;
+            for (u32 x = 0; x < width; ++x) {
+                const double gx = (row[x + 1 == width ? x : x + 1] - row[x == 0 ? 0 : x - 1]) * 0.5;
+                const double gy = (below[x] - above[x]) * 0.5;
+                const double vx = -(gx * k);
+                const double vy = gy * k;
+                const double length = std::sqrt((vx * vx + vy * vy) + 1.0);
+                const auto index = static_cast<std::size_t>(y) * columns + x;
+                out[index] = Color{directionByte(vx / length), directionByte(vy / length),
+                                   directionByte(1.0 / length), alpha(index)};
+            }
         }
-    }
+        return true;
+    });
 }
 
 // surface.normal: a new direction buffer with the receiver's extent and scale.
@@ -285,7 +295,7 @@ void publishAuxImages(Execution& ex, const DerivedNormalRequest* derived) {
             paintFlat(ex, buffer, *layer);
             if (info.holds == AuxImageHolds::Value) {
                 Color* const values = buffer->raster.pixels.data();
-                forRuns(ex, static_cast<i64>(pixels), 1, [&](i64 first, std::size_t count) {
+                forRuns(work, static_cast<i64>(pixels), 1, [&](i64 first, std::size_t count) {
                     for (Color* p = values + first; p != values + first + count; ++p) *p = Color{p->r, p->r, p->r, 255};
                 });
             }

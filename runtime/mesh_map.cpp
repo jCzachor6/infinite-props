@@ -337,7 +337,7 @@ void checkOverlaps(std::span<const PreparedRegion> regions, const Work& work) {
 }
 
 void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::span<const Source> sources,
-                     const PaintRuns& paint, const Work& work) {
+                     const PaintRuns& paint, const Work& work, std::size_t from, std::size_t to) {
     checkSide(width, height, "local canvas");
     for (const Source& source : sources) {
         if (source.canvas == nullptr) {
@@ -354,7 +354,7 @@ void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::s
     // those texels form, a run being the neighbouring texels of one row that
     // one triangle covers. A full batch is sampled, source by source, and
     // handed over; so is what is left at the end.
-    constexpr std::size_t kBatch = 256;
+    constexpr std::size_t kBatch = kMaxRun;
     std::array<Taps, kBatch> taken;
     std::array<Run, kBatch> rows;
     std::vector<Color> samples(sources.size() * kBatch);
@@ -385,7 +385,7 @@ void paintRegionRuns(const PreparedRegion& region, u32 width, u32 height, std::s
     std::size_t texels = 0; // in the open batch
     std::size_t runs = 0;   // closed in the open batch
     Weights w{};
-    for (std::size_t place = 0; place < region.triangles.size(); ++place) {
+    for (std::size_t place = from; place < std::min(to, region.triangles.size()); ++place) {
         const Prepared& triangle = region.triangles[place];
         const TexelRange range = texelRange(triangle, region.atlasWidth, region.atlasHeight);
         for (int y = range.yBegin; y <= range.yEnd; ++y) {

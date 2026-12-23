@@ -24,6 +24,6 @@ published. Retained previous results remain valid. Memory is bounded by the
 | Unity/C# | `Generate(..., limits: new ExecutionLimits(token))`; [guide](../backends/unity/README.md). |
 | Godot | Optional `limits` dictionary with a `cancellation`; [guide](../backends/godot/README.md). |
 | SFML | `ExecutionLimits` and shared native cancellation; [guide](../backends/sfml/README.md). |
-| CLI | `ipgen` has no controls; stop the process to stop a generation. |
+| CLI | Stop the process to stop a generation; `ipgen --threads N` lends it threads. |
 
 All bindings use the same checked C API contract.

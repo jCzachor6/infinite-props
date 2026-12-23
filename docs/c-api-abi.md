@@ -36,7 +36,9 @@ format; a runtime without it rejects them at load.
 [material maps](c-api-aux-images.md#reading-a-material-map), image kinds 2
 and up, in the same queries. A client that does not know a kind skips it.
 `IPROP_CAP_SHARED_PROGRAM` promises that threads may
-[use one loaded program at the same time](c-api-contracts.md#threads).
+[use one loaded program at the same time](c-api-contracts.md#threads), and
+`IPROP_CAP_LENT_THREADS` that `iprop_execution_limits_ex` ends with the fields
+through which a host lends threads to one generation.
 `IPROP_CAP_MESH_REGIONS` advertises [mesh regions](c-api-mesh.md): the
 `iprop_program_mesh_*` contract queries and `iprop_generate_mesh` with the
 sized `iprop_mesh_ex` descriptor.

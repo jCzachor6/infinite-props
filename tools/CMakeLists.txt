@@ -64,7 +64,8 @@ iprop_warnings(iprop_png)
 add_library(ipgen_lib STATIC
     ipgen.cpp)
 
-target_link_libraries(ipgen_lib PUBLIC iprop::runtime PRIVATE iprop_png)
+find_package(Threads REQUIRED)
+target_link_libraries(ipgen_lib PUBLIC iprop::runtime PRIVATE iprop_png Threads::Threads)
 target_include_directories(ipgen_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 iprop_warnings(ipgen_lib)
 

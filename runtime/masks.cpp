@@ -151,28 +151,33 @@ MaskValue noiseMask(Execution& ex, Vec2 origin, Vec2 size, i32 kind, Vec2 freque
     i64 first = bounds.x, last = first + bounds.width;
     while (first < last && centre(static_cast<i32>(first), scale.x) < origin.x) ++first;
     while (last > first && centre(static_cast<i32>(last - 1), scale.x) >= end.x) --last;
-    NoiseRun x, value;
-    for (u32 row = 0; row < bounds.height; ++row) {
-        ex.work();
-        const f32 localY = centre(static_cast<i32>(top + row), scale.y);
-        if (localY < origin.y || localY >= end.y) continue;
-        u8* const coverage = buffer->coverage.data() + static_cast<std::size_t>(row) * bounds.width;
-        for (i64 at = first; at < last; at += static_cast<i64>(kNoiseRun)) {
-            const auto count = static_cast<std::size_t>(std::min<i64>(last - at, static_cast<i64>(kNoiseRun)));
-            const auto pixel = static_cast<i32>(at);
-            for (std::size_t i = 0; i < count; ++i) x[i] = centre(pixel + static_cast<i32>(i), scale.x) * frequency.x;
-            const f32 y = localY * frequency.y;
-            ex.work(count * field.steps());
-            if (!sampleNoiseRun(field, x, y, value, count)) {
-                for (std::size_t i = 0; i < count; ++i) {
-                    Vec2 point{x[i], y};
-                    if (warpAmount != 0.f) point = warpNoisePoint(ex, point, warpAmount, seed);
-                    value[i] = sampleNoise(ex, field.mode, point, octaves, seed);
+    const u64 cost = bounds.width * field.steps() * 4;
+    forBands(*ex.workMeter, bounds.height, cost, 1, [&](u32 from, u32 to, WorkMeter& work, bool alone) {
+        NoiseRun x, value;
+        for (u32 row = from; row < to; ++row) {
+            work.add();
+            const f32 localY = centre(static_cast<i32>(top + row), scale.y);
+            if (localY < origin.y || localY >= end.y) continue;
+            u8* const coverage = buffer->coverage.data() + static_cast<std::size_t>(row) * bounds.width;
+            for (i64 at = first; at < last; at += static_cast<i64>(kNoiseRun)) {
+                const auto count = static_cast<std::size_t>(std::min<i64>(last - at, static_cast<i64>(kNoiseRun)));
+                const auto pixel = static_cast<i32>(at);
+                for (std::size_t i = 0; i < count; ++i) x[i] = centre(pixel + static_cast<i32>(i), scale.x) * frequency.x;
+                const f32 y = localY * frequency.y;
+                work.add(count * field.steps());
+                if (!sampleNoiseRun(field, x, y, value, count)) {
+                    if (!alone) return false; // a sample may trap
+                    for (std::size_t i = 0; i < count; ++i) {
+                        Vec2 point{x[i], y};
+                        if (warpAmount != 0.f) point = warpNoisePoint(ex, point, warpAmount, seed);
+                        value[i] = sampleNoise(ex, field.mode, point, octaves, seed);
+                    }
                 }
+                coverNoise(value.data(), count, threshold, softness, comparison == kNoiseAbove, coverage + (at - bounds.x));
             }
-            coverNoise(value.data(), count, threshold, softness, comparison == kNoiseAbove, coverage + (at - bounds.x));
         }
-    }
+        return true;
+    });
     return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
 }
 
@@ -191,7 +196,7 @@ MaskValue algebra(Execution& ex, Opcode op, const MaskValue& a, const MaskValue*
     for (u32 y = 0; y < bounds.height; ++y) {
         u8* const row = buffer->coverage.data() + static_cast<std::size_t>(y) * bounds.width;
         ex.work();
-        forRuns(ex, bounds.width, 1, [&](i64 first, std::size_t count) {
+        forRuns(*ex.workMeter, bounds.width, 1, [&](i64 first, std::size_t count) {
             u8* const out = row + first;
             left.read(static_cast<i64>(bounds.x) + first, static_cast<i64>(bounds.y) + y, av.data(), count);
             if (b) right.read(static_cast<i64>(bounds.x) + first, static_cast<i64>(bounds.y) + y, bv.data(), count);
@@ -216,23 +221,24 @@ MaskValue algebra(Execution& ex, Opcode op, const MaskValue& a, const MaskValue*
 // hands to the two rows that lie the chord's distance above and below. Integer
 // max/min: the order of the rows cannot matter.
 template<bool Expand>
-void morphRows(Execution& ex, const MaskValue& mask, const MaskBounds& bounds, u32 radius,
-               std::span<const i32> halfWidths, std::vector<u8>& coverage) {
+void morphRows(WorkMeter& work, const MaskValue& mask, const MaskBounds& bounds, u32 radius,
+               std::span<const i32> halfWidths, std::vector<u8>& coverage, u32 from, u32 to) {
     const auto extreme = [](u8 p, u8 q) { return Expand ? std::max(p, q) : std::min(p, q); };
     const CoverageRows source(mask);
     const std::size_t width = bounds.width, padded = width + 2u * static_cast<std::size_t>(radius);
     std::size_t levels = 1;
     while ((std::size_t{2} << (levels - 1)) <= 2u * static_cast<std::size_t>(radius) + 1u) ++levels;
     std::vector<u8> spans, chord;
-    initializeWork(spans, levels * padded, u8{0}, *ex.workMeter);
-    initializeWork(chord, width, u8{0}, *ex.workMeter);
+    initializeWork(spans, levels * padded, u8{0}, work);
+    initializeWork(chord, width, u8{0}, work);
     // Expansion reads the source inside its enlarged bounds. Erosion writes
     // no closer to the border than its radius: what lies there is not covered.
-    const i64 height = bounds.height, reach = radius;
-    const i64 firstRead = Expand ? reach : 0, lastRead = height - firstRead;
-    const i64 firstWritten = Expand ? 0 : reach, lastWritten = height - firstWritten;
+    // The rows `from` to `to` - 1 are written, from those within the radius.
+    const i64 height = bounds.height, reach = radius, border = Expand ? 0 : reach;
+    const i64 firstWritten = std::max<i64>(from, border), lastWritten = std::min<i64>(to, height - border);
+    const i64 firstRead = std::max(firstWritten - reach, reach - border), lastRead = std::min(lastWritten + reach, height - reach + border);
     for (i64 y = firstRead; y < lastRead; ++y) {
-        ex.work(levels * padded);
+        work.add(levels * padded);
         source.read(static_cast<i64>(bounds.x) - reach, static_cast<i64>(bounds.y) + y, spans.data(), padded);
         for (std::size_t level = 1; level < levels; ++level) {
             const std::size_t half = std::size_t{1} << (level - 1);
@@ -245,7 +251,7 @@ void morphRows(Execution& ex, const MaskValue& mask, const MaskBounds& bounds, u
             const bool writesAbove = above >= firstWritten && above < lastWritten;
             const bool writesBelow = distance != 0 && below >= firstWritten && below < lastWritten;
             if (!writesAbove && !writesBelow) continue;
-            ex.work(width);
+            work.add(width);
             const auto half = static_cast<std::size_t>(halfWidths[static_cast<std::size_t>(reach + distance)]);
             const std::size_t length = 2 * half + 1;
             std::size_t level = 0;
@@ -287,15 +293,17 @@ MaskValue morph(Execution& ex, const MaskValue& mask, i32 radius, bool expand) {
     auto buffer = createMask(ex, bounds);
     if (vanishes) return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
     const ResourceReservation scratch(ex.resources, radius > 1 ? kMorphologyScratch : 0);
-    if (expand) {
-        morphRows<true>(ex, mask, bounds, static_cast<u32>(radius), halfWidths, buffer->coverage);
-    } else {
-        // Every pixel the disk can lie around starts covered.
-        for (u32 y = static_cast<u32>(radius); y < bounds.height - static_cast<u32>(radius); ++y)
-            std::fill_n(buffer->coverage.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y) * bounds.width),
-                        bounds.width, u8{255});
-        morphRows<false>(ex, mask, bounds, static_cast<u32>(radius), halfWidths, buffer->coverage);
-    }
+    const auto reach = static_cast<u32>(radius);
+    // Every pixel the disk can lie around starts covered.
+    for (u32 y = reach; !expand && y < bounds.height - reach; ++y)
+        std::fill_n(buffer->coverage.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y) * bounds.width),
+                    bounds.width, u8{255});
+    // A band also reads the rows around its own, so it has many of its own.
+    forBands(*ex.workMeter, bounds.height, static_cast<u64>(bounds.width) * (reach + 8u), 4 * reach, [&](u32 from, u32 to, WorkMeter& work, bool) {
+        if (expand) morphRows<true>(work, mask, bounds, reach, halfWidths, buffer->coverage, from, to);
+        else morphRows<false>(work, mask, bounds, reach, halfWidths, buffer->coverage, from, to);
+        return true;
+    });
     return {std::move(buffer), {{}, {bounds.x, bounds.y}}};
 }
 

@@ -9,6 +9,7 @@ iprop_status_ex iprop_execution_limits_ex_init(iprop_execution_limits_ex* out, u
     writeField(out, capacity, 0, capacity);
 #define ZERO(field) writeField(out, capacity, offsetof(iprop_execution_limits_ex, field), defaults.field)
     ZERO(flags); ZERO(cancellation); ZERO(poll); ZERO(poll_context);
+    ZERO(parallel); ZERO(parallel_context); ZERO(threads);
 #undef ZERO
     return IPROP_EX_OK;
 }
